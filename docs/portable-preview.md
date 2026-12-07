@@ -71,6 +71,8 @@ Relay’s `--levels` command plays each of the 255 factory programs at velocity 
 
 The sequencing checks wrote and reopened a 97-step clip with a chord on its last step, then ran independent 127- and 128-step loops through their wrap points. A separate offline set on an ARM64 VM rendered 30 minutes at 48 kHz and completed 30 deck changes. Fourteen of 168,750 blocks took longer than the 512-frame audio budget in that run. Physical device latency remains a separate measurement.
 
+The ARM hard-float binary ran with Debian’s 32-bit SDL and ALSA under emulation. The touch-layout suite, settings restart checks and playback of all 255 factory programs passed. A project saved on ARM64, reopened and saved on ARM hard-float, then reopened on ARM64 produced identical files on all three saves.
+
 ## Checks on the first portable preview
 
 The Brick Pro run covers all 14 sound engines, 255 factory presets, six drum kits, sampler editing, two-deck transitions, master FX, microphone recording and ALSA MIDI loopback. The layout and gesture suite covers note placement and duration, chord velocity, moving and undoing, drum lanes, step-specific instruments, overlapping key/touch presses, fader pickup and EQ pinning. The RG DS Plus hardware results below cover input drivers, screen output and real-time playback. Physical touch accuracy, acoustic latency and lid recovery are still open.

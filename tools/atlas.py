@@ -35,7 +35,9 @@ for key in list(russian):
         if not m or not re.fullmatch(r'[A-Z0-9+ /]+|D-pad.*|Left/right.*|Up/down|Right|Hold R \+ pad|Touch pads / X-Y|[A-Z0-9+ /]+Down|SELECT \+ direction|R3 \+ pad|SELECT\+Left / Right',m[1]): break
         action=m[2]; val=catalog.get(action) or catalog.get(action.capitalize())
         if not val: val=[action]*5
-        parts[i]=[m[1]+' '+v for v in val]
+        button=m[1].replace('Left/right','←→').replace('Up/down','↑↓').replace('SELECT+Down','SELECT+↓')
+        button={'Right':'→','SELECT+Left / Right':'SELECT+←→'}.get(button,button)
+        parts[i]=[button+' '+v for v in val]
     else:
         catalog[key]=['   '.join(p[i] for p in parts) for i in range(5)]
 fields=re.compile(r'%(?:[-+.0-9]*[diufs]|%)')

@@ -126,7 +126,7 @@ static void home_draw(const Meter *m) {
         label(561, 550, 0, accent, ui.cue_library ? "A  Load into deck B" : ui.library_only ? "A  Open project" : "Y  Cue for transition");
     } else {
         label(561, 501, 0, MUTED, ui.cue_library ? "Internal storage or SD" : "Start with instruments and sends");
-        txt(561, 550, 1, accent, "%d saved project%s", project_count, project_count == 1 ? "" : "s");
+        txt(561, 550, 1, accent, "%d saved project%s", project_count, relay_language || project_count==1 ? "" : "s");
     }
     stagefoot(ui.cue_library ? "A  Load deck B     B  Transition" : creating ? "A  Select     B  Projects"
                        : ui.library_only ? (idx && idx <= project_count ? "A  Open     X  Delete     B  Exit" : "A  Select     B  Exit")
