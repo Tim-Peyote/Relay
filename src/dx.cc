@@ -14,6 +14,8 @@ struct DXVoice {
     int32_t block[N];
     int pos;
     bool released;
+    unsigned char patch[156];
+    int key,velocity;
 };
 static DXVoice dx[96];
 
@@ -24,12 +26,21 @@ extern "C" void dx_init() {
     Lfo::init(48000);
     PitchEnv::init(48000);
 }
-extern "C" void dx_trigger(int id, const unsigned char *p, int n, int vel) {
+extern "C" void dx_trigger(int id,const unsigned char *p,int n,int vel,uint64_t frame) {
     DXVoice &v = dx[id];
     v = DXVoice{};
-    v.note.init((const char *)p, n + (int)p[144] - 24, vel);
+    memcpy(v.patch,p,sizeof v.patch);
+    v.key=n;v.velocity=vel;
+    v.note.configure((const char *)p,n+(int)p[144]-24,vel,true,frame);
     v.lfo.reset((const char *)p + 137);
-    v.lfo.keydown();
+    v.lfo.keydown(frame);
+}
+extern "C" void dx_refresh(int id,const unsigned char *p) {
+    DXVoice &v=dx[id];
+    if(!memcmp(v.patch,p,145)) return;
+    if(memcmp(v.patch+137,p+137,6)) v.lfo.reset((const char *)p+137);
+    v.note.configure((const char *)p,v.key+(int)p[144]-24,v.velocity,false,0);
+    memcpy(v.patch,p,sizeof v.patch);
 }
 extern "C" float dx_sample(int id,int held,int32_t bend) {
     DXVoice &v = dx[id];

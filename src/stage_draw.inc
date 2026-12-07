@@ -71,6 +71,11 @@ static const char *home_item(int index) {
 static void home_draw(const Meter *m) {
     int creating = ui.homecat == 1;
     label(29, 76, 3, TEXT, ui.cue_library ? "Load deck B" : creating ? "New project" : "Projects");
+    if(!ui.cue_library) {
+        rect(718,75,279,55,CELL);
+        label(731,91,0,MUTED,"SELECT");
+        label_fit(809,86,1,TEXT,tr("Settings"),178);
+    }
     if (creating) label(29, 158, 1, MUTED, "Start empty or choose a template");
     int count = home_count();
     int first = visible(ui.homepos, count, 7);
@@ -357,8 +362,14 @@ static void app_settings_draw(const Meter *m) {
         int y=201+(i%2)*77+(i>=PREF_AUTO?221:0),active=i==ui.preference;
         rect(24,y,976,69,active?CELL:PANEL);
         if(active) rect(24,y,5,69,CORAL);
-        label(46,y+19,2,TEXT,preference_names[i]);
-        label(574,y+21,1,active?CORAL:MUTED,preference_option(i,preference_current(i)));
+        label_fit(46,y+19,2,TEXT,tr(preference_names[i]),i==PREF_THEME?340:500);
+        if(i==PREF_THEME) {
+            for(int t=0;t<3;t++) {
+                int x=402+t*194,chosen=t==ui_skin;
+                rect(x,y+9,188,51,chosen?LIME:BG);
+                label_fit(x+9,y+22,1,chosen?INK:MUTED,tr(preference_option(i,t)),170);
+            }
+        } else label_fit(574,y+21,1,active?CORAL:MUTED,tr(preference_option(i,preference_current(i))),398);
     }
     label_raw(31,611,1,MUTED,handheld_name());
     label_raw(736,611,1,MUTED,"Relay " RELAY_BUILD);
@@ -451,8 +462,9 @@ void stage_draw(const Meter *m) {
         int t = ui.track, sc = ui.scene, r = ui.row;
         char note[8]; note_name(song.clip[sc][t].steps[r].note, note);
         txt(31, 160, 1, MUTED, "%s   /   Clip %02d   /   Step %02d    %s", track_name(&song,t), sc+1, r+1, note);
-        for (int i=0; i<7; i++) {
-            int y = 215 + i*61;
+        int first=bound(ui.step_field-6,0,step_field_count()-7);
+        for(int i=first;i<first+7;i++) {
+            int y=215+(i-first)*61;
             char val[32]; step_value(i,val,sizeof val);
             rect(28,y,965,52,i == ui.step_field ? CELL : PANEL);
             label(46,y+8,1,i == ui.step_field ? LIME : MUTED,step_controls[i]);

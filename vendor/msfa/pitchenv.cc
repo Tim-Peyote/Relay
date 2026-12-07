@@ -42,14 +42,20 @@ static int8_t pitchtab[] = {
   82, 92, 103, 115, 127
 };
 
-void PitchEnv::set(const int r[4], const int l[4]) {
+void PitchEnv::configure(const int r[4],const int l[4],bool onset) {
+  bool changed=onset;
+  for(int i=0;i<4;i++) changed|=(rates_[i]!=r[i] || levels_[i]!=l[i]);
+  if(!changed) return;
+  bool sustain_edit=!onset && down_ && ix_==3 && levels_[2]!=l[2];
   for (int i = 0; i < 4; i++) {
     rates_[i] = r[i];
     levels_[i] = l[i];
   }
-  level_ = pitchtab[l[3]] << 19;
-  down_ = true;
-  advance(0);
+  if(onset) {
+    level_=pitchtab[l[3]]*(1<<19);down_=true;advance(0);
+  } else {
+    advance(sustain_edit?2:ix_);
+  }
 }
 
 int32_t PitchEnv::getsample() {

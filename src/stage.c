@@ -406,6 +406,10 @@ static void file_input(int k) {
             }
             song.patch[id] = (Patch){.type = SAMPLE, .tone = 100, .sustain = 100, .release = 9, .cutoff = 100};
             play_defaults(&song.play[id]);song.expression[id]=EXPRESSION_DEFAULT;song.sample_edit[id]=SAMPLE_EDIT_DEFAULT;
+            song.articulation[id]=ARTICULATION_DEFAULT;
+            song.output_trim[id]=48;
+            song.modulation[id]=(VoiceMod){0};
+            song.filter_mode[id]=song.mono[id]=0;
             song.sample_opts[id].root = 60;
             song.sample_opts[id].loop = song.sample_opts[id].reverse = 0;
             song.sample_opts[id].end = 100;

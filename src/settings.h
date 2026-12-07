@@ -19,6 +19,8 @@ typedef struct {int phase;long long bytes,total;} Transfer;
 extern Transfer transfer;
 extern const char *const transfer_names[];
 int transfer_active(void);
+int settings_installing(void);
+void settings_finalize(void);
 void settings_accept(void);
 void settings_check(int automatic);
 int settings_poll(void);

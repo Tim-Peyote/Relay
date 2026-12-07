@@ -296,22 +296,22 @@ int engine_presets(int engine, int *ids) {
 /* Half-dB trims from direct stereo renders at velocity 105, with separate
    percussion targets and a -6 dBFS single-note peak budget. */
 static const uint8_t factory_trim[]={
-    54,56,59,61,58,63,50,61,59,53,56,67,59,63,41,40,
-    57,61,59,55,70,51,47,55,51,49,67,67,52,68,64,56,
-    56,55,57,52,64,54,54,53,55,52,62,47,51,50,55,57,
-    62,52,52,70,52,67,61,49,54,50,51,64,67,70,66,77,
+    54,56,59,61,58,63,50,61,59,53,56,74,59,63,41,40,
+    57,67,59,55,70,51,47,55,51,49,67,67,52,68,64,56,
+    56,55,57,52,48,54,54,53,55,52,62,47,51,50,55,57,
+    62,52,52,66,52,67,61,49,54,50,51,64,67,76,60,77,
     60,69,59,65,69,61,56,38,46,31,37,69,65,58,62,46,
-    57,69,58,66,57,48,64,52,60,53,53,53,64,65,48,56,
+    63,69,58,66,57,48,64,52,60,53,53,53,64,65,48,56,
     58,55,51,53,56,54,56,60,51,61,59,54,57,56,56,57,
     59,51,57,57,60,57,57,55,57,50,55,51,49,56,49,58,
     48,62,58,53,40,57,51,38,36,62,55,63,38,66,55,41,
-    57,59,58,52,60,56,57,61,60,60,52,61,63,66,58,61,
+    57,59,58,52,60,56,57,61,55,60,52,61,63,66,58,61,
     62,54,55,68,57,70,60,59,73,65,54,67,59,57,63,58,
     60,65,59,66,67,67,59,56,59,68,62,88,66,65,60,76,
-    61,73,64,59,65,57,63,69,58,62,60,65,76,57,49,58,
+    61,73,64,59,65,61,63,69,58,62,60,65,76,57,49,58,
     53,47,69,54,65,56,54,52,49,56,49,51,49,51,51,51,
-    52,53,50,55,67,74,71,73,72,66,75,71,68,70,71,76,
-    70,71,68,76,64,66,73,58,75,70,67,70,55,62,64,
+    52,53,50,55,63,74,71,65,72,74,67,77,60,70,78,76,
+    70,71,68,76,60,66,73,58,75,70,67,70,55,62,64,
 };
 _Static_assert(sizeof factory_trim==sizeof library/sizeof *library,"calibrate new presets");
 int preset_trim(int id){return factory_trim[id];}
@@ -413,6 +413,7 @@ static void program_tines(Sound *s,int suitcase) {
 
 void load_preset(Project *p,int id,int i) {
     const Preset *q=&library[i];
+    p->articulation[id]=ARTICULATION_DEFAULT;
     play_defaults(&p->play[id]);p->expression[id]=EXPRESSION_DEFAULT;
     if(q->engine==VECTOR) p->expression[id].wheel_target=EXPR_POSITION;
     if(q->engine==VECTOR) p->play[id].width=60;
@@ -585,6 +586,37 @@ void load_preset(Project *p,int id,int i) {
         program_tines(s,suitcase);
         a->attack=0;a->decay=63;a->sustain=87;a->release=suitcase?43:48;
         p->modulation[id]=(VoiceMod){.velocity=16};
+    }
+    Articulation *art=&p->articulation[id];
+    if(q->engine==GRANULAR) {
+        art->grain_pairs=q->role==ROLE_PAD?3:q->role==ROLE_TEXTURE?2:1;
+        art->grain_width=q->role==ROLE_PAD?58:q->role==ROLE_TEXTURE?77:21;
+    }
+    if(q->engine==WAVE && (q->role==ROLE_PAD || q->role==ROLE_TEXTURE))
+        art->wave_motion=q->role==ROLE_PAD?58:36;
+    if(q->engine==PLUCK)
+        art->pick_position=q->role==ROLE_BASS?66:20+q->variant*10;
+    if(q->engine==ANALOG && (q->role==ROLE_PAD || !strcmp(q->name,"Amber pulse"))) {
+        p->pwm_depth[id]=q->role==ROLE_PAD?46:22;
+        p->pwm_rate[id]=q->role==ROLE_PAD?12:20;
+    }
+    if(q->engine>=KICK && q->engine<=HAT)
+        art->impact=q->role==ROLE_HARD?82:q->role==ROLE_SOFT?28:q->role==ROLE_TIGHT?63:50;
+    if(q->engine==LADDER && (!strcmp(q->name,"Dry acid") || !strcmp(q->name,"Rubber sequence"))) {
+        int square=!strcmp(q->name,"Rubber sequence");
+        art->acid_wave=square?2:1;art->acid_accent=square?71:86;
+        p->play[id].legato=1;p->play[id].glide=square?26:24;
+        a->cutoff=square?44:38;a->resonance=square?65:82;
+        a->decay=square?36:40;a->sustain=85;a->release=8;
+        o->contour=square?66:76;
+    }
+    if(q->engine==CHIP && (!strcmp(q->name,"Counter melody") || !strcmp(q->name,"Arcade fifth"))) {
+        int fifth=!strcmp(q->name,"Arcade fifth");
+        art->arp_rate=fifth?32:50;art->arp_third=fifth?7:3;art->arp_fifth=fifth?12:7;
+        o->wave[0]=2;o->wave[1]=0;o->wave[2]=2;
+        o->level[0]=88;o->level[1]=31;o->level[2]=18;
+        o->tune[1]=24;o->tune[2]=12;o->sync=o->ring=0;
+        art->sid_pulse[0]=fifth?19:31;art->sid_pulse[2]=48;p->pwm_depth[id]=17;
     }
     if(q->engine==KIT && q->variant==3) p->pad[id][0].decay=q->dec;
 

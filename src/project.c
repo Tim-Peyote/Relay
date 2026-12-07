@@ -187,7 +187,11 @@ int valid(const Project *p) {
         const VoiceMod *m=&p->modulation[k];
         if(m->rate>100 || m->shape>3 || m->cutoff>100 || m->amplitude>100 || m->velocity>100 ||
            !memchr(p->user_sound[k],0,sizeof p->user_sound[k])) return 0;
-        if(p->output_trim[k]>96) return 0;
+        const Articulation *a=&p->articulation[k];
+        if(p->output_trim[k]>96 || a->grain_pairs<1 || a->grain_pairs>3 ||
+           a->grain_width>100 || a->pick_position>100 || a->impact>100 || a->wave_motion>100 || a->acid_wave>2 ||
+           a->acid_accent>100 || a->loop_snap>1 || a->arp_rate>60 || a->arp_third>24 || a->arp_fifth>24) return 0;
+        for(int osc=0;osc<3;osc++) if(a->sid_pulse[osc]>100) return 0;
         if(p->pwm_rate[k]>100 || p->pwm_depth[k]>100 || p->keytrack[k]>100) return 0;
         if(p->timbre[k].feedback>100 || p->timbre[k].fine>100 || p->timbre[k].decay>100 || p->timbre[k].sub>100 || p->timbre[k].bend>100) return 0;
         const OscBank *o = &p->bank[k];
@@ -322,7 +326,8 @@ int read_file(const char *name, Project *out) {
         if (!memcmp(tag, "RELAY016", 8)) size=offsetof(Project,expression);
         if (!memcmp(tag, "RELAY017", 8))
             size = offsetof(Project,output_trim);
-        if (!memcmp(tag,"RELAY018",8)) {size=sizeof(Project);legacy=0;}
+        if (!memcmp(tag,"RELAY018",8)) {size=offsetof(Project,articulation);legacy=0;}
+        if (!memcmp(tag,"RELAY019",8)) {size=sizeof(Project);legacy=0;}
     }
     Project *tmp = calloc(1, sizeof *tmp);
     if (tmp)
@@ -384,7 +389,7 @@ int write_file(const char *dest, const Project *p) {
     FILE *f=fdopen(fd,"wb");
     if(!f) {close(fd);unlink(temp);return 0;}
     uint32_t hash = checksum(p, sizeof *p);
-    int ok = fwrite("RELAY018", 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
+    int ok = fwrite("RELAY019", 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
              fwrite(p, sizeof *p, 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (fclose(f))
         ok = 0;

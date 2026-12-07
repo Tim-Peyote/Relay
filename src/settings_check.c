@@ -32,6 +32,13 @@ int settings_check_run(void) {
         }
     }
     if(!settings_change(PREF_LANGUAGE,1))goto done;
+    for(int t=0;t<3;t++) {
+        ui.modal=HOME;ui.homecat=t%2;ui.library_only=1;
+        input(SELECT);if(ui.modal!=APP_SETTINGS || ui.preference!=PREF_THEME)goto done;
+        while(ui_skin!=t) input(A);
+        ui_skin=-1;settings_load();if(ui_skin!=t)goto done;
+        input(B);if(ui.modal!=HOME || ui.homecat!=t%2)goto done;
+    }
     ui.modal=HOME;ui.page=SESSION;ui.library_only=1;
     input(SELECT);if(ui.modal!=APP_SETTINGS || ui.preference!=PREF_THEME)goto done;
     input(RIGHT);int skin=ui_skin;ui_skin=0;settings_load();if(skin!=ui_skin || !skin)goto done;

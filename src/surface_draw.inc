@@ -298,6 +298,23 @@ int surface_render_check(int width,int height,int dual) {
         char pref_dir[]="/tmp/relay-lang-ui-XXXXXX";
         int old_cwd=open(".",O_RDONLY);
         if(old_cwd<0 || !mkdtemp(pref_dir) || chdir(pref_dir)) {if(old_cwd>=0)close(old_cwd);goto done;}
+        int previous_skin=ui_skin;
+        for(int theme=0;theme<3;theme++) {
+            ui.preference=PREF_THEME;
+            Dock d;make_dock(&d,768,APP_SETTINGS);DockControl *choice=NULL;
+            for(int i=0;i<d.count;i++)
+                if(d.controls[i].action==DOCK_PREF && d.controls[i].option==theme) choice=&d.controls[i];
+            if(!choice) {ok=layout_mismatch(__LINE__);break;}
+            SDL_TouchFingerEvent pick=tap;pick.x=(choice->rect.x+20)/1023.f;
+            pick.y=.5f+.5f*(choice->rect.y+20)/767.f;
+            pick.type=SDL_FINGERDOWN;handle_surface_event(&pick);pick.type=SDL_FINGERUP;handle_surface_event(&pick);
+            draw(&meter);draw_touch_window(&meter);
+            SDL_Color expected=color(BG);
+            Uint32 pixel=*(Uint32*)((Uint8*)top->pixels+148*top->pitch+5*4);
+            Uint8 r,g,b;SDL_GetRGB(pixel,top->format,&r,&g,&b);
+            if(ui_skin!=theme || r!=expected.r || g!=expected.g || b!=expected.b)ok=layout_mismatch(__LINE__);
+        }
+        unlink("theme.pref");ui_skin=previous_skin;ui.preference=PREF_LANGUAGE;
         for(int lang=0;lang<LANGUAGE_COUNT;lang++) {
             Dock d;make_dock(&d,768,APP_SETTINGS);DockControl *choice=NULL;
             for(int i=0;i<d.count;i++) if(d.controls[i].action==DOCK_PREF && d.controls[i].option==lang) choice=&d.controls[i];

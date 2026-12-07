@@ -16,6 +16,7 @@ void sound_defaults(Project *p) {
     for (int b=0;b<4;b++) p->master_eq[b] = (Band){(int[]){24,48,68,84}[b],18,28};
     for (int i=0;i<2;i++) p->master_ins[i] = (Insert){BYPASS,40,60};
     for (int i = 0; i < PATCHES; i++) {
+        p->articulation[i]=ARTICULATION_DEFAULT;
         play_defaults(&p->play[i]);p->expression[i]=EXPRESSION_DEFAULT;
         p->sample_opts[i].end = 100;
         p->sample_opts[i].root = 60;

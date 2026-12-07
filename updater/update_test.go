@@ -125,8 +125,8 @@ func TestUpdateTransaction(t *testing.T) {
 }
 func TestFailedBootFallsBack(t *testing.T) {
 	sandbox(t, "brick")
-	os.MkdirAll(filepath.Join(store, offered), 0700)
-	for n, data := range map[string]string{"release.id": offered + " brick", "relay-update": "helper", "text.atlas": "font", "relay": "#!/bin/sh\nexit 2\n"} {
+	os.MkdirAll(filepath.Join(store, offered, "factory"), 0700)
+	for n, data := range map[string]string{"factory/cues-v2.pcm": "cues", "release.id": offered + " brick", "relay-update": "helper", "text.atlas": "font", "relay": "#!/bin/sh\nexit 2\n"} {
 		os.WriteFile(filepath.Join(store, offered, n), []byte(data), 0755)
 	}
 	writeState("pending", offered)
@@ -184,5 +184,58 @@ func TestTransferSnapshots(t *testing.T) {
 	}
 	if fmt.Sprint(phases) != "[1 2 3 4]" || readTag("pending") != offered {
 		t.Fatalf("phases %v, pending %q", phases, readTag("pending"))
+	}
+}
+
+func TestConfirmedUpdateBecomesOnlyRuntime(t *testing.T) {
+	sandbox(t, "banana")
+	old := "portable-021-alpha.2"
+	stage := filepath.Join(store, offered)
+	os.MkdirAll(filepath.Join(stage, "factory"), 0755)
+	for name, data := range map[string]string{
+		"relay": "new app", "relay-update": "new helper", "release.id": offered + " banana", "text.atlas": "new atlas", "factory/cues-v2.pcm": "new cues",
+	} {
+		if err := os.WriteFile(filepath.Join(stage, name), []byte(data), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.WriteFile("release.id", []byte(old+" banana"), 0644)
+	os.WriteFile("relay-update", []byte("old helper"), 0755)
+	os.WriteFile("theme.pref", []byte("2\n"), 0644)
+	writeState("active", offered)
+	abs, _ := filepath.Abs(stage)
+	t.Setenv("RELAY_RUNTIME", abs)
+	buildTag = offered
+	// An unrelated object blocks publication. The confirmed stage stays usable.
+	os.WriteFile("factory", []byte("keep"), 0644)
+	if err := consolidate(); err == nil || readTag("active") != offered || !validRuntime(offered) {
+		t.Fatal("interrupted promotion lost the confirmed runtime", err)
+	}
+	if b, _ := os.ReadFile("relay-update"); string(b) != "old helper" {
+		t.Fatal("premature launcher replacement")
+	}
+	os.Remove("factory")
+	os.MkdirAll(filepath.Join(store, old), 0755)
+	os.MkdirAll(filepath.Join(store, "work-orphan"), 0700)
+	if err := consolidate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"active", offered, old, "work-orphan"} {
+		if _, err := os.Stat(filepath.Join(store, n)); !os.IsNotExist(err) {
+			t.Fatal("leftover", n, err)
+		}
+	}
+	for name, want := range map[string]string{"release.id": offered + " banana", "relay-update": "new helper", "factory/cues-v2.pcm": "new cues", "theme.pref": "2\n"} {
+		data, err := os.ReadFile(name)
+		if err != nil || string(data) != want {
+			t.Fatal(name, err)
+		}
+	}
+	if err := consolidate(); err != nil {
+		t.Fatal("retry", err)
+	}
+	writeState("pending", "portable-021-alpha.4")
+	if usablePending() != "" || readTag("pending") != "" {
+		t.Fatal("missing staged package reported as ready")
 	}
 }

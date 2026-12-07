@@ -22,7 +22,7 @@ func validRuntime(tag string) bool {
 	if e != nil || strings.TrimSpace(string(id)) != tag+" "+target {
 		return false
 	}
-	for _, name := range []string{"relay", "relay-update", "text.atlas"} {
+	for _, name := range []string{"relay", "relay-update", "text.atlas", "factory/cues-v2.pcm"} {
 		s, e := os.Stat(filepath.Join(dir, name))
 		if e != nil || !s.Mode().IsRegular() {
 			return false
@@ -35,12 +35,15 @@ func chooseRuntime() (string, bool) {
 	active := readTag("active")
 	a, _ := parseTag(active)
 	if !a.newer(base) || !validRuntime(active) {
+		if active != "" {
+			_ = os.Remove(filepath.Join(store, "active"))
+		}
 		active = ""
 		a = base
 	}
-	pending := readTag("pending")
+	pending := usablePending()
 	p, _ := parseTag(pending)
-	if p.newer(a) && validRuntime(pending) {
+	if p.newer(a) {
 		if e := os.Rename(filepath.Join(store, "pending"), filepath.Join(store, "trying")); e == nil {
 			if e = syncDir(store); e == nil {
 				return pending, true
@@ -154,9 +157,8 @@ func launch(args []string) int {
 	close(stop)
 	signal.Stop(sigs)
 	ready := <-acknowledged
-	if !ready && active != "" && !candidate {
-		os.Remove(filepath.Join(store, "active"))
-		syncDir(store)
+	if !ready && active != "" {
+		fmt.Fprintln(os.Stderr, "Relay did not signal readiness", active)
 	}
 	if e != nil {
 		fmt.Fprintln(os.Stderr, e)
@@ -182,6 +184,11 @@ func main() {
 			os.Exit(17)
 		}
 		os.Exit(install(context.Background(), client(), os.Args[2], os.Args[3]))
+	case "finalize":
+		if err := consolidate(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "identity":
 		fmt.Println(buildTag, target)
 	default:

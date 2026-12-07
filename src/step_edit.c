@@ -2,14 +2,23 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { VELOCITY, GATE, CHANCE, RATCHET, DELAY_STEP, STEP_PATCH, MOVE_STEP, STEP_FIELDS };
+enum { VELOCITY, GATE, CHANCE, RATCHET, DELAY_STEP, STEP_PATCH, MOVE_STEP, ACID_ACCENT, ACID_SLIDE, STEP_FIELDS };
 const char *const step_controls[] = {
-    "Velocity", "Gate", "Chance", "Ratchet", "Microtiming", "Step instrument", "Move step"
+    "Velocity", "Gate", "Chance", "Ratchet", "Microtiming", "Step instrument", "Move step", "Accent", "Slide to next"
 };
 typedef struct {
     Step hit;
     uint8_t notes[3], velocities[3], lengths[4], timing;
 } Event;
+int step_field_count(void) {
+    const Clip *clip=&song.clip[ui.scene][ui.track];
+    int patch=song.track[ui.track].patch;
+    if(song.track[ui.track].free_mode) {
+        int override=clip->steps[ui.row].patch;
+        patch=override?override-1:clip->patch;
+    }
+    return song.patch[patch].type==LADDER && song.articulation[patch].acid_wave?STEP_FIELDS:ACID_ACCENT;
+}
 static Event clipboard;
 static int copied;
 
@@ -33,6 +42,8 @@ void step_value(int f, char *buf, int cap) {
     Event e = read_event(ui.row);
     if (f == MOVE_STEP) snprintf(buf, cap, "%02d", ui.row + 1);
     else if (!e.hit.note) snprintf(buf, cap, "--");
+    else if(f==ACID_ACCENT || f==ACID_SLIDE)
+        snprintf(buf,cap,"%s",(f==ACID_ACCENT?e.hit.vel>=104:e.hit.gate==100)?"On":"Off");
     else if (f == DELAY_STEP) snprintf(buf, cap, "+%d / 24", e.timing);
     else if (f == STEP_PATCH) {
         if (!song.track[ui.track].free_mode) snprintf(buf, cap, "Track mode");
@@ -55,6 +66,13 @@ static void edit_value(Clip *clip, int delta) {
         ui.row = dest;
     } else {
         if (!e.hit.note) { notice("Add or paste a note first"); return; }
+        if(f==ACID_ACCENT || f==ACID_SLIDE) {
+            uint8_t *value=f==ACID_ACCENT?&e.hit.vel:&e.hit.gate;
+            int on=f==ACID_ACCENT?*value>=104:*value==100;
+            if(on==(delta>0)) return;
+            remember_edit();*value=f==ACID_ACCENT?(delta>0?116:88):(delta>0?100:75);
+            write_event(r,e);ui.dirty=1;return;
+        }
         if (f == STEP_PATCH && !song.track[ui.track].free_mode) {
             notice("Enable Free in Track / clip"); return;
         }
@@ -122,8 +140,9 @@ void step_input(int k) {
         if (k == A) apply_tool(clip);
         return;
     }
+    ui.step_field=bound(ui.step_field,0,step_field_count()-1);
     if (k == X) { ui.tool_amount = 1; ui.tool_field = 0; ui.modal = PATTERN_TOOLS; return; }
-    if (k == UP || k == DOWN) ui.step_field = bound(ui.step_field + (k == UP ? -1 : 1),0,STEP_FIELDS-1);
+    if (k == UP || k == DOWN) ui.step_field = bound(ui.step_field + (k == UP ? -1 : 1),0,step_field_count()-1);
     if (k == L || k == R) ui.row = bound(ui.row + (k == L ? -1 : 1),0,last);
     if (delta) edit_value(clip, delta);
     if (k == A) {

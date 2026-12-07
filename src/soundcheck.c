@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "library.h"
 #include "dynamics.h"
 #include "factory_cues.h"
 #include "user_presets.h"
@@ -800,6 +801,49 @@ static int chip_patch_check(void) {
            1000.*total/(256.*frequency),1000.*worst/frequency,late);
     return 1;
 }
+static int articulation_checks(void) {
+    blank(&song);load_preset(&song,0,preset_by_name("Pocket pulse"));
+    Articulation *art=&song.articulation[0];
+    art->arp_rate=10;art->arp_third=3;art->arp_fifth=7;
+    reset_transport();midi_note(0,69,105);render_channel(dry,3*SR/10);
+    for(int step=0;step<3;step++) {
+        double frequencies[]={440,523.25113,659.25511};
+        float *window=dry+step*(SR/10)+768;
+        double expected=band_amplitude(window,3072,frequencies[step]);
+        if(expected<.0001 || expected<4*band_amplitude(window,3072,frequencies[(step+1)%3])) return 0;
+    }
+    if(!make_template(&song,SETUP_PSYTRANCE) || song.patch[4].type!=LADDER ||
+       song.articulation[4].acid_wave!=1 || !song.play[4].legato) return 0;
+    for(int change=0;change<=1;change++) {
+        blank(&song);load_preset(&song,0,preset_by_name("Dry acid"));
+        song.articulation[0].acid_accent=change?100:0;
+        reset_transport();reset_master_history();midi_note(0,45,115);render_channel(change?wet:dry,8192);
+    }
+    double strongest=0;
+    for(int harmonic=2;harmonic<14;harmonic++) {
+        double a=band_amplitude(dry,4096,110*harmonic)/band_amplitude(dry,4096,110);
+        double b=band_amplitude(wet,4096,110*harmonic)/band_amplitude(wet,4096,110);
+        strongest=fmax(strongest,fabs(a-b));
+    }
+    if(!(strongest>.015)) {fprintf(stderr,"Acid accent harmonic change %.6f\n",strongest);return 0;}
+    blank(&song);load_preset(&song,0,preset_by_name("Drawbar glass"));
+    uint8_t *dx=song.sound[0].dx;dx[134]=31;
+    for(int op=0;op<6;op++) {
+        uint8_t *param=dx+21*op;
+        for(int j=0;j<4;j++) {param[j]=99;param[4+j]=99;}
+        param[16]=op==5?99:0;param[17]=0;param[18]=1;param[19]=0;param[20]=7;
+    }
+    reset_transport();midi_note(0,69,105);render_channel(dry,8192);
+    dx[5*21+18]=2;render_channel(wet,8192);
+    double original=band_amplitude(dry+4096,4096,440), changed=band_amplitude(wet+4096,4096,880);
+    if(!(original>.0001 && changed>.0001 && changed>4*band_amplitude(wet+4096,4096,440))) {
+        fprintf(stderr,"DX held retune %.6f %.6f\n",original,changed);return 0;
+    }
+    dx[5*21+16]=30;render_channel(wet,SR);
+    if(band_amplitude(wet+SR-4096,4096,880)>changed*.15) return 0;
+    printf("PASS held SID arp at 440/523/659 Hz, Psytrance acid accent harmonic change %.3f, held DX frequency and level.\n",strongest);
+    return 1;
+}
 static int instrument_controls(void) {
     /* Compare the same held note before/after a single front-panel change. */
     for(int test=0;test<4;test++) {
@@ -1040,6 +1084,60 @@ int voice_demo(void) {
     return !record_failed();
 }
 
+/* A dry 12-second performance through the real sequencer and WAV importer. */
+int character_demo(const char *file) {
+    blank(&song);engine_init();
+    int asset=ingest_wav(file);
+    if(asset<0 || !record_start()) return 0;
+    int ok=1;
+    for(int part=0;part<3 && ok;part++) {
+        blank(&song);song.bpm=120;
+        load_preset(&song,0,preset_by_name((const char *[]){"Counter melody","Dry acid","Tape keys"}[part]));
+        song.track[0].aux[0]=song.track[0].aux[1]=0;
+        if(part==2) {
+            snprintf(song.patch[0].sample,sizeof song.patch[0].sample,"%s",samples[asset].name);
+            song.patch[0].tone=song.patch[0].cutoff=100;
+            song.sample_edit[0]=SAMPLE_EDIT_DEFAULT;song.output_trim[0]=48;
+            song.sample_opts[0].root=60;song.sample_opts[0].loop=0;
+        }
+        Clip *c=&song.clip[0][0];c->length=32;
+        for(int i=0;i<32;i++) {
+            if(part==2) {
+                if(i==0 || i==8) c->steps[i]=(Step){i?65:60,112,96,100,1,0};
+                else if(i>=16 && !(i%2)) c->steps[i]=(Step){60+(i/2)%4,110,87,100,1,0};
+                if(i<16)song.lengths[0][0][i][0]=8;
+            } else if(part==0 ? i%4==0 : i%8!=7) {
+                static const int chip[]={60,55,58,63,60,67,58,55};
+                static const int acid[]={36,36,43,48,39,36,46,36};
+                int vel=part==1 && i>=16 && (i%4==0 || i%4==3)?119:87;
+                int gate=part==1 && i>=16 && (i%4==1 || i%4==2)?100:72;
+                c->steps[i]=(Step){part?acid[i%8]:chip[i/4],vel,gate,100,1,0};
+                if(part==0) song.lengths[0][0][i][0]=3;
+            }
+        }
+        reset_transport();reset_master_history();scene_launch(0);
+        for(int tick=0;tick<32 && ok;tick++) {
+            if(part==2 && tick==16) {
+                song.sample_edit[0].mode=SAMPLE_SLICES;song.sample_edit[0].slices=1;song.sample_opts[0].reverse=1;
+            }
+            for(int frame=0;frame<SR/8;) {
+                int n=bound(SR/8-frame,1,512);render(block,n);
+                for(int j=0;j<n;j++) {
+                    float gain=fminf(1,((32-tick)*SR/8-frame-j-1)/240.f);
+                    for(int ch=0;ch<2;ch++) {
+                        float *v=block+2*j+ch;
+                        if(!isfinite(*v) || fabsf(*v)>.951f)ok=0;
+                        *v*=gain;
+                    }
+                }
+                capture_block(block,n);frame+=n;
+            }
+        }
+    }
+    printf("SID, acid and imported WAV: %s\n",record_stop());
+    decks_close();free_samples();return ok && !record_failed();
+}
+
 int soundcheck(void) {
     for (int i=0;i<SR;i++)
         source[i]=.55f*sinf(i*.025f + 2*sinf(i*.053f))*(.6f+.4f*sinf(i*.00027f));
@@ -1047,7 +1145,7 @@ int soundcheck(void) {
     if(!load_factory_sources()) return 0;
     blank(&song); engine_init();
     if(!template_auditions() || !sid_timing_check() || !chip_patch_check()) return 0;
-    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !instrument_controls()) return 0;
+    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !articulation_checks() || !instrument_controls()) return 0;
     for (int k = 0; k < KIT_COUNT; k++) {
         blank(&song); song.patch[0].type=KIT; song.kit[0]=k;
         for (int h = 0; h < 9; h++) {

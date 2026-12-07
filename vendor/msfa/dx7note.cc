@@ -130,7 +130,7 @@ static const uint8_t pitchmodsenstab[] = {
   0, 10, 20, 33, 55, 92, 153, 255
 };
 
-void Dx7Note::init(const char patch[156], int midinote, int velocity) {
+void Dx7Note::configure(const char patch[156],int midinote,int velocity,bool onset,uint64_t frame) {
   int rates[4];
   int levels[4];
   for (int op = 0; op < 6; op++) {
@@ -160,7 +160,7 @@ void Dx7Note::init(const char patch[156], int midinote, int velocity) {
     outlevel += ScaleVelocity(velocity, patch[off + 15]);
     outlevel = max(0, outlevel);
     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
-    env_[op].init(rates, levels, outlevel, rate_scaling);
+    env_[op].configure(rates,levels,outlevel,rate_scaling,onset);
 
     int mode = patch[off + 17];
     int coarse = patch[off + 18];
@@ -169,14 +169,16 @@ void Dx7Note::init(const char patch[156], int midinote, int velocity) {
     int32_t freq = osc_freq(midinote, mode, coarse, fine, detune);
     basepitch_[op] = freq;
     // cout << op << " freq: " << freq << endl;
-    params_[op].phase = 0;
-    params_[op].gain[1] = 0;
+    if(onset) {
+      params_[op].phase=patch[136]?0:uint32_t(frame)*uint32_t(Freqlut::lookup(freq));
+      params_[op].gain[1]=0;
+    }
   }
   for (int i = 0; i < 4; i++) {
     rates[i] = patch[126 + i];
     levels[i] = patch[130 + i];
   }
-  pitchenv_.set(rates, levels);
+  pitchenv_.configure(rates,levels,onset);
   algorithm_ = patch[134];
   int feedback = patch[135];
   fb_shift_ = feedback != 0 ? 8 - feedback : 16;
@@ -208,7 +210,7 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay,
 void Dx7Note::keyup() {
   for (int op = 0; op < 6; op++) {
     env_[op].keydown(false);
-    pitchenv_.keydown(false);
   }
+  pitchenv_.keydown(false);
 }
 

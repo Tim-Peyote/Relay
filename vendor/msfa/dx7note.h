@@ -29,7 +29,7 @@
 
 class Dx7Note {
  public:
-  void init(const char patch[128], int midinote, int velocity);
+  void configure(const char patch[156],int midinote,int velocity,bool onset,uint64_t frame);
 
   // Note: this _adds_ to the buffer. Interesting question whether it's
   // worth it...
@@ -37,8 +37,6 @@ class Dx7Note {
     int32_t bend);
 
   void keyup();
-
-  // TODO: parameter changes
 
   // TODO: some way of indicating end-of-note. Maybe should be a return
   // value from the compute method? (Having a count return from keyup

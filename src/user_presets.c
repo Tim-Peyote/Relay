@@ -26,6 +26,7 @@ typedef struct {
     PlaySettings play;
     ExpressionMap expression;
     uint8_t output_trim;
+    Articulation articulation;
 } StoredPatch;
 _Static_assert(sizeof(((Project *)0)->sample_opts[0])==4 && sizeof(((Project *)0)->timbre[0])==5,"preset layout");
 typedef struct {char name[21];} Entry;
@@ -39,6 +40,7 @@ static int16_t audio[CUE_FRAMES];
 static char loaded_name[21];
 
 static void unpack(Project *p,int i,const StoredPatch *s) {
+    p->articulation[i]=s->articulation;
     p->output_trim[i]=s->output_trim;
     p->sample_edit[i]=s->sampler;p->play[i]=s->play;p->expression[i]=s->expression;
     p->patch[i]=s->patch;p->sound[i]=s->sound;p->bank[i]=s->bank;p->modulation[i]=s->modulation;
@@ -92,6 +94,7 @@ static int read_patch(FILE *f,StoredPatch *s) {
     char tag[8];uint32_t hash;
     if(fread(tag,1,8,f)!=8 || fread(&hash,4,1,f)!=1) return 0;
     size_t size=sizeof *s;
+    s->articulation=ARTICULATION_DEFAULT;
     s->output_trim=48;play_defaults(&s->play);s->expression=EXPRESSION_DEFAULT;
     if(!memcmp(tag,"RELAYPS1",8)) {
         size=offsetof(StoredPatch,sampler);
@@ -99,7 +102,8 @@ static int read_patch(FILE *f,StoredPatch *s) {
     } else if(!memcmp(tag,"RELAYPS2",8)) size=offsetof(StoredPatch,play);
     else if(!memcmp(tag,"RELAYPS3",8)) size=offsetof(StoredPatch,expression);
     else if(!memcmp(tag,"RELAYPS4",8)) size=offsetof(StoredPatch,output_trim);
-    else if(memcmp(tag,"RELAYPS5",8)) return 0;
+    else if(!memcmp(tag,"RELAYPS5",8)) size=offsetof(StoredPatch,articulation);
+    else if(memcmp(tag,"RELAYPS6",8)) return 0;
     if(fread(s,size,1,f)!=1 || digest(s,size)!=hash) return 0;
     if(size<=offsetof(StoredPatch,play) && s->patch.type==GRANULAR) s->sampler.stereo=0;
     return 1;
@@ -156,13 +160,13 @@ int user_store(const Project *p,int i,const char *name,int replace) {
     snprintf(tmp,sizeof tmp,"%s/.save-XXXXXX",dir);
     int fd=mkstemp(tmp);if(fd<0) return 0;
     FILE *f=fdopen(fd,"wb");if(!f) {close(fd);unlink(tmp);return 0;}
-    StoredPatch s={.output_trim=p->output_trim[i],.expression=p->expression[i],.play=p->play[i],.sampler=p->sample_edit[i],.patch=p->patch[i],.sound=p->sound[i],.bank=p->bank[i],.modulation=p->modulation[i],
+    StoredPatch s={.articulation=p->articulation[i],.output_trim=p->output_trim[i],.expression=p->expression[i],.play=p->play[i],.sampler=p->sample_edit[i],.patch=p->patch[i],.sound=p->sound[i],.bank=p->bank[i],.modulation=p->modulation[i],
         .mono=p->mono[i],.kit=p->kit[i],.filter=p->filter_mode[i],.pwm_rate=p->pwm_rate[i],
         .pwm_depth=p->pwm_depth[i],.keytrack=p->keytrack[i]};
     memcpy(s.pads,p->pad[i],sizeof s.pads);memcpy(s.region,&p->sample_opts[i],sizeof s.region);
     memcpy(s.timbre,&p->timbre[i],sizeof s.timbre);
     uint32_t hash=digest(&s,sizeof s);
-    int ok=fwrite("RELAYPS5",1,8,f)==8 && fwrite(&hash,4,1,f)==1 && fwrite(&s,sizeof s,1,f)==1;
+    int ok=fwrite("RELAYPS6",1,8,f)==8 && fwrite(&hash,4,1,f)==1 && fwrite(&s,sizeof s,1,f)==1;
     if(fclose(f)) ok=0;
     char *source="";
     if(s.patch.type==SAMPLE || s.patch.type==GRANULAR)

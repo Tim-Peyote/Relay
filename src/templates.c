@@ -108,7 +108,7 @@ static void setup_performance(Project *p,int genre) {
             if(!static_pair && patch_preset(p,id)<0) {play->wt_env=60;play->wt_decay=38;}
             mark_preset_edit(p,id);
         } else if(patch->type==LADDER && p->mono[id]) {
-            play->legato=1;play->glide=genre==SETUP_BIG_BEAT?24:18;
+            play->legato=1;if(!p->articulation[id].acid_wave) play->glide=genre==SETUP_BIG_BEAT?24:18;
             mark_preset_edit(p,id);
         } else if(patch->type==GRANULAR) {
             p->sample_edit[id].stereo=1;
@@ -166,6 +166,7 @@ int make_template(Project *p, int id) {
         tr->aux[1] = c->reverb;
         const char *factory_voice=NULL;
         if(c->voice==EP) factory_voice="Suitcase tine";
+        if(c->voice==ACID) factory_voice=id==SETUP_PSYTRANCE?"Dry acid":"Rubber sequence";
         if(c->voice==PAD && id==SETUP_DEEP_HOUSE) factory_voice="Orbit pad";
         if(c->voice==PAD && id==SETUP_TRANCE) factory_voice="Polar choir";
         if(factory_voice) {

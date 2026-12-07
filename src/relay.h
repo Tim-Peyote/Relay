@@ -59,6 +59,11 @@ typedef struct {Insert device; uint8_t tone, character, release; Band eq[4];} Fx
 typedef struct { uint8_t wave[3], level[3], tune[3], fine[3], pulse, sync, ring, contour; } OscBank;
 static inline float trio_pulse_width(int setting) {return .03f+.0094f*setting;}
 typedef struct { uint8_t tune, decay, level; } DrumPad;
+typedef struct {
+    uint8_t grain_pairs, grain_width, pick_position, impact, wave_motion;
+    uint8_t acid_wave, acid_accent, arp_rate, arp_third, arp_fifth, sid_pulse[3], loop_snap;
+} Articulation;
+#define ARTICULATION_DEFAULT ((Articulation){.grain_pairs=1,.impact=50,.acid_accent=65,.arp_third=3,.arp_fifth=7})
 typedef struct { uint8_t rate, shape, cutoff, amplitude, velocity; } VoiceMod;
 typedef struct { uint8_t input, ceiling, release; } PeakSettings;
 typedef struct {uint8_t trim, width, polarity;} Utility;
@@ -140,6 +145,7 @@ typedef struct {
     PlaySettings play[PATCHES];
     ExpressionMap expression[PATCHES];
     uint8_t output_trim[PATCHES]; /* Half-dB steps, 48 is unity. */
+    Articulation articulation[PATCHES];
 } Project;
 /* Stable ordering keeps media-00..31 in older project packs valid. */
 static inline const char *project_media(const Project *p,int index) {
@@ -242,7 +248,8 @@ extern const TemplateInfo templates[];
 void clear_performance(Project *p);
 enum { SETUP_EMPTY, SETUP_TECHNO, SETUP_TRANCE, SETUP_PSYTRANCE, SETUP_DEEP_HOUSE, SETUP_DNB, SETUP_LIQUID, SETUP_BIG_BEAT, NTEMPLATES };
 void dx_init(void);
-void dx_trigger(int id, const unsigned char *p, int n, int vel);
+void dx_trigger(int id,const unsigned char *p,int n,int vel,uint64_t frame);
+void dx_refresh(int id,const unsigned char *p);
 float dx_sample(int id,int held,int32_t bend);
 void dx_unpack(const unsigned char *p, unsigned char *dst);
 void files_scan(void);
@@ -258,6 +265,7 @@ int sample_by_name(const char *name);
 int resolve_sample(const char *name);
 int prepare_project_samples(const Project *p,char *error,int size);
 void pin_deck_samples(uint8_t pinned[BANK]);
+const char *sample_title(const char *path);
 int load_sample_asset(const char *file, const char *name);
 int mic_open(void);
 int mic_take_begin(void);

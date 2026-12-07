@@ -328,7 +328,14 @@ static int ingest_file(const char *file, int *created) {
     const char *base = strrchr(file, '/');
     base = base ? base + 1 : file;
     char name[98], dst[120], temp[140];
-    snprintf(name, sizeof name, "%016llx-%.60s", (unsigned long long)h, base);
+    /* Preserve the extension and the final UTF-8 code point when shortening
+       a long card filename. The scanner can rediscover the copy after reboot. */
+    size_t bytes=strlen(base);
+    if(bytes>60 && bytes>=4 && !strcasecmp(base+bytes-4,".wav")) {
+        size_t keep=56;
+        while(keep && ((unsigned char)base[keep]&0xc0)==0x80) keep--;
+        snprintf(name,sizeof name,"%016llx-%.*s.wav",(unsigned long long)h,(int)keep,base);
+    } else snprintf(name,sizeof name,"%016llx-%.60s",(unsigned long long)h,base);
     snprintf(dst, sizeof dst, "samples/%s", name);
     for (int i = 0; i < nsamples; i++)
         if (!strcmp(name, samples[i].name))

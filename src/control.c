@@ -162,36 +162,51 @@ int fields(Field *fs) {
         /* Engine selection is the parent screen, outside the device controls. */
         if (p->type == KIT)
             F("Kit model", &song.kit[selected_patch()], 0, KIT_COUNT-1, KIT_MODEL);
-        else if (p->type != HAT && p->type != KICK && p->type != SNARE)
+        else if (p->type != HAT && p->type != KICK && p->type != SNARE && !(p->type==LADDER && song.articulation[selected_patch()].acid_wave))
             F("Voices", &song.mono[selected_patch()], 0, 1, VOICE_MODE);
         int patch=selected_patch();
         PlaySettings *play=&song.play[patch];
-        if(p->type==LADDER && song.mono[patch]) {
+        if(p->type==LADDER && (song.mono[patch] || song.articulation[patch].acid_wave)) {
             F("Legato", &play->legato,0,1,BOOL);
             F("Glide time", &play->glide,0,100,NUM);
         }
         Sound *s = &song.sound[patch];
         if(p->type==CHIP || p->type==LADDER) {
             OscBank *o=&song.bank[selected_patch()];
-            F("Oscillator", NULL,0,2,PLUS);
-            F("Waveform",&o->wave[ui.osc],0,3,WAVE_SHAPE);
-            F("Osc level",&o->level[ui.osc],0,100,PERCENT);
-            F("Coarse tune",&o->tune[ui.osc],0,48,OSC_TUNE);
-            F("Fine tune",&o->fine[ui.osc],0,100,OSC_FINE);
-            F("Pulse width",&o->pulse,0,100,PULSE_DUTY);
-            F("PWM LFO rate",&song.pwm_rate[selected_patch()],0,100,PERCENT);
-            F("PWM LFO depth",&song.pwm_depth[selected_patch()],0,100,PERCENT);
-            if(p->type==CHIP) {
-                F("Sync osc 1 to 3",&o->sync,0,1,BOOL);
-                F("Triangle ring mod",&o->ring,0,1,BOOL);
-            } else {
+            Articulation *art=&song.articulation[patch];
+            if(p->type==LADDER) F("Bass circuit",&art->acid_wave,0,2,NUM);
+            if(p->type==LADDER && art->acid_wave) {
+                F("Coarse tune",&o->tune[0],0,48,OSC_TUNE);
+                F("Fine tune",&o->fine[0],0,100,OSC_FINE);
+                F("Accent amount",&art->acid_accent,0,100,PERCENT);
                 F("Contour amount",&o->contour,0,100,PERCENT);
-                F("Key tracking",&song.keytrack[selected_patch()],0,100,PERCENT);
                 F("Mixer drive",&p->shape,0,100,PERCENT);
+            } else {
+                F("Oscillator", NULL,0,2,PLUS);
+                F("Waveform",&o->wave[ui.osc],0,3,WAVE_SHAPE);
+                F("Osc level",&o->level[ui.osc],0,100,PERCENT);
+                F("Coarse tune",&o->tune[ui.osc],0,48,OSC_TUNE);
+                F("Fine tune",&o->fine[ui.osc],0,100,OSC_FINE);
+                F("Pulse width",&o->pulse,0,100,PULSE_DUTY);
+                F("PWM LFO rate",&song.pwm_rate[selected_patch()],0,100,PERCENT);
+                F("PWM LFO depth",&song.pwm_depth[selected_patch()],0,100,PERCENT);
+                if(p->type==CHIP) {
+                    F("Sync osc 1 to 3",&o->sync,0,1,BOOL);
+                    F("Triangle ring mod",&o->ring,0,1,BOOL);
+                    F("Osc pulse width",&art->sid_pulse[ui.osc],0,100,PERCENT);
+                    F("Chip arp rate",&art->arp_rate,0,60,NUM);
+                    F("Arp interval 1",&art->arp_third,0,24,NUM);
+                    F("Arp interval 2",&art->arp_fifth,0,24,NUM);
+                } else {
+                    F("Contour amount",&o->contour,0,100,PERCENT);
+                    F("Key tracking",&song.keytrack[selected_patch()],0,100,PERCENT);
+                    F("Mixer drive",&p->shape,0,100,PERCENT);
+                }
             }
         } else if (p->type == DX) {
             F("Import DX7 SysEx", NULL, 0, 0, ACT);
             F("Bank voice", NULL, 0, 31, NUM);
+            F("Oscillator key sync",&s->dx[136],0,1,BOOL);
             F("Algorithm", &s->dx[134], 0, 31, PLUS);
             F("Feedback", &s->dx[135], 0, 7, NUM);
             F("Operator", NULL, 0, 5, PLUS);
@@ -268,8 +283,22 @@ int fields(Field *fs) {
             F("Mod feedback",&song.timbre[id].feedback,0,100,PERCENT);
             F("Mod decay",&song.timbre[id].decay,0,100,PERCENT);
         }
-        if(p->type==ANALOG) F("Sub octave",&song.timbre[id].sub,0,100,PERCENT);
-        if(p->type==WAVE) F("Phase bend",&song.timbre[id].bend,0,100,PERCENT);
+        if(p->type==ANALOG) {
+            F("Sub octave",&song.timbre[id].sub,0,100,PERCENT);
+            F("PWM LFO rate",&song.pwm_rate[id],0,100,PERCENT);
+            F("PWM LFO depth",&song.pwm_depth[id],0,100,PERCENT);
+        }
+        Articulation *art=&song.articulation[id];
+        if(p->type==PLUCK) F("Pick position",&art->pick_position,0,100,PERCENT);
+        if(p->type>=KICK && p->type<=HAT) F("Impact",&art->impact,0,100,PERCENT);
+        if(p->type==GRANULAR) {
+            F("Grain overlap",&art->grain_pairs,1,3,NUM);
+            F("Grain width",&art->grain_width,0,100,PERCENT);
+        }
+        if(p->type==WAVE) {
+            F("Phase bend",&song.timbre[id].bend,0,100,PERCENT);
+            F("LFO to wave morph",&art->wave_motion,0,100,PERCENT);
+        }
         if (p->type==KIT) {
             DrumPad *pad=&song.pad[selected_patch()][ui.drum];
             F("Drum voice",NULL,0,8,PAD_INDEX);
@@ -321,10 +350,12 @@ int fields(Field *fs) {
                 }
                 F("Transpose",&e->tune,0,48,NUM);F("Fine tune",&e->fine,0,100,NUM);
             }
+            if(p->type==GRANULAR) {F("Transpose",&e->tune,0,48,NUM);F("Fine tune",&e->fine,0,100,NUM);}
             F("Stereo WAV",&e->stereo,0,1,BOOL);
             if(p->type==GRANULAR || play->keymap || e->mode==SAMPLE_GATE || e->mode==SAMPLE_BEATS) {
                 F("Loop", &song.sample_opts[patch_id].loop, 0, 1, BOOL);
                 if(p->type==SAMPLE && (e->mode==SAMPLE_GATE || play->keymap) && song.sample_opts[patch_id].loop) {
+                    F("Snap loop to zero",&art->loop_snap,0,1,BOOL);
                     F("Loop start",&e->loop_in,0,e->loop_out-1,PERCENT);
                     F("Loop end",&e->loop_out,e->loop_in+1,100,PERCENT);
                     F("Loop crossfade",&e->fade,0,100,NUM);
@@ -423,7 +454,7 @@ void value_text(char *buf, int cap, Field f) {
     if(!strcmp(f.label,"Assign WAV")) {
         int patch=selected_patch(),z=song.patch[patch].type==KIT?ui.drum:ui.zone;
         const char *name=song.play[patch].zone[z].wav[ui.layer];
-        snprintf(buf,cap,"%s",*name?name:"Choose WAV");return;
+        snprintf(buf,cap,"%s",*name?sample_title(name):"Choose WAV");return;
     }
     if(!strcmp(f.label,"Slice grid")) {snprintf(buf,cap,"%d slices",2<<v);return;}
     if(!strcmp(f.label,"Slice marker") || !strcmp(f.label,"Marker offset")) {
@@ -441,6 +472,11 @@ void value_text(char *buf, int cap, Field f) {
     if (!strcmp(f.label,"Kit tune")) {snprintf(buf,cap,"%+.1f st",(v-50)*.096f);return;}
     if (!strcmp(f.label,"PWM LFO rate")) {snprintf(buf,cap,"%.2f Hz",.05+.0012*v*v);return;}
     if (!strcmp(f.label,"Cutoff")) { snprintf(buf,cap,"%.0f Hz",50*pow(160,v*.01)); return; }
+    if(!strcmp(f.label,"Bass circuit")) {snprintf(buf,cap,"%s",tr((const char *[]){"Ladder","Acid saw","Acid square"}[v]));return;}
+    if(!strcmp(f.label,"Chip arp rate")) {if(v) snprintf(buf,cap,"%d Hz",v);else snprintf(buf,cap,"Off");return;}
+    if(!strncmp(f.label,"Arp interval ",13)) {snprintf(buf,cap,"+%d st",v);return;}
+    if(!strcmp(f.label,"Osc pulse width")) {if(v) snprintf(buf,cap,"%.1f%%",100*trio_pulse_width(v));else snprintf(buf,cap,"%s",tr("Shared"));return;}
+    if (!strcmp(f.label,"Grain overlap")) {snprintf(buf,cap,"%d",2*v);return;}
     if (!strcmp(f.label,"Grain size")) { snprintf(buf,cap,"%.1f ms",2*(240+(int)(v*.01f*3900))*1000./SR); return; }
     if (!strcmp(f.label,"Ratio fine")) {snprintf(buf,cap,"+%.2f",v*.01f);return;}
     if (!strcmp(f.label,"Mod decay")) {if(v) snprintf(buf,cap,"%.0f ms",8+.18f*v*v);else snprintf(buf,cap,"Sustain");return;}
@@ -486,7 +522,7 @@ void value_text(char *buf, int cap, Field f) {
         s = ((const char *[]){"1/16", "Beat", "Bar"})[v];
         break;
     case FILESEL:
-        s = song.patch[selected_patch()].sample;
+        s = sample_title(song.patch[selected_patch()].sample);
         if (!*s)
             s = "Choose WAV";
         break;

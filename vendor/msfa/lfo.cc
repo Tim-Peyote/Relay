@@ -89,9 +89,11 @@ int32_t Lfo::getdelay() {
   }
 }
 
-void Lfo::keydown() {
+void Lfo::keydown(uint64_t frame) {
   if (sync_) {
     phase_ = (1U << 31) - 1;
+  } else {
+    phase_=uint32_t(frame/N)*delta_;
   }
   delaystate_ = 0;
 }

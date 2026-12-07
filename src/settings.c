@@ -26,6 +26,15 @@ int transfer_active(void){return progress_fd>=0;}
 static int settings_origin=HOME;
 enum { IDLE, BUSY, CURRENT, STAGED, NETWORK, FAILED, OTHER_CHECK, ROLLED_BACK, AVAILABLE, DOWNLOADING, STALE };
 
+int settings_installing(void) {return worker>0 && state==DOWNLOADING;}
+void settings_finalize(void) {
+    const char *runtime=getenv("RELAY_RUNTIME");
+    if(!runtime || !strstr(runtime,"/.relay-updates/")) return;
+    char path[4096];const char *exe=relay_asset("relay-update",path,sizeof path);
+    char *args[]={(char *)exe,"finalize",NULL};pid_t pid;
+    if(posix_spawn(&pid,exe,NULL,NULL,args,environ)==0)
+        while(waitpid(pid,NULL,0)<0 && errno==EINTR) {}
+}
 const char *relay_asset(const char *relative,char *out,size_t cap) {
     const char *root=getenv("RELAY_RUNTIME");
     if(!root || !*root) return relative;
@@ -33,7 +42,7 @@ const char *relay_asset(const char *relative,char *out,size_t cap) {
     return out;
 }
 void settings_load(void) {
-    relay_language=0;automatic_updates=1;
+    ui_skin=1;relay_language=0;automatic_updates=1;
     FILE *theme=fopen("theme.pref","r");
     if(theme) {
         int value;
@@ -43,11 +52,11 @@ void settings_load(void) {
     FILE *f=fopen("settings.pref","r");
     if(!f) return;
     char line[64];while(fgets(line,sizeof line,f)) {
+        line[strcspn(line,"\r\n")]=0;
         if(!strncmp(line,"language=",9)) {
-            line[strcspn(line,"\r\n")]=0;
             for(int i=0;i<LANGUAGE_COUNT;i++) if(!strcmp(line+9,language_codes[i])) relay_language=i;
         }
-        if(!strcmp(line,"auto=0\n")) automatic_updates=0;
+        if(!strcmp(line,"auto=0")) automatic_updates=0;
     }
     fclose(f);
 }

@@ -23,6 +23,8 @@ static int group_for(Field f) {
     const char *s=f.label;
     if(!strcmp(s,"Key breakpoint") || strstr(s," key depth") || strstr(s," key curve") || !strcmp(s,"Key rate scaling")) return 1;
     if(!strcmp(s,"Amp mod sensitivity")) return 2; /* Follows the selected DX operator. */
+    if(!strcmp(s,"Snap loop to zero")) return 6;
+    if(!strcmp(s,"Fine tune") && (song.patch[selected_patch()].type==LADDER || song.patch[selected_patch()].type==CHIP)) return 2;
     if(!strcmp(s,"Legato") || !strcmp(s,"Glide time")) return 1;
     if(!strcmp(s,"Bend range") || !strncmp(s,"Pressure ",sizeof("Pressure ")-1) || !strncmp(s,"Wheel ",6)) return 5;
     if(!strcmp(s,"WT envelope") || !strcmp(s,"WT env decay")) return 5;

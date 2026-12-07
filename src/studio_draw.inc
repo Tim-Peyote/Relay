@@ -71,22 +71,31 @@ static void hit_preview(int x,int y,int w,int h,int kit,int note,int decay,Color
 }
 static void oscillator_strip(const Project *project,int id,int y,int focused) {
     const OscBank *osc=&project->bank[id];
-    float width=trio_pulse_width(osc->pulse);
+    const Articulation *art=&project->articulation[id];
+    int acid=project->patch[id].type==LADDER && art->acid_wave;
+    float pwm=0;
     if(project->pwm_depth[id]) {
         float t=(SDL_GetTicks()%60000)*.001f;
         float rate=.05f+.0012f*project->pwm_rate[id]*project->pwm_rate[id];
-        width=fminf(.98f,fmaxf(.02f,width+.0045f*project->pwm_depth[id]*sinf(6.283185f*t*rate)));
+        pwm=.0045f*project->pwm_depth[id]*sinf(6.283185f*t*rate);
     }
     static const char *const wave_names[]={"Tri","Saw","Pulse","Noise"};
-    for(int j=0;j<3;j++) {
-        int x=405+j*196, wave=osc->wave[j], prev=y+60;
+    if(acid) {
+        rect(601,y,386,100,CELL);
+        label(614,y+7,1,TEXT,"Accent amount");
+        bar(614,y+68,346,art->acid_accent*.01f,CORAL);
+    }
+    for(int j=0;j<(acid?1:3);j++) {
+        int x=405+j*196, wave=acid?art->acid_wave:osc->wave[j], prev=y+60;
+        int pulse=project->patch[id].type==CHIP && art->sid_pulse[j]?art->sid_pulse[j]:osc->pulse;
+        float width=acid?.5f:fminf(.98f,fmaxf(.02f,trio_pulse_width(pulse)+pwm));
         Color ink=j==focused?CORAL:MUTED;
         rect(x,y,190,100,CELL);
         txt(x+9,y+3,0,ink,"OSC %d   %s",j+1,wave_names[wave]);rect(x+8,y+60,174,1,LINE);
         for(int i=0;i<84;i++) {
             float ph=fmodf(i/52.f,1),amp=wave==0?1-4*fabsf(ph-.5f):wave==1?2*ph-1:
                       wave==2?(ph<width?1.f:-1.f):((i*61%41)/20.f-1.f);
-            int next=y+60-(int)(22*amp*osc->level[j]*.01f);
+            int next=y+60-(int)(22*amp*(acid?1.f:osc->level[j]*.01f));
             rect(x+10+2*i,next<prev?next:prev,2,abs(next-prev)+2,ink);prev=next;
         }
     }
@@ -564,11 +573,16 @@ static void instrument_console(const AttackScope *scope) {
         if(sample) {
             txt(417,201,0,MUTED,"%s   %.2f s   %s",sample->side && e->stereo?"STEREO":"MONO",sample->count/(float)SR,
                 song.play[id].keymap?"KEY MAP":(const char *[]){"GATE","ONE-SHOT","SLICES","BEAT WARP"}[e->mode]);
+            label_fit(610,201,0,TEXT,sample_title(source),358);
             int begin=420+p->sample_start*5.5f,end=420+song.sample_opts[id].end*5.5f;
             for(int j=0;j<275;j++) {
-                int index=(int)((int64_t)j*(sample->count-1)/274);
-                float m=sample->pcm[index],side=sample->side?sample->side[index]:0;
-                int h=bound((int)(25*fmaxf(fabsf(m+side),fabsf(m-side))),1,27),x=420+j*2;
+                float peak=0;
+                for(int k=0;k<8;k++) {
+                    int index=(int)((int64_t)(8*j+k)*(sample->count-1)/2199);
+                    float mid=sample->pcm[index],side=e->stereo && sample->side?sample->side[index]:0;
+                    peak=fmaxf(peak,fabsf(mid)+fabsf(side));
+                }
+                int h=bound((int)(25*peak),1,27),x=420+j*2;
                 rect(x,267-h,2,h*2,x>=begin && x<=end?MUTED:LINE);
             }
             rect(begin,235,2,58,CORAL);rect(end,235,2,58,CORAL);

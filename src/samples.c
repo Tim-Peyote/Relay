@@ -3,6 +3,7 @@
 #include "interface.h"
 #include <SDL.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,12 @@ const char *const factory_sources[FACTORY_SOURCES]={
     "Factory/Relay reed.wav","Factory/Felt tine.wav","Factory/Glass strike.wav",
     "Factory/Bowed wire.wav","Factory/Vowel ensemble.wav"
 };
+const char *sample_title(const char *path) {
+    const char *base=strrchr(path,'/');
+    base=base?base+1:path;
+    if(strspn(base,"0123456789abcdef")==16 && base[16]=='-') return base+17;
+    return base;
+}
 static int factory_asset(const char *name) {return !strncmp(name,"Factory/",8);}
 enum { PCM_BUDGET=16*1024*1024 };
 static const Project *preparing;
@@ -85,6 +92,10 @@ int load_sample_asset(const char *file, const char *name) {
     if (SDL_ConvertAudio(&cvt) < 0 || cvt.len_cvt < 8*channels) {
         SDL_free(cvt.buf);
         return -1;
+    }
+    const float *converted=(const float *)cvt.buf;
+    for(int i=0;i<cvt.len_cvt/(int)sizeof(float);i++) {
+        if(!isfinite(converted[i])) {SDL_free(cvt.buf);return -1;}
     }
     if(!factory_asset(name) && !room_for(cvt.len_cvt/4)) {SDL_free(cvt.buf);return -1;}
     Sample decoded={0};

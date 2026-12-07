@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.7)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.8)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -21,6 +21,10 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 ## Hear the synths
 
 Open **INST**, choose **Ladder Mono → Round ladder bass**, **Six / FM → Porcelain keys** or **Vector WT → Orbit pad**. X auditions a patch. The Deep House starter loads Suitcase tine and Orbit pad. Trance opens with Polar choir on the wide pad track.
+
+In **SID Trio → Counter melody**, one held key cycles through three pitches at 50 Hz. The three oscillators have independent pulse widths and share the PWM LFO. **Psytrance → Acid** uses Dry acid, a single saw with resonant filtering. Choose Rubber sequence for the square wave. In the step editor, **Accent** raises velocity above the accent threshold (104) and **Slide to next** extends the gate into the following note when legato is enabled. Accents open the filter and increase the level, and the filter envelope carries across a slide.
+
+[Hear the 12-second dry recording](../preview/chip-acid-sampler.wav). The three four-second sections are level-matched for listening. Counter melody plays first. Dry acid starts at 0:04, with accents and slides at 0:06. The sampler plays a stereo WAV imported at 44.1 kHz from 0:08 and reverses individual slices at 0:10. External WAVs are copied to the sample library. The source view shows the filename, waveform and active region. Gate loops support optional zero-crossing alignment. Tune, loop endpoints, crossfade and stereo can be adjusted while a note is held.
 
 In the [24-second dry comparison](../preview/voice-comparison.wav), the bass starts at 0:00, keys at 0:08 and pad at 0:16. Each phrase plays first from alpha 6, then from alpha 7. Both passes use the same MIDI notes, velocities and gates. Each excerpt is matched to −20 LUFS.
 
@@ -45,11 +49,11 @@ Select a clip with the D-pad. The lower display follows the clip. Touch **Live F
 
 Open Mixer and select a track. The lower display follows the channel with level, pan, four named send destinations, mute and solo. Pick a fader up at its current position. Moving to another channel releases the old gesture. The instrument envelope editor has three handles for attack, decay/sustain and release. SID Trio and Ladder Mono show the oscillator bank beside the parameter controls. [Mixer on both panels](../preview/touch-mixer.png)
 
-Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Projects saved with 128-step support use RELAY018. Relay reads project versions 001–018. Older applications cannot open a newly saved RELAY018 project.
+Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Alpha 8 writes RELAY019 projects and RELAYPS6 user presets. It reads RELAY001–018 projects and RELAYPS1–5 presets. Reopening a newly saved file requires alpha 8 or later.
 
 ## Language and updates
 
-**SET** opens Relay’s application settings from the main tab strip. Press **Select + Menu** (on RG DS Plus, **Select + F**) inside an instrument, piano roll or mixer to open Settings directly. **B** returns to the editor and selection you left. From Projects, choose **Settings**, tap its button on the lower display, or press **Select**. A project can keep playing while Settings is open.
+**SET** opens Relay’s application settings from the main tab strip. Press **Select + Menu** (on RG DS Plus, **Select + F**) inside an instrument, piano roll or mixer to open Settings directly. **B** returns to the editor and selection you left. From Projects or New project, press **Select**. On DS Plus you can also tap **Settings** on the lower screen. The theme row shows Phosphor, Studio / Ivory and Midnight together. A project can keep playing while Settings is open.
 
 **Interface** contains the theme and seven languages: English, Russian, Simplified Chinese, Korean, Japanese, Czech and French. The lower display previews the theme or offers language selection in each language’s own script. **Updates** contains the daily automatic check and **Check for updates**. Both use the GitHub release for your installed package and architecture. A preview accepts a newer preview or stable version. A stable build accepts stable releases.
 
@@ -57,7 +61,7 @@ Relay shows the available version. **A (Update)** downloads it and verifies its 
 
 On **021 alpha 2–4**, open **FILE → Check for updates** once to get this version.
 
-The updater stages program files, fonts, licenses and factory sounds in `.relay-updates/`. Projects, drafts, recordings, user samples, templates, presets, exported packs and settings stay in the application folder. Start Relay through its launcher for update activation. Builds up to 021 alpha 1 need a one-time manual installation of this updater. When upgrading an existing folder, copy `relay`, `relay-update`, `release.id`, `launch.sh`, `text.atlas`, `factory/` and `licenses/` from the package for that device. On BananaOS the entry lives in `store/tiles/Relay.sh`.
+The updater stages one candidate in `.relay-updates/`. A failed first boot falls back to the last working build on the next launch. Once the candidate has opened its audio and interface, a normal exit installs its verified files into the app folder and reclaims the stage and older runtimes. Exiting during an approved download waits for verification. A separate pending update is kept for the next launch. Projects, drafts, recordings, user samples, templates, presets, exported packs and settings stay in the application folder. Start Relay through its launcher for update activation. Builds up to 021 alpha 1 need a one-time manual installation of this updater. When upgrading an existing folder, copy `relay`, `relay-update`, `release.id`, `launch.sh`, `text.atlas`, `factory/` and `licenses/` from the package for that device. On BananaOS the entry lives in `store/tiles/Relay.sh`.
 
 ## Install a preview
 
@@ -66,7 +70,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.7/Relay-021-alpha7-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.8/Relay-021-alpha8-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)
@@ -131,4 +135,4 @@ The Brick, BananaOS Apps and Linux AArch64 archives contain byte-identical copie
 
 ## Publishing an update
 
-Build Relay for AArch64 and ARM hard-float against their compatible SDL2 and ALSA SDKs. Set `RELAY_BUILD` in the source to the new version before building. Run `tools/package-release.py` with the release tag, an empty output directory and the `--aarch64` and `--armhf` binary paths. It builds static update helpers with Go and writes five archives plus SHA256SUMS.txt. The BananaOS Apps archive contains the shelf entry and art. The separate BananaOS RG DS Plus runtime archive lets existing updaters install the same executable. Publish those files as GitHub release assets on the matching tag. Stable tags take the form `build-022` and preview tags `portable-022-alpha.1`.
+Build Relay for AArch64 and ARM hard-float against their compatible SDL2 and ALSA SDKs. Set `RELAY_BUILD` in the source to the new version before building. Run `tools/package-release.py` with the release tag, an empty output directory and the `--aarch64` and `--armhf` binary paths. It builds static update helpers with Go and writes five archives plus SHA256SUMS.txt. The BananaOS Apps archive contains the shelf entry and art. The separate BananaOS RG DS Plus runtime archive lets existing updaters install the same executable. Publish those files as GitHub release assets on the matching tag. Use a temporary output directory and remove the local archives once their published SHA-256 digests match. Stable tags take the form `build-022` and preview tags `portable-022-alpha.1`.

@@ -17,18 +17,27 @@
 #include "synth.h"
 #include "env.h"
 
-using namespace std;
 
-void Env::init(const int r[4], const int l[4], int32_t ol, int rate_scaling) {
+void Env::configure(const int r[4],const int l[4],int32_t ol,int rate_scaling,bool onset) {
+  bool changed=onset || ol!=outlevel_ || rate_scaling!=rate_scaling_;
+  for(int i=0;i<4;i++) changed|=(rates_[i]!=r[i] || levels_[i]!=l[i]);
+  if(!changed) return;
+  bool sustain_edit=!onset && down_ && ix_==3 && (ol!=outlevel_ || levels_[2]!=l[2]);
+  if(!onset && ol!=outlevel_) {
+    int64_t shifted=int64_t(level_)+int64_t(ol-outlevel_)*65536;
+    level_=int32_t(max(int64_t(0),min(int64_t(17)<<24,shifted)));
+  }
   for (int i = 0; i < 4; i++) {
     rates_[i] = r[i];
     levels_[i] = l[i];
   }
   outlevel_ = ol;
   rate_scaling_ = rate_scaling;
-  level_ = 0;
-  down_ = true;
-  advance(0);
+  if(onset) {
+    level_=0;down_=true;advance(0);
+  } else {
+    advance(sustain_edit?2:ix_);
+  }
 }
 
 int32_t Env::getsample() {

@@ -27,7 +27,7 @@ class Lfo {
   // result is 0..1 in Q24
   int32_t getdelay();
 
-  void keydown();
+  void keydown(uint64_t frame);
  private:
   static uint32_t unit_;
 

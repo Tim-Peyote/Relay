@@ -883,7 +883,14 @@ static int stereo_sampler_checks(void) {
         capture_block(pcm,480);
     }
     const char *path=record_stop();PROVE(!record_failed());
-    int asset=ingest_wav(path);PROVE(asset>=keep && samples[asset].side && samples[asset].count==2*half);
+    const char *card="Percussion session recording with an intentionally very long name - дубль 04.WAV";
+    PROVE(!rename(path,card));
+    int asset=ingest_wav(card);PROVE(asset>=keep && samples[asset].side && samples[asset].count==2*half);
+    char library_key[100];snprintf(library_key,sizeof library_key,"%s",samples[asset].name);
+    PROVE(strstr(sample_title(library_key),"Percussion session")==sample_title(library_key) &&
+          !strcmp(library_key+strlen(library_key)-4,".wav"));
+    PROVE(!unlink(card));drop_samples_after(keep);
+    asset=resolve_sample(library_key);PROVE(asset>=keep && samples[asset].side && samples[asset].count==2*half);
     make_template(&a,SETUP_EMPTY);
     a.patch[0]=(Patch){.type=SAMPLE,.tone=100,.sustain=100,.cutoff=100};
     snprintf(a.patch[0].sample,sizeof a.patch[0].sample,"%s",samples[asset].name);
@@ -918,6 +925,23 @@ static int stereo_sampler_checks(void) {
         PROVE(left>.03f && right<.00001f);
         midi_note(0,60,0);run_frames(5000);render(pcm,512);PROVE(fabsf(pcm[100])<.00001f);
     }
+    /* Retune a held loop, then collapse the panned signal to mono in place. */
+    a.sample_opts[0].reverse=0;a.articulation[0].loop_snap=1;
+    new_session(&a,-1);midi_note(0,60,120);run_frames(SR);
+    song.sample_edit[0].tune=36;run_frames(1024);
+    int edges=0;last=0;
+    for(int j=0;j<8;j++) {
+        render(pcm,512);
+        for(int i=0;i<512;i++) {edges+=last<=0 && pcm[2*i]>0;last=pcm[2*i];}
+    }
+    PROVE(edges>=61 && edges<=67);
+    song.sample_edit[0].stereo=0;run_frames(4096);
+    render(pcm,512);float mono_error=0,mono_level=0;
+    for(int i=0;i<512;i++) {
+        mono_error=fmaxf(mono_error,fabsf(pcm[2*i]-pcm[2*i+1]));
+        mono_level=fmaxf(mono_level,fabsf(pcm[2*i]));
+    }
+    PROVE(mono_level>.01f && mono_error<.0001f);
     /* Verify an extreme non-centred marker on the normal preset and project paths. */
     a.sample_edit[0].mode=SAMPLE_SLICES;a.sample_edit[0].offset[0]=-40;
     a.sample_edit[0].fine=62;
@@ -928,7 +952,7 @@ static int stereo_sampler_checks(void) {
     PROVE(write_file("slices.rly",&b) && read_file("slices.rly",&a) && a.sample_edit[2].offset[0]==-40);
     unlink("slices.rly");PROVE(user_remove(SAMPLE,"Stereo slices"));
     blank(&a);new_session(&a,-1);unlink(samples[asset].path);drop_samples_after(keep);unlink(path);
-    puts("PASS stereo WAV import, isolated L/R through inserts, two keyed slices forward/reverse, one-shot note-off, octave tuning, loop boundaries/crossfade, editable markers and preset/project recall.");
+    puts("PASS stereo WAV import, isolated L/R through inserts, two keyed slices forward/reverse, one-shot note-off, octave tuning, live octave and stereo edits, snapped loops, editable markers and preset/project recall.");
     return 1;
 }
 

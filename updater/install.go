@@ -315,12 +315,8 @@ func check(auto bool) int {
 		return 12
 	}
 	defer f.Close()
-	if p := readTag("pending"); p != "" {
-		pv, _ := parseTag(p)
-		bv, _ := parseTag(buildTag)
-		if pv.newer(bv) {
-			return 10
-		}
+	if usablePending() != "" {
+		return 10
 	}
 	if auto {
 		if s, e := os.Stat(filepath.Join(store, "checked")); e == nil && time.Since(s.ModTime()) >= 0 && time.Since(s.ModTime()) < 24*time.Hour {
@@ -367,7 +363,7 @@ func install(ctx context.Context, c *http.Client, tag, digest string) int {
 	if tag == "" || approved != tag || sha != digest {
 		return 17
 	}
-	if readTag("pending") == tag {
+	if usablePending() == tag {
 		return 10
 	}
 	o, e := latest(ctx, c, buildTag, target)

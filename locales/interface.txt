@@ -442,3 +442,21 @@ SET|设置|설정|設定|NAST|RÉGL
 PLAY|播放|재생|再生|HRAJE|LECT
 STOP|停止|정지|停止|STOP|STOP
 Swing|摇摆|스윙|スウィング|Swing|Swing
+Accent|重音|강세|アクセント|Akcent|Accent
+Accent amount|重音量|강세 양|アクセント量|Síla akcentu|Intensité de l’accent
+Slide to next|滑至下一步|다음 스텝으로 슬라이드|次のステップへスライド|Skluz k dalšímu kroku|Glisser vers le pas suivant
+Bass circuit|低音电路|베이스 회로|ベース回路|Basový obvod|Circuit de basse
+Acid saw|酸性锯齿波|애시드 톱니파|アシッド・ソー|Acid pila|Acid dent de scie
+Acid square|酸性方波|애시드 사각파|アシッド・スクエア|Acid obdélník|Acid carré
+Chip arp rate|芯片琶音速率|칩 아르페지오 속도|チップアルペジオ速度|Rychlost arpeggia|Vitesse de l’arpège
+Arp interval 1|琶音音程 1|아르페지오 음정 1|アルペジオ音程 1|Interval arpeggia 1|Intervalle d’arpège 1
+Arp interval 2|琶音音程 2|아르페지오 음정 2|アルペジオ音程 2|Interval arpeggia 2|Intervalle d’arpège 2
+Osc pulse width|振荡器脉宽|오실레이터 펄스 폭|発振器パルス幅|Šířka pulzu oscilátoru|Largeur d’impulsion OSC
+Shared|共享|공통|共通|Společná|Commune
+Oscillator key sync|按键同步振荡器|건반 위상 초기화|キーオン位相同期|Synchronizace stiskem|Synchro au déclenchement
+Grain overlap|颗粒重叠|그레인 중첩|グレインの重なり|Překryv zrn|Recouvrement des grains
+Grain width|颗粒立体声宽度|그레인 스테레오 폭|グレインのステレオ幅|Stereo šířka zrn|Largeur stéréo des grains
+Pick position|拨弦位置|현을 뜯는 위치|弦を弾く位置|Poloha trsátka|Position du pincement
+Impact|冲击力度|타격 강도|打撃の強さ|Síla úderu|Impact
+LFO to wave morph|低频振荡器至波形渐变|파형 모핑 LFO|波形モーフの LFO|LFO pro prolínání vln|LFO vers la forme d’onde
+Snap loop to zero|循环点吸附到过零处|루프 영점 맞춤|ループをゼロ交差に合わせる|Smyčka na průchod nulou|Boucle au passage par zéro

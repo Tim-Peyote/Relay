@@ -381,6 +381,7 @@ int main(int argc, char **argv) {
         extern int midi_loopback_check(void);
         return midi_loopback_check() ? 0 : 2;
     }
+    if(argc==3 && !strcmp(argv[1],"--character-demo")) {extern int character_demo(const char *);return character_demo(argv[2])?0:2;}
     if(argc==4 && !strcmp(argv[1],"--render-user")) return render_user_file(argv[2],argv[3])?0:2;
     if (argc==2 && !strcmp(argv[1],"--make-previews")) return make_factory_cues()?0:2;
     if (argc == 2 && !strcmp(argv[1], "--soundcheck")) {
@@ -524,6 +525,16 @@ int main(int argc, char **argv) {
             if(!finish_live_draft()) {
                 ui.quit=0;notice("Live draft write failed - check internal storage");
                 SDL_PauseAudioDevice(device,0);
+            } else if(settings_installing()) {
+                ui.modal=UPDATE_TRANSFER;
+                Meter meter;meters(&meter);
+                while(settings_installing()) {
+                    SDL_PumpEvents();settings_poll();draw(&meter);draw_touch_window(&meter);SDL_Delay(32);
+                }
+                if(transfer.phase!=TRANSFER_READY) {
+                    ui.quit=0;redraw=1;
+                    SDL_PauseAudioDevice(device,0);
+                }
             }
         }
         SDL_Delay(4);
@@ -542,5 +553,6 @@ int main(int argc, char **argv) {
     SDL_DestroyWindow(w);
     free_samples();
     SDL_Quit();
+    settings_finalize();
     return 0;
 }
