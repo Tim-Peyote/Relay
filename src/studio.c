@@ -1,0 +1,595 @@
+#include "studio.h"
+#include "dynamics.h"
+#include "user_presets.h"
+#include <ctype.h>
+#include "factory_cues.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+extern const int drumnotes[];
+const int engine_order[ENGINES]={ANALOG,LADDER,CHIP,FM,DX,WAVE,VECTOR,PLUCK,SAMPLE,GRANULAR,KIT,KICK,SNARE,HAT};
+static const char *const groups[]={"Presets","Voices","Oscillators","Envelope","Filter","Modulation","Source"};
+int engine_selection(void) {
+    if (ui.engine_cursor>=0 && ui.engine_cursor<ENGINES) return ui.engine_cursor;
+    int type=song.patch[selected_patch()].type;
+    for(int i=0;i<ENGINES;i++) if(engine_order[i]==type) return i;
+    return 0;
+}
+static const char *const controls[]={"Level","Pan","Send A","Send B","Send C","Send D"};
+const char *mix_parameter(int i) { return controls[i]; }
+uint8_t *send_amount(int t,int b) { return b<2 ? &song.track[t].aux[b] : &song.send_cd[t][b-2]; }
+static int group_for(Field f) {
+    const char *s=f.label;
+    if(!strcmp(s,"Key breakpoint") || strstr(s," key depth") || strstr(s," key curve") || !strcmp(s,"Key rate scaling")) return 1;
+    if(!strcmp(s,"Amp mod sensitivity")) return 2; /* Follows the selected DX operator. */
+    if(!strcmp(s,"Legato") || !strcmp(s,"Glide time")) return 1;
+    if(!strcmp(s,"Bend range") || !strncmp(s,"Pressure ",sizeof("Pressure ")-1) || !strncmp(s,"Wheel ",6)) return 5;
+    if(!strcmp(s,"WT envelope") || !strcmp(s,"WT env decay")) return 5;
+    if(!strcmp(s,"Assign WAV") || !strcmp(s,"Clear layer") || !strcmp(s,"Velocity layer") ||
+       !strcmp(s,"Velocity split") || !strcmp(s,"Choke group")) return song.patch[selected_patch()].type==KIT?2:6;
+    if(!strcmp(s,"Sample zone") || !strcmp(s,"Zone root") || !strcmp(s,"Keyboard zones") ||
+       !strcmp(s,"Resample audio") || !strcmp(s,"Record from")) return 6;
+    if(!strcmp(s,"Voices") || !strncmp(s,"Kit ",4)) return 1;
+    if(!strcmp(s,"Attack") || !strcmp(s,"Decay") || !strcmp(s,"Sustain") || !strcmp(s,"Release") ||
+       !strncmp(s,"Rate ",5) || !strncmp(s,"Level ",6) || !strncmp(s,"Pitch rate",10) || !strncmp(s,"Pitch level",11)) return 3;
+    if(!strcmp(s,"Filter mode") || !strcmp(s,"Cutoff") || !strcmp(s,"Resonance") || !strcmp(s,"Contour amount") || !strcmp(s,"Key tracking")) return 4;
+    if(!strcmp(s,"Velocity to cutoff") || strstr(s,"LFO") || strstr(s,"mod ") || !strcmp(s,"Triangle ring mod") || !strcmp(s,"Sync osc 1 to 3")) return 5;
+    if(!strcmp(s,"Sample microphone") || !strcmp(s,"Playback") || !strncmp(s,"Slice ",6) || !strcmp(s,"Marker offset") || !strcmp(s,"Detect attacks") || !strcmp(s,"Transpose") || !strcmp(s,"Fine tune") || !strncmp(s,"Loop ",5)) return 6;
+    if(strstr(s,"WAV") || strstr(s,"table A") || strstr(s,"table B") || strstr(s,"SysEx") || strstr(s,"Bank voice") ||
+       strstr(s,"Sample start") || strstr(s,"Sample end") || !strcmp(s,"Loop") || !strcmp(s,"Reverse") || strstr(s,"Root MIDI")) return 6;
+    return 2;
+}
+static int instrument_groups(int *list) {
+    Field f[FIELD_CAPACITY]; int n=fields(f), present[7]={1}, count=0;
+    for(int i=0;i<n;i++) present[group_for(f[i])]=1;
+    const int order[]={0,2,3,4,5,6,1};
+    for(int j=0;j<7;j++) if(present[order[j]]) list[count++]=order[j];
+    return count;
+}
+int studio_rows(void) {
+    int list[7];
+    if(ui.page==INSTRUMENT) return instrument_groups(list);
+    if(ui.page==SENDS) return 4;
+    return ui.page==MASTER?RACK_SLOTS+3:RACK_SLOTS+1;
+}
+FxSlot *edit_slot(void) {return &song.rack[ui.page==MASTER?TRACKS:ui.track][ui.rack];}
+TimeView current_time_fx(void) {
+    int bus=ui.page==SENDS?ui.rack:-1;
+    return time_view(&song,ui.page==MASTER?TRACKS:ui.track,bus<0?ui.rack:0,bus);
+}
+int picker_device(int choice,int bus) {
+    if(bus>=2 && choice>=EQ_DEVICE) return choice+1;
+    if(bus==1 && choice>=REVERB_DEVICE) return choice+1;
+    return choice;
+}
+static int picker_choice(int type,int bus) {
+    return bus>=1 && type>=REVERB_DEVICE?type-1:type;
+}
+const char *device_label(int type,int bus) {
+    if(type==FXCOUNT) return bus<0?"Parametric EQ":bus==0?"Stereo delay":"Reverb";
+    return type?fxnames[type]:"Empty slot";
+}
+const char *studio_row(int r,char *buf,int cap) {
+    if(ui.page==INSTRUMENT) {
+        int list[7]; instrument_groups(list);
+        int g=list[r];
+        int engine=song.patch[selected_patch()].type;
+        if(g==1 && engine==DX) return "Keys / voices";
+        if(g==1 && engine==KIT) return "Kit model";
+        if(g==2) {
+            static const char *const sections[ENGINES]={
+                "Oscillator","FM operators","Wavetable","String","Kick voice","Snare voice","Hi-hat voice",
+                "Sample tone","FM operators","Oscillators","Drum voices","Grains","Oscillators","Oscillator mixer"
+            };
+            return sections[engine];
+        }
+        return groups[g];
+    }
+    if(ui.page==SENDS) {
+        int type=song.returns[r].type;
+        const char *name=type?device_label(type,r):"+ Add effect";
+        snprintf(buf,cap,"%c   %s",'A'+r,name); return buf;
+    }
+    if(r<RACK_SLOTS) {
+        int type=song.rack[ui.page==MASTER?TRACKS:ui.track][r].device.type;
+        snprintf(buf,cap,"%02d   %s",r+1,type?device_label(type,-1):"+ Add effect");return buf;
+    }
+    if(ui.page==PROCESS) return "Track sends";
+    return (const char *[]){"Output","Performance FX","Audio / MIDI"}[r-RACK_SLOTS];
+}
+static const char *primary(int type) {
+    static const char *const names[]={"Amount","Drive","Reduction","Cutoff","Cutoff","Depth","Threshold","Time division",
+        "Depth","Sweep","Depth","Fold gain","Carrier","Threshold","Diffusion time"};
+    return names[type];
+}
+static int limiter_knobs(Knob *out,PeakSettings *p) {
+    out[0]=(Knob){"Limiter input",&p->input,96,K_QUARTER_DB,0};
+    out[1]=(Knob){"Ceiling",&p->ceiling,240,K_CEILING,0};
+    out[2]=(Knob){"Limiter release",&p->release,100,K_LIMIT_RELEASE,0};
+    return 3;
+}
+int studio_knobs(Knob *out) {
+    int n=0,r=ui.rack;
+#define K(l,p,m,f) out[n++]=(Knob){l,p,m,f,0}
+    if(ui.page==INSTRUMENT) {
+        int list[7]; int count=instrument_groups(list); r=bound(r,0,count-1);
+        if(!r) return 0;
+        Field f[FIELD_CAPACITY]; int total=fields(f);
+        if(song.patch[selected_patch()].type==DX && (list[r]==1 || list[r]==3)) {
+            for(int j=0;j<total;j++) if(!strcmp(f[j].label,"Operator"))
+                out[n++]=(Knob){f[j].label,NULL,5,K_FIELD,j};
+        }
+        for(int j=0;j<total;j++) if(group_for(f[j])==list[r]) out[n++]=(Knob){f[j].label,f[j].value,f[j].hi,K_FIELD,j};
+    } else if(ui.page==PROCESS && r==RACK_SLOTS) {
+        for(int b=0;b<4;b++) {K(device_label(song.returns[b].type,b),send_amount(ui.track,b),100,K_SEND);}
+    } else if(ui.page==SENDS || r<RACK_SLOTS) {
+        int aux=ui.page==SENDS;
+        FxSlot *slot=aux?NULL:edit_slot();
+        Insert *v=aux?&song.returns[r]:&slot->device;
+        Dynamics *dyn=aux?&song.bus_dynamics[r]:&song.rack_dynamics[ui.page==MASTER?TRACKS:ui.track][r];
+        CreativeFx *f=aux?&song.bus_creative[r]:&song.rack_creative[ui.page==MASTER?TRACKS:ui.track][r];
+        K("Device",&v->type,SHAPER_DEVICE-(aux && r>=1),K_EFFECT);
+        if(!v->type) return n;
+        if(v->type==EQ_DEVICE && !aux) {
+            Band *b=&slot->eq[ui.band];
+            K("Band",NULL,3,K_BAND);K("Frequency",&b->freq,100,K_BAND_FREQ);
+            K("Gain",&b->gain,36,K_BAND_GAIN);K("Q",&b->q,100,K_Q);
+        } else if(v->type==DEESS_DEVICE) {
+            K("Frequency",&f->frequency,100,K_ESS_FREQ);K("Threshold",&f->threshold,100,K_KEY_LEVEL);
+            K("Max reduction",&f->range,48,K_ESS_RANGE);K("Release",&f->ess_release,100,K_ESS_RELEASE);
+            K("Sidechain",&dyn->key,TRACKS,K_SIDECHAIN);K("Listen to band",&f->listen,1,K_BOOL);
+            if(!aux) {K("Dry / wet",&v->mix,100,K_PERCENT);}
+        } else if(v->type==PITCH_DEVICE) {
+            K("Transpose",&f->pitch,48,K_PITCH);K("Fine tune",&f->cents,100,K_CENTS);
+            K("Window",&f->window,100,K_WINDOW);
+            if(!aux) {K("Dry / wet",&v->mix,100,K_PERCENT);}
+        } else if(v->type==SHAPER_DEVICE) {
+            K("Target",&f->target,1,K_SHAPE_TARGET);K("Trigger",&f->trigger,1,K_TRIGGER);
+            K("Cycle",&f->division,6,K_CYCLE);K("Depth",&f->depth,100,K_PERCENT);
+            if(f->trigger) {K("Sidechain",&dyn->key,TRACKS,K_SIDECHAIN);K("Trigger threshold",&f->trigger_level,100,K_KEY_LEVEL);}
+            K("Curve point",NULL,7,K_POINT);K("Point height",&f->points[ui.curve_point],100,K_PERCENT);
+            if(!aux) {K("Dry / wet",&v->mix,100,K_PERCENT);}
+        } else if(v->type==UTILITY_DEVICE) {
+            Utility *u=aux?&song.bus_utility[r]:&song.rack_utility[ui.page==MASTER?TRACKS:ui.track][r];
+            K("Trim",&u->trim,96,K_TRIM);
+            int patch=selected_patch();
+            int type=song.patch[patch].type;
+            int source=((type==SAMPLE || type==GRANULAR) && song.sample_edit[patch].stereo)?sample_file_index(&song.patch[patch]):-1;
+            int stereo=aux || ui.page==MASTER || (source>=0 && samples[source].side) ||
+                (type==VECTOR && song.sound[patch].unison>1 && song.play[patch].width);
+            if(type==KIT || (type==SAMPLE && song.play[patch].keymap && song.sample_edit[patch].stereo))
+                for(int z=0;!stereo && z<SAMPLE_ZONES;z++) for(int l=0;l<2;l++) {
+                    int asset=sample_by_name(song.play[patch].zone[z].wav[l]);
+                    if(asset>=0 && samples[asset].side) stereo=1;
+                }
+            if(stereo) {K("Width",&u->width,200,K_PERCENT);}
+            K("Polarity",&u->polarity,stereo?3:1,K_POLARITY);
+        } else if(v->type==LIMITER_DEVICE) {
+            n+=limiter_knobs(out+n,&dyn->limiter);
+        } else if(v->type==ECHO || v->type==REVERB_DEVICE || (aux && v->type==FXCOUNT)) {
+            TimeView time=current_time_fx();
+            int models=time.family==TIME_SPACE?SPACE_MODELS:time.family==TIME_STEREO?DELAYS:ECHO_MODELS;
+            K("Model",time.model,models-1,K_TIME_MODEL);
+            K("Preset",NULL,2,K_TIME_PRESET);
+            if(time.family==TIME_SPACE) {
+                int classic=aux && v->type==FXCOUNT && *time.model==ROOM_SPACE;
+                K("Decay",time.first,100,classic?K_PERCENT:K_RT60);
+                K("Size",time.second,100,K_PERCENT);K("HF damping",time.third,100,K_PERCENT);
+                if(!aux) {K("Pre-delay",&song.rack_time[ui.page==MASTER?TRACKS:ui.track][r].predelay,100,K_MS);}
+            } else {
+                int stereo=time.family==TIME_STEREO;
+                if(!stereo) {K("Clock",&time.settings->echo_free,1,K_ECHO_CLOCK);}
+                if(!stereo && time.settings->echo_free) {K("Delay time",&time.settings->free_time,100,K_ECHO_MS);}
+                else {K("Division",time.first,stereo?6:100,stereo?K_DIV:K_ECHO_DIV);}
+                K("Feedback",time.second,stereo?92:100,K_PERCENT);K(stereo?"Damping":"Tone",time.third,100,K_PERCENT);
+            }
+            if(!aux) {K("Dry / wet",&v->mix,100,K_PERCENT);}
+        } else {
+            K(primary(v->type),&v->amount,100,K_PERCENT);
+            const char *character=v->type==COMP?"Ratio":v->type==DRIVE?"Bias":v->type==DIFFUSER?"Density":
+                (v->type==ECHO || v->type==CHORUS || v->type==FLANGE)?"Feedback":NULL;
+            if(character) {K(character,aux?&song.return_character[r]:&slot->character,100,K_PERCENT);}
+            if(v->type==COMP) {K("Attack",&dyn->attack,100,K_COMP_ATTACK);}
+            if(v->type==COMP || v->type==GATEFX) {K("Release time",aux?&song.return_release[r]:&slot->release,100,K_PERCENT);}
+            if(v->type==CHORUS || v->type==FLANGE || v->type==PHASER || v->type==TREMOLO) {
+                K("LFO rate",aux?&song.return_release[r]:&slot->release,100,K_PERCENT);
+            }
+            if(v->type==COMP) {K("Makeup gain",&dyn->makeup,96,K_QUARTER_DB);K("Sidechain",&dyn->key,TRACKS,K_SIDECHAIN);
+                K("Key high-pass",&f->key_hp,100,K_KEY_HP);K("Listen to key",&f->key_listen,1,K_BOOL);}
+            K("Tone",aux?&song.return_tone[r]:&slot->tone,100,K_PERCENT);
+            if(!aux) {K("Dry / wet",&v->mix,100,K_PERCENT);}
+        }
+        if(aux) {
+            K("Pre-delay",&song.return_predelay[r],100,K_MS);K("Stereo width",&song.return_width[r],100,K_PERCENT);
+            uint8_t *level=v->type==FXCOUNT?(r?&song.return_b:&song.return_a):&v->mix;
+            K("Return level",level,100,K_PERCENT);
+            K("Send from track",send_amount(ui.track,r),100,K_PERCENT);
+        }
+    } else if(r==RACK_SLOTS) {
+        K("Master level",&song.master,100,K_PERCENT);
+        n+=limiter_knobs(out+n,&song.output_limiter);
+    }
+    else if(r==RACK_SLOTS+2) {
+        K("Mic monitor",NULL,1,K_INPUT);K("Mic track",&song.mic_track,TRACKS-1,K_TRACK);K("Mic gain",&song.mic_gain,100,K_PERCENT);
+        K("MIDI note out",&song.midi_out,1,K_BOOL);K("MIDI clock in",&song.midi_sync,1,K_BOOL);
+    }
+#undef K
+    return n;
+}
+void knob_text(Knob k,char *buf,int cap) {
+    int v=k.value?*k.value:0;
+    switch(k.format) {
+    case K_FIELD: {Field fs[FIELD_CAPACITY];fields(fs);value_text(buf,cap,fs[k.index]);return;}
+    case K_EFFECT: snprintf(buf,cap,"%s",device_label(v,ui.page==SENDS?ui.rack:-1));return;
+    case K_BAND: snprintf(buf,cap,"%d / 4",ui.band+1);return;
+    case K_MS: snprintf(buf,cap,"%d ms",v);return;
+    case K_BAND_FREQ: snprintf(buf,cap,"%.0f Hz",30*pow(600,v*.01));return;
+    case K_BAND_GAIN: snprintf(buf,cap,"%+d dB",v-18);return;
+    case K_Q: snprintf(buf,cap,"%.2f",.35+v*.0565);return;
+    case K_TIME_MODEL: snprintf(buf,cap,"%s",time_model_name(current_time_fx().family,v));return;
+    case K_TIME_PRESET: {
+        TimeView t=current_time_fx();int i=time_preset_index(t);
+        snprintf(buf,cap,"%s",i<0?"Custom":time_preset(t.family,*t.model,i)->name);return;
+    }
+    case K_ECHO_CLOCK: snprintf(buf,cap,"%s",v?"Free":"Sync");return;
+    case K_ECHO_MS: snprintf(buf,cap,"%.0f ms",echo_ms(v));return;
+    case K_RT60: snprintf(buf,cap,"%.2f s",.18+.00076*v*v);return;
+    case K_ECHO_DIV: snprintf(buf,cap,"%s",divisions[v*6/100]);return;
+    case K_DIV: snprintf(buf,cap,"%s",divisions[v]);return;
+    case K_TRACK: snprintf(buf,cap,"%02d",v+1);return;
+    case K_TRIM: snprintf(buf,cap,"%+.1f dB",(v-48)*.5);return;
+    case K_POLARITY:
+        snprintf(buf,cap,"%s",k.max==1?(v&1?"Invert":"Normal"):(const char *[]){"Normal","Invert L","Invert R","Invert L+R"}[v]);
+        return;
+    case K_ESS_FREQ: snprintf(buf,cap,"%.2f kHz",2.5*exp2(v*.02));return;
+    case K_KEY_LEVEL: snprintf(buf,cap,"%.1f dBFS",-48+v*.48);return;
+    case K_ESS_RANGE: snprintf(buf,cap,"%.1f dB",v*.5);return;
+    case K_ESS_RELEASE: snprintf(buf,cap,"%.0f ms",8+.02*v*v);return;
+    case K_PITCH: snprintf(buf,cap,"%+d st",v-24);return;
+    case K_CENTS: snprintf(buf,cap,"%+d ct",v-50);return;
+    case K_WINDOW: snprintf(buf,cap,"%.1f ms",20+.8*v);return;
+    case K_SHAPE_TARGET: snprintf(buf,cap,"%s",v?"Low-pass":"Volume");return;
+    case K_TRIGGER: snprintf(buf,cap,"%s",v?"Audio onset":"Song tempo");return;
+    case K_CYCLE: snprintf(buf,cap,"%s",(const char *[]){"1/16","1/8","1/8 dotted","1/4","1/2","1 bar","2 bars"}[v]);return;
+    case K_POINT: snprintf(buf,cap,"%d / 8",ui.curve_point+1);return;
+    case K_KEY_HP: if(v) snprintf(buf,cap,"%.0f Hz",24*exp2(v*.07));else snprintf(buf,cap,"Off");return;
+    case K_QUARTER_DB: snprintf(buf,cap,"%+.2f dB",v*.25);return;
+    case K_CEILING: snprintf(buf,cap,"%.2f dBFS",(v-240)*.05);return;
+    case K_LIMIT_RELEASE: snprintf(buf,cap,"%.1f ms",peak_release_ms(v));return;
+    case K_COMP_ATTACK: snprintf(buf,cap,"%.2f ms",comp_attack_ms(v));return;
+    case K_SIDECHAIN:
+        if(v) snprintf(buf,cap,"T%02d  %s",v,track_name(&song,v-1));
+        else snprintf(buf,cap,"Self");
+        return;
+    case K_INPUT: v=mic_on(); /* fall through */
+    case K_BOOL: snprintf(buf,cap,"%s",v?"On":"Off");return;
+    default:
+        if(!strcmp(k.label,"Time division")) snprintf(buf,cap,"%s",divisions[v*6/100]);
+        else if(!strcmp(k.label,"LFO rate")) {
+            int type=ui.page==SENDS?song.returns[ui.rack].type:edit_slot()->device.type;
+            int shift=type==CHORUS?7:type==TREMOLO?4:6;
+            snprintf(buf,cap,"%.2f Hz",(SR/(1024.f*(1<<shift)))*exp2f((v-35)/20.f));
+        }
+        else if(!strcmp(k.label,"Carrier")) snprintf(buf,cap,"%.0f Hz",(990000.f+82000000.f*v*v*.0001f)*SR/4294967296.f);
+        else if(!strcmp(k.label,"Ratio")) snprintf(buf,cap,"%.1f:1",1+v*.1f);
+        else if(!strcmp(k.label,"Release time")) snprintf(buf,cap,"%.0f ms",(ui.page==SENDS?song.returns[ui.rack].type:edit_slot()->device.type)==GATEFX?1+.0157*v*v:6+.037*v*v);
+        else if(!strcmp(k.label,"Threshold") && (ui.page==PROCESS || ui.page==MASTER || ui.page==SENDS)) {
+            int type=ui.page==SENDS?song.returns[ui.rack].type:edit_slot()->device.type;
+            snprintf(buf,cap,"%.1f dB",20*log10(type==COMP?.58-.0054*v:.006+.0029*v));
+        } else snprintf(buf,cap,"%d%%",v);
+    }
+}
+void studio_shortcut(int page) {
+    ui.sends_from_track=0; ui.instrument_open=0; ui.engine_cursor=ui.preset=-1; ui.page=page; ui.field=ui.rack=ui.param=ui.panel=ui.editing=0; ui.modal=NONE; ui.patch_focus=0;
+}
+void session_clip_switch(int mask) {
+    if(!song.clip[ui.scene][ui.track].length) {notice("Choose a recorded clip");return;}
+    song.clip_state[ui.scene][ui.track]^=mask; ui.dirty=1;
+    notice(mask==1?(song.clip_state[ui.scene][ui.track]&1?"Clip muted":"Clip unmuted"):
+                   (song.clip_state[ui.scene][ui.track]&2?"Clip solo on":"Clip solo off"));
+}
+void session_stop_clip(void) {
+    if (ui.scene_col) {
+        notice("Right: select a track");
+        return;
+    }
+    char msg[40];
+    int queued = stop_track_clip(ui.track);
+    snprintf(msg, sizeof msg, queued ? "Track %02d: stop queued" : "Track %02d stopped", ui.track + 1);
+    notice(msg);
+}
+int shown_presets(int engine,int *ids) {
+    int n=browser_presets(engine,ids);
+    if(ui.instrument_open!=PICK_PRESET || ui.user_bank || !ui.role) return n;
+    int kept=0;
+    for(int i=0;i<n;i++) if(preset_role(ids[i])==ui.role) ids[kept++]=ids[i];
+    if(!kept) {ui.role=0;return n;}
+    return kept;
+}
+/* A negative cursor follows the assigned sound until the user browses. */
+int bank_cursor(const int *ids,int count) {
+    if(ui.preset>=0) return bound(ui.preset,0,count-1);
+    int assigned=patch_preset(&song,selected_patch());
+    for(int i=0;i<count;i++) if(ids[i]==assigned) return i;
+    return 0;
+}
+static void open_editor(void) {
+    ui.instrument_open=EDIT_ENGINE;ui.osc=ui.op=ui.drum=ui.param=ui.panel=0;ui.rack=1;
+}
+/* Only UI events read the library. The audio callback keeps its current patch
+   while a snapshot is being named, rendered and committed on disk. */
+static void select_user(int engine,int row) {
+    ui.user_row=bound(row,0,user_count()?user_count()-1:0);
+    if(user_count() && !user_select(engine,ui.user_row)) notice("Unreadable preset");
+}
+void sound_bank_switch(int user) {
+    stop_factory_cue();ui.cue_started=0;ui.user_bank=user;ui.role=ROLE_ALL;
+    if(!user) return;
+    int engine=engine_order[engine_selection()];
+    SDL_UnlockAudioDevice(device);
+    user_index(engine);
+    int row=user_find(song.user_sound[selected_patch()]);
+    select_user(engine,row>=0?row:0);
+    SDL_LockAudioDevice(device);
+}
+static Project save_source;
+static int save_patch,save_deck;
+static void start_save(int id) {
+    save_source=song;save_patch=id;save_deck=deck_id();
+    const char *name=song.user_sound[id];
+    int ref=patch_preset(&song,id);
+    if(!*name) name=ref>=0?preset_name(ref):"My sound";
+    snprintf(ui.editname,sizeof ui.editname,"%s",name);
+    ui.namechar=1;ui.rename_kind=NAME_SOUND;ui.modal=RENAME;
+}
+void sound_store(int replace) {
+    int id=save_patch,engine=save_source.patch[id].type;
+    char *name=ui.editname;
+    while(*name==' ') name++;
+    memmove(ui.editname,name,strlen(name)+1);
+    int len=strlen(ui.editname);
+    while(len && ui.editname[len-1]==' ') ui.editname[--len]=0;
+    if(!len) {notice("Enter a preset name");return;}
+    SDL_UnlockAudioDevice(device);
+    user_index(engine);
+    int found=user_find(ui.editname);
+    if(found>=0 && !replace) {
+        if(ui.user_bank) select_user(engine,ui.user_row);
+        SDL_LockAudioDevice(device);ui.modal=REPLACE_SOUND;return;
+    }
+    if(found>=0) snprintf(ui.editname,sizeof ui.editname,"%s",user_name(found));
+    int ok=user_store(&save_source,id,ui.editname,replace);
+    if(!ok && ui.user_bank) select_user(engine,ui.user_row);
+    SDL_LockAudioDevice(device);
+    if(!ok) {ui.modal=RENAME;notice("Preset save failed");return;}
+    deck_sync();
+    if(save_deck!=deck_id() || selected_patch()!=id || song.patch[id].type!=engine) {
+        ui.modal=NONE;studio_shortcut(INSTRUMENT);notice("Preset saved from previous patch");return;
+    }
+    snprintf(song.user_sound[id],sizeof song.user_sound[id],"%s",ui.editname);
+    song.factory_id[id]=song.preset_ref[id]=0;
+    ui.dirty=1;ui.modal=NONE;ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;
+    sound_bank_switch(1);notice("Saved to User");
+}
+void sound_delete(void) {
+    int engine=engine_order[engine_selection()],row=ui.user_row;
+    SDL_UnlockAudioDevice(device);
+    int ok=user_remove(engine,ui.editname);
+    user_index(engine);select_user(engine,row);
+    SDL_LockAudioDevice(device);
+    ui.modal=NONE;notice(ok?"Removed from User":"Could not remove preset");
+}
+static void browse_instrument(int k) {
+    int pos=engine_selection(),engine=engine_order[pos],id=selected_patch();
+    int ids[128],count=shown_presets(engine,ids),row=bank_cursor(ids,count);
+    int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
+    if(ui.instrument_open==PICK_PRESET) {
+        if(k==SELECT && !ui.user_bank) {
+            int available[ROLE_COUNT]={1};
+            int total=engine_presets(engine,ids);
+            for(int i=0;i<total;i++) available[preset_role(ids[i])]=1;
+            do {ui.role=(ui.role+1)%ROLE_COUNT;} while(!available[ui.role]);
+            stop_factory_cue();ui.cue_started=0;ui.preset=0;return;
+        }
+        if(k==MENU && !ui.user_bank) {
+            int selected=ids[row];
+            SDL_UnlockAudioDevice(device);int ok=toggle_pin(selected);SDL_LockAudioDevice(device);
+            if(ok) {
+                shown_presets(engine,ids);
+                for(int j=0;j<count;j++) if(ids[j]==selected) ui.preset=j;
+            }
+            notice(!ok?"Could not save favorite":preset_pinned(selected)?"Pinned to top":"Unpinned");return;
+        }
+        if(dx) {sound_bank_switch(dx>0);return;}
+        if(k==Y && engine==song.patch[id].type) {start_save(id);return;}
+        if(ui.user_bank) {
+            if(dy && user_count()) {
+                stop_factory_cue();ui.cue_started=0;
+                SDL_UnlockAudioDevice(device);select_user(engine,ui.user_row+dy);SDL_LockAudioDevice(device);
+            }
+            if(k==MENU && user_count()) {
+                snprintf(ui.editname,sizeof ui.editname,"%s",user_name(ui.user_row));ui.modal=REMOVE_SOUND;
+            }
+            if(k==X && user_audio()) {play_user_cue(user_audio());ui.cue_started=SDL_GetTicks();}
+            if(k==A && user_model()) {
+                char error[104];
+                SDL_UnlockAudioDevice(device);
+                int ready=prepare_project_samples(user_model(),error,sizeof error);
+                SDL_LockAudioDevice(device);
+                if(!ready) {notice(error);return;}
+                stop_factory_cue();ui.cue_started=0;user_apply(&song,id);
+                if(engine==VECTOR) vector_prepare(deck_id(),id,&song.sound[id]);
+                patch_samples();ui.dirty=1;open_editor();audition_patch(ui.track,id,engine==KIT?36:60);
+            }
+            if(k!=B) return;
+        }
+    }
+    if(k==X) {
+        if(play_factory_cue(ids[row])) ui.cue_started=SDL_GetTicks();
+        else notice("Factory audition unavailable");
+        return;
+    }
+    if(ui.instrument_open==PICK_ENGINE) {
+        if(dy) {
+            int next=bound(pos+dy,0,ENGINES-1);
+            if(next!=pos) {ui.cue_started=0;stop_factory_cue();ui.engine_cursor=next;ui.preset=-1;}
+        }
+        if(dx) {ui.cue_started=0;stop_factory_cue();ui.preset=bound(row+dx,0,count-1);}
+        if(k==B) {ui.cue_started=0;stop_factory_cue();inspector_action(B);}
+        if(k==A) {ui.instrument_open=PICK_PRESET;ui.engine_cursor=pos;ui.preset=row;ui.bank_back=0;sound_bank_switch(engine==song.patch[id].type && song.user_sound[id][0]);}
+        if(k==Y && engine==song.patch[id].type) {ui.cue_started=0;stop_factory_cue();open_editor();}
+        return;
+    }
+    if(dy) {ui.cue_started=0;stop_factory_cue();ui.preset=bound(row+dy,0,count-1);}
+    if(k==B) {
+        ui.cue_started=0;stop_factory_cue();
+        if(ui.bank_back) open_editor();else {
+            int chosen=ids[row];ui.instrument_open=PICK_ENGINE;ui.role=ROLE_ALL;
+            int all=browser_presets(engine,ids);
+            for(int j=0;j<all;j++) if(ids[j]==chosen) ui.preset=j;
+        }
+    }
+    if(k==A) {
+        ui.cue_started=0;stop_factory_cue();
+        load_preset(&song,id,ids[row]);
+        if(engine==VECTOR) vector_prepare(deck_id(),id,&song.sound[id]);
+        patch_samples();ui.dirty=1;open_editor();
+        audition_patch(ui.track,id,engine==KIT?36:60);
+        notice(preset_name(ids[row]));
+    }
+}
+void studio_input(int k) {
+    Track *track=&song.track[ui.track];
+    int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
+    if(ui.page==MIXER) {
+        if(dx) ui.track=bound(ui.track+dx,0,TRACKS-1);
+        if(k==A) ui.mix_lane=(ui.mix_lane+1)%6;
+        if(dy) {
+            uint8_t *v=ui.mix_lane==0?&track->level:ui.mix_lane==1?&track->pan:send_amount(ui.track,ui.mix_lane-2);
+            *v=bound(*v-dy,0,100); ui.dirty=1;
+        }
+        if(k==X || k==Y) {if(k==X) track->mute^=1; else track->solo^=1; ui.dirty=1;}
+        if(k==B) studio_shortcut(SESSION);
+        return;
+    }
+    int instrument=ui.page==INSTRUMENT;
+    if(instrument && ui.instrument_open!=EDIT_ENGINE) {browse_instrument(k);return;}
+    if(instrument && k==MENU) {start_save(selected_patch());return;}
+    if(instrument && k==Y) {
+        ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);return;
+    }
+    int rows=studio_rows(); ui.rack=bound(ui.rack,0,rows-1);
+    if(ui.panel==3 || ui.panel==4) {
+        TimeView t=current_time_fx();
+        int presets=ui.panel==3;
+        int total=presets?3:t.family==TIME_SPACE?SPACE_MODELS:t.family==TIME_STEREO?DELAYS:ECHO_MODELS;
+        if(dy || dx) ui.device_choice=bound(ui.device_choice+dy+dx*6,0,total-1);
+        if(k==A) {
+            if(presets) time_load(t,ui.device_choice);
+            else *t.model=ui.device_choice;
+            ui.dirty=1;ui.panel=1;
+        }
+        if(k==B) ui.panel=1;
+        return;
+    }
+    if(ui.panel==2) {
+        Knob params[64];studio_knobs(params);
+        if(dy || dx) ui.device_choice=bound(ui.device_choice+dy+dx*6,0,params[0].max);
+        if(k==A) {*params[0].value=picker_device(ui.device_choice,ui.page==SENDS?ui.rack:-1);ui.dirty=1;ui.panel=1;ui.param=0;}
+        if(k==B) ui.panel=1;
+        return;
+    }
+    if(k==B) {
+        if(ui.page==SENDS && ui.sends_from_track && ui.panel<=1) {
+            int bus=ui.rack;studio_shortcut(PROCESS);ui.rack=RACK_SLOTS;ui.panel=1;ui.param=bus;return;
+        }
+        if(ui.panel) ui.panel=0;
+        else if(instrument) {ui.instrument_open=PICK_PRESET;ui.bank_back=0;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);}
+        else studio_shortcut(SESSION);
+        return;
+    }
+    if(k==X && instrument) {
+        int id=selected_patch();
+        ui.pad_flash_until=SDL_GetTicks()+150;
+        int note=song.patch[id].type==KIT?drumnotes[ui.drum]:60;
+        if(song.patch[id].type==SAMPLE) {
+            const SampleEdit *e=&song.sample_edit[id];note=song.sample_opts[id].root;
+            if(e->mode==SAMPLE_SLICES && ui.panel) {
+                Knob params[64];int count=studio_knobs(params);
+                if(count && (!strcmp(params[bound(ui.param,0,count-1)].label,"Slice marker") ||
+                             !strcmp(params[bound(ui.param,0,count-1)].label,"Marker offset")))
+                    note+=1+bound(ui.slice_marker,0,(2<<e->slices)-2);
+            }
+        }
+        int kit=song.patch[id].type==KIT,mapped=song.patch[id].type==SAMPLE && song.play[id].keymap;
+        if(kit || mapped) {
+            const SampleZone *zone=&song.play[id].zone[kit?ui.drum:ui.zone];
+            if(mapped) note=zone->root;
+            audition_velocity(ui.track,id,bound(note,1,120),ui.layer?bound(zone->split+12,1,127):bound(zone->split-12,1,127));
+        } else audition_patch(ui.track,id,bound(note,1,120)); return;
+    }
+    if(k==Y && ui.panel && (ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS) {
+        FxSlot *rack=song.rack[ui.page==MASTER?TRACKS:ui.track];
+        int next=(ui.rack+1)%RACK_SLOTS;
+        FxSlot tmp=rack[ui.rack];rack[ui.rack]=rack[next];rack[next]=tmp;
+        TimeModel *models=song.rack_time[ui.page==MASTER?TRACKS:ui.track];
+        TimeModel saved=models[ui.rack];models[ui.rack]=models[next];models[next]=saved;
+        Dynamics *dynamics=song.rack_dynamics[ui.page==MASTER?TRACKS:ui.track];
+        Dynamics moved=dynamics[ui.rack];dynamics[ui.rack]=dynamics[next];dynamics[next]=moved;
+        Utility *utilities=song.rack_utility[ui.page==MASTER?TRACKS:ui.track];
+        Utility util=utilities[ui.rack];utilities[ui.rack]=utilities[next];utilities[next]=util;
+        CreativeFx *fx=song.rack_creative[ui.page==MASTER?TRACKS:ui.track];
+        CreativeFx tmp_fx=fx[ui.rack];fx[ui.rack]=fx[next];fx[next]=tmp_fx;
+        ui.rack=next;ui.dirty=1;notice("Moved to next slot");return;
+    }
+    if((k==X || k==Y) && (ui.page==SENDS || ui.page==PROCESS)) {ui.track=bound(ui.track+(k==X?-1:1),0,TRACKS-1);return;}
+    if(!ui.panel) {
+        if(dy) {ui.rack=bound(ui.rack+dy,0,rows-1);ui.param=0;}
+        if(k==A || k==RIGHT) {
+            if(ui.page==MASTER && ui.rack==RACK_SLOTS+1) {ui.modal=PERFORM;ui.fx_tab=ui.xy=0;return;}
+            ui.panel=1;ui.param=0;
+            if(instrument && !ui.rack) {
+                ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);
+            }
+        }
+        return;
+    }
+    Knob knobs[64]; int n=studio_knobs(knobs);
+    if(!n) return;
+    ui.param=bound(ui.param+dy,0,n-1);
+    Knob knob=knobs[ui.param];
+    if(!dx && k!=A) return;
+    if(instrument) {
+        ui.field=knob.index;
+        inspector_action(k);
+        return;
+    }
+    if(knob.format==K_SEND) {
+        int b=ui.param;
+        if(k==A) {studio_shortcut(SENDS);ui.sends_from_track=1;ui.rack=b;ui.panel=song.returns[b].type?1:2;ui.device_choice=song.returns[b].type;return;}
+        if(!song.returns[b].type) {notice("Press A to choose a return effect");return;}
+    }
+    if(knob.format==K_POINT) {ui.curve_point=bound(ui.curve_point+dx,0,7);return;}
+    if(knob.format==K_BAND) {ui.band=bound(ui.band+dx,0,3);return;}
+    if(knob.format==K_EFFECT && dx) return;
+    if(k==A && knob.format==K_EFFECT) {ui.panel=2;ui.device_choice=picker_choice(*knob.value,ui.page==SENDS?ui.rack:-1);return;}
+    if(knob.format==K_TIME_PRESET) {
+        TimeView t=current_time_fx();int pos=time_preset_index(t);
+        if(k==A) {ui.panel=3;ui.device_choice=pos<0?0:pos;return;}
+        time_load(t,pos<0?(dx>0?0:2):(pos+dx+3)%3);ui.dirty=1;return;
+    }
+    if(knob.format==K_TIME_MODEL && k==A) {ui.panel=4;ui.device_choice=*knob.value;return;}
+    if(knob.format==K_ECHO_DIV && dx) {
+        int div=bound(*knob.value*6/100+dx,0,6);
+        *knob.value=(div*100+5)/6;ui.dirty=1;return;
+    }
+    if(knob.format==K_INPUT) {
+        SDL_UnlockAudioDevice(device);
+        if(mic_on()) mic_close(); else if(!mic_open()) notice("Microphone unavailable");
+        SDL_LockAudioDevice(device);return;
+    }
+    if(k==A && (knob.format==K_BOOL || knob.format==K_ECHO_CLOCK)) *knob.value^=1;
+    else if(dx) *knob.value=bound(*knob.value+dx,0,knob.max);
+    else return;
+    ui.dirty=1;
+}

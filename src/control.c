@@ -1,0 +1,1219 @@
+#include <sys/stat.h>
+#include <unistd.h>
+#include <stdlib.h>
+#include "interface.h"
+#include "library.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+Ui ui = {.scene_col = 1, .octave = 4, .padlast = -1, .loadedslot = -1, .fadebars = 4, .rollnote = 60};
+const char *const pages[] = {"Session","Pattern","Instruments","Track FX","Chain","Mixer","Sends","Master","Project"};
+const char *const clipactions[CLIP_ACTIONS] = {
+    [CLIP_STOP] = "Stop playing clip",
+    [CLIP_MUTE]="Mute clip", [CLIP_SOLO]="Solo clip", [CLIP_LIVE]="Performance pads / FX",
+    [CLIP_OPEN] = "Open pattern", [CLIP_SAMPLE] = "Load WAV on track", [TRACK_NAME] = "Rename track",
+    [PATCH_COLOR] = "Instrument color", [CLIP_TRACK_PATCH] = "Track instrument", [CLIP_MODE] = "Instrument mode",
+    [CLIP_PATCH] = "Clip instrument", [TRACK_COLOR] = "Track color", [CLIP_LENGTH] = "Pattern length",
+    [CLIP_COPY] = "Copy pattern", [CLIP_PASTE] = "Paste pattern", [CLIP_CLEAR] = "Clear pattern",
+    [CLIP_PADS] = "Play / record pads"
+};
+const char *const confirmations[] = {"",
+                                     "Replace this pattern?",
+                                     "Clear this pattern?",
+                                     "Overwrite this slot?",
+                                     "Load this project?",
+                                     "Start a blank project?",
+                                     "Load the demo?",
+                                     "Exit Relay?"};
+static Clip clipboard;
+static uint8_t copied_chord[STEPS][3], copied_velocity[STEPS][3], copied_len[STEPS][4];
+static uint8_t copied_timing[STEPS];
+static int copied;
+static uint8_t copied_flags;
+typedef struct {
+    Clip clip;
+    uint8_t flags, restore_flags;
+    uint8_t chords[STEPS][3], velocities[STEPS][3], lengths[STEPS][4], timing[STEPS];
+    int scene, track;
+} ClipEdit;
+static ClipEdit history[16];
+static int history_count;
+void discard_undo(void) { history_count = 0; }
+void remember_edit(void) {
+    int s = ui.scene, t = ui.track;
+    if (history_count == 16) {
+        memmove(history, history + 1, 15 * sizeof *history);
+        history_count--;
+    }
+    ClipEdit *e = &history[history_count++];
+    e->flags = song.clip_state[s][t]; e->restore_flags = 0;
+    e->scene = s; e->track = t; e->clip = song.clip[s][t];
+    memcpy(e->chords, song.chord[s][t], sizeof e->chords);
+    memcpy(e->velocities, song.chord_velocity[s][t], sizeof e->velocities);
+    memcpy(e->lengths, song.lengths[s][t], sizeof e->lengths);
+    memcpy(e->timing, song.timing[s][t], sizeof e->timing);
+}
+void undo_edit(void) {
+    int s = ui.scene, t = ui.track;
+    for (int i = history_count - 1; i >= 0; i--) {
+        ClipEdit *e = &history[i];
+        if (e->scene != s || e->track != t) continue;
+        song.clip[s][t] = e->clip;
+        if (e->restore_flags) song.clip_state[s][t] = e->flags;
+        memcpy(song.chord[s][t], e->chords, sizeof e->chords);
+        memcpy(song.chord_velocity[s][t], e->velocities, sizeof e->velocities);
+        memcpy(song.lengths[s][t], e->lengths, sizeof e->lengths);
+        memcpy(song.timing[s][t], e->timing, sizeof e->timing);
+        memmove(e, e + 1, (--history_count - i) * sizeof *e);
+        ui.row = bound(ui.row, 0, song.clip[s][t].length ? song.clip[s][t].length-1 : 0);
+        ui.dirty = 1;
+        notice("Clip edit undone");
+        return;
+    }
+    notice("No edit for this clip");
+}
+enum {
+    NUM,
+    PERCENT,
+    PULSE_DUTY,
+    DX_BREAK, DX_CURVE, MOD_SHAPE, MOD_HZ, BANKNO, WAVE_SHAPE, OSC_TUNE, OSC_FINE, PAD_INDEX, FILTER_MODE, LFO_SHAPE, DX_TUNE, KIT_MODEL, VOICE_MODE, FX_TARGET,
+    TYPE,
+    MODE,
+    BOOL,
+    PAN,
+    FX,
+    EQF,
+    EQGAIN,
+    EQQ,
+    DELAY,
+    DIV,
+    QUANT,
+    FILESEL,
+    PLUS,
+    ACT
+};
+static const char *const column_names[] = {"Note", "Velocity", "Gate", "Chance", "Repeat", "Patch", "Timing"};
+const char *column_name(int c) {
+    return column_names[c];
+}
+void note_name(int n, char *buf) {
+    if (!n) {
+        strcpy(buf, "---");
+        return;
+    }
+    snprintf(buf, 8, "%s%d",
+             (const char *[]){"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}[n % 12],
+             n / 12 - 1);
+}
+static Clip *clip(void) {
+    return &song.clip[ui.scene][ui.track];
+}
+int selected_patch(void) {
+    Clip *c = clip();
+    if (ui.page == INSTRUMENT && ui.patch_focus == CLIP_PATCH) return c->patch;
+    if (!song.track[ui.track].free_mode || (ui.page == INSTRUMENT && ui.patch_focus == CLIP_TRACK_PATCH))
+        return song.track[ui.track].patch;
+    if (c->length && c->steps[bound(ui.row, 0, c->length - 1)].patch)
+        return c->steps[bound(ui.row, 0, c->length - 1)].patch - 1;
+    return c->patch;
+}
+static int pad_patch(void) {return song.track[ui.track].free_mode ? clip()->patch : song.track[ui.track].patch;}
+int pad_model(void) {return song.kit[pad_patch()];}
+int pad_kit(void) {
+    return song.patch[pad_patch()].type == KIT;
+}
+static const int drum_pad_map[2][8] = {{0,1,2,3,4,5,6,7},{4,5,3,8,0,1,6,7}};
+static int pad_row(int model,int index) {
+    if(ui.kit_page==2 && index<kit_rows(model)-9) return 9+index;
+    return drum_pad_map[ui.kit_page==1][index];
+}
+int pad_note(int index) {
+    static const int scale[] = {0,2,3,5,7,8,10,12};
+    int model=pad_model();
+    return pad_kit() ? kit_row_note(model,pad_row(model,index)) : (ui.octave + 1)*12 + scale[index];
+}
+const char *pad_drum_name(int index) {
+    int model=pad_model();
+    return kit_row_name(model,pad_row(model,index));
+}
+int sample_file_index(const Patch *p) {
+    for (int i = 0; i < nsamples; i++)
+        if (!strcmp(p->sample, samples[i].name))
+            return i;
+    return -1;
+}
+void notice(const char *msg) {
+    snprintf(ui.message, sizeof ui.message, "%s", msg);
+    ui.message_until = SDL_GetTicks() + 1700;
+}
+int fields(Field *fs) {
+    int n = 0;
+    Track *a = &song.track[ui.track];
+    Patch *p = &song.patch[selected_patch()];
+#define F(name, ptr, min, max, format)                                                                  \
+    fs[n++] = (Field) {                                                                                 \
+        name, ptr, min, max, format                                                                     \
+    }
+    if (ui.page == INSTRUMENT) {
+        /* Engine selection is the parent screen, outside the device controls. */
+        if (p->type == KIT)
+            F("Kit model", &song.kit[selected_patch()], 0, KIT_COUNT-1, KIT_MODEL);
+        else if (p->type != HAT && p->type != KICK && p->type != SNARE)
+            F("Voices", &song.mono[selected_patch()], 0, 1, VOICE_MODE);
+        int patch=selected_patch();
+        PlaySettings *play=&song.play[patch];
+        if(p->type==LADDER && song.mono[patch]) {
+            F("Legato", &play->legato,0,1,BOOL);
+            F("Glide time", &play->glide,0,100,NUM);
+        }
+        Sound *s = &song.sound[patch];
+        if(p->type==CHIP || p->type==LADDER) {
+            OscBank *o=&song.bank[selected_patch()];
+            F("Oscillator", NULL,0,2,PLUS);
+            F("Waveform",&o->wave[ui.osc],0,3,WAVE_SHAPE);
+            F("Osc level",&o->level[ui.osc],0,100,PERCENT);
+            F("Coarse tune",&o->tune[ui.osc],0,48,OSC_TUNE);
+            F("Fine tune",&o->fine[ui.osc],0,100,OSC_FINE);
+            F("Pulse width",&o->pulse,0,100,PULSE_DUTY);
+            F("PWM LFO rate",&song.pwm_rate[selected_patch()],0,100,PERCENT);
+            F("PWM LFO depth",&song.pwm_depth[selected_patch()],0,100,PERCENT);
+            if(p->type==CHIP) {
+                F("Sync osc 1 to 3",&o->sync,0,1,BOOL);
+                F("Triangle ring mod",&o->ring,0,1,BOOL);
+            } else {
+                F("Contour amount",&o->contour,0,100,PERCENT);
+                F("Key tracking",&song.keytrack[selected_patch()],0,100,PERCENT);
+                F("Mixer drive",&p->shape,0,100,PERCENT);
+            }
+        } else if (p->type == DX) {
+            F("Import DX7 SysEx", NULL, 0, 0, ACT);
+            F("Bank voice", NULL, 0, 31, NUM);
+            F("Algorithm", &s->dx[134], 0, 31, PLUS);
+            F("Feedback", &s->dx[135], 0, 7, NUM);
+            F("Operator", NULL, 0, 5, PLUS);
+            uint8_t *o = s->dx + (5 - ui.op) * 21;
+            F("Output level", &o[16], 0, 99, NUM);
+            F("Frequency mode", &o[17], 0, 1, BOOL);
+            F("Amp mod sensitivity", &o[14], 0, 3, NUM);
+            F("Frequency coarse", &o[18], 0, 31, NUM);
+            F("Frequency fine", &o[19], 0, 99, NUM);
+            F("Detune", &o[20], 0, 14, NUM);
+            F("Velocity sensitivity", &o[15], 0, 7, NUM);
+            F("Key breakpoint",&o[8],0,99,DX_BREAK);
+            F("Lower key depth",&o[9],0,99,NUM);
+            F("Upper key depth",&o[10],0,99,NUM);
+            F("Lower key curve",&o[11],0,3,DX_CURVE);
+            F("Upper key curve",&o[12],0,3,DX_CURVE);
+            F("Key rate scaling",&o[13],0,7,NUM);
+            static const char *eg[] = {"Rate 1",  "Rate 2",  "Rate 3",  "Rate 4",
+                                       "Level 1", "Level 2", "Level 3", "Level 4"};
+            for (int i = 0; i < 8; i++)
+                F(eg[i], &o[i], 0, 99, NUM);
+            F("LFO speed", &s->dx[137], 0, 99, NUM);
+            F("LFO waveform", &s->dx[142], 0, 5, LFO_SHAPE);
+            F("LFO delay", &s->dx[138], 0, 99, NUM);
+            F("LFO key sync", &s->dx[141], 0, 1, BOOL);
+            F("Amp mod depth", &s->dx[140], 0, 99, NUM);
+            F("Pitch mod depth", &s->dx[139], 0, 99, NUM);
+            F("Pitch mod sensitivity", &s->dx[143], 0, 7, NUM);
+            F("Key transpose", &s->dx[144], 0, 48, DX_TUNE);
+            static const char *pitch_eg[] = {"Pitch rate 1","Pitch rate 2","Pitch rate 3","Pitch rate 4",
+                                            "Pitch level 1","Pitch level 2","Pitch level 3","Pitch level 4"};
+            for (int i=0; i<8; i++) F(pitch_eg[i], &s->dx[126+i], 0, 99, NUM);
+        } else if (p->type == VECTOR) {
+            F("Load table A", NULL, 0, 0, ACT);
+            F("Load table B", NULL, 0, 0, ACT);
+            F("Wavetable position", &p->tone, 0, 100, PERCENT);
+            F("Oscillator A / B", &s->blend, 0, 100, PERCENT);
+            F("Osc B detune", &p->shape, 0, 100, PERCENT);
+            F("Unison voices", &s->unison, 1, 4, NUM);
+            F("Unison detune", &s->detune, 0, 100, PERCENT);
+            F("Unison width",&play->width,0,100,PERCENT);
+            F("WT envelope",&play->wt_env,0,100,NUM);
+            F("WT env decay",&play->wt_decay,0,100,NUM);
+            F("Phase warp", &s->warp, 0, 100, PERCENT);
+            F("Sub oscillator", &s->sub, 0, 100, PERCENT);
+            F("Morph LFO rate", &s->lfo_rate, 0, 100, PERCENT);
+            F("Morph LFO depth", &s->lfo_depth, 0, 100, PERCENT);
+        } else {
+            F(((const char *[]){"Pulse width", "FM ratio", "Wave morph", "String brightness", "Kick decay",
+                                "Snare decay", "Hat decay", "Tone", "Tone", "Tone",
+                                "Kit decay", "Grain size"})[p->type],
+              &p->tone, 0, 100, PERCENT);
+            F(((const char *[]){"Saw / pulse", "FM index", "Detune blend", "String feedback",
+                                "Pitch sweep", "Noise mix", "Metal mix", "Brightness", "Shape", "Shape",
+                                song.kit[selected_patch()]?"Kit tune":"Kit timbre", "Grain scatter"})[p->type],
+              &p->shape, 0, 100, PERCENT);
+        }
+        int id=selected_patch();
+        ExpressionMap *map=&song.expression[id];
+        int last_target=p->type==VECTOR?EXPR_POSITION:EXPR_LEVEL;
+        F("Bend range",&map->bend_range,0,24,NUM);
+        F("Pressure target",&map->pressure_target,EXPR_OFF,last_target,NUM);
+        F("Pressure depth",&map->pressure_depth,0,100,NUM);
+        F("Wheel target",&map->wheel_target,EXPR_OFF,last_target,NUM);
+        F("Wheel depth",&map->wheel_depth,0,100,NUM);
+        VoiceMod *mod=&song.modulation[id];
+        F("Voice LFO shape",&mod->shape,0,3,MOD_SHAPE);
+        F("Voice LFO rate",&mod->rate,0,100,MOD_HZ);
+        F("LFO to cutoff",&mod->cutoff,0,100,PERCENT);
+        F("LFO to volume",&mod->amplitude,0,100,PERCENT);
+        F("Velocity to cutoff",&mod->velocity,0,100,PERCENT);
+        if(p->type==FM) {
+            F("Ratio fine",&song.timbre[id].fine,0,100,PERCENT);
+            F("Mod feedback",&song.timbre[id].feedback,0,100,PERCENT);
+            F("Mod decay",&song.timbre[id].decay,0,100,PERCENT);
+        }
+        if(p->type==ANALOG) F("Sub octave",&song.timbre[id].sub,0,100,PERCENT);
+        if(p->type==WAVE) F("Phase bend",&song.timbre[id].bend,0,100,PERCENT);
+        if (p->type==KIT) {
+            DrumPad *pad=&song.pad[selected_patch()][ui.drum];
+            F("Drum voice",NULL,0,8,PAD_INDEX);
+            F("Pad tune",&pad->tune,0,48,OSC_TUNE);
+            F("Pad decay",&pad->decay,0,100,PERCENT);
+            F("Pad level",&pad->level,0,100,PERCENT);
+        }
+        if(p->type==SAMPLE) {F("Keyboard zones",&play->keymap,0,1,BOOL);}
+        if(p->type==KIT || (p->type==SAMPLE && play->keymap)) {
+            if(p->type==SAMPLE) {F("Sample zone",NULL,0,SAMPLE_ZONES-1,NUM);}
+            SampleZone *zone=&play->zone[p->type==KIT?ui.drum:ui.zone];
+            if(p->type==SAMPLE) {F("Zone root",&zone->root,1,120,NUM);}
+            F("Velocity layer",&ui.layer,0,1,NUM);
+            F("Assign WAV",NULL,0,0,ACT);
+            F("Clear layer",NULL,0,0,ACT);
+            F("Velocity split",&zone->split,1,127,NUM);
+            if(p->type==KIT) {F("Choke group",&zone->choke,0,4,NUM);}
+        }
+        if (p->type != KIT && !(p->type >= KICK && p->type <= HAT)) {
+            F("Attack", &p->attack, 0, 100, PERCENT);
+            F("Decay", &p->decay, 0, 100, PERCENT);
+            F("Sustain", &p->sustain, 0, 100, PERCENT);
+            F("Release", &p->release, 0, 100, PERCENT);
+        }
+        F("Filter mode", &song.filter_mode[selected_patch()], 0, 3, FILTER_MODE);
+        F("Cutoff", &p->cutoff, 0, 100, PERCENT);
+        F("Resonance", &p->resonance, 0, 100, PERCENT);
+        if (p->type == SAMPLE || p->type == GRANULAR) {
+            if (p->type == GRANULAR) F("Scan speed", &s->lfo_rate, 0, 100, PERCENT);
+            F("WAV source", NULL, -1, nsamples - 1, FILESEL);
+            F("Browse WAV", NULL, 0, 0, ACT);
+            if(p->type==SAMPLE) {
+                F("Sample microphone",NULL,0,0,ACT);
+                F("Record from",&ui.capture_source,0,TRACKS+4,NUM);
+                F("Resample audio",NULL,0,0,ACT);
+            }
+            F("Sample start", &p->sample_start, 0, song.sample_opts[selected_patch()].end-1, PERCENT);
+            int patch_id = selected_patch();
+            F("Sample end", &song.sample_opts[patch_id].end, p->sample_start+1, 100, PERCENT);
+            SampleEdit *e=&song.sample_edit[patch_id];
+            if(p->type==SAMPLE) {
+                if(!play->keymap) {F("Playback", &e->mode, 0, SAMPLE_BEATS, NUM);}
+                if(!play->keymap && e->mode==SAMPLE_BEATS) {F("Loop beats",&play->beat_length,0,5,NUM);}
+                if(!play->keymap && (e->mode==SAMPLE_SLICES || e->mode==SAMPLE_BEATS)) {
+                    F("Slice grid",&e->slices,0,4,NUM);
+                    F("Slice marker",NULL,0,(2<<e->slices)-2,NUM);
+                    F("Marker offset",NULL,-45,45,NUM);
+                    F("Detect attacks",NULL,0,0,ACT);
+                }
+                F("Transpose",&e->tune,0,48,NUM);F("Fine tune",&e->fine,0,100,NUM);
+            }
+            F("Stereo WAV",&e->stereo,0,1,BOOL);
+            if(p->type==GRANULAR || play->keymap || e->mode==SAMPLE_GATE || e->mode==SAMPLE_BEATS) {
+                F("Loop", &song.sample_opts[patch_id].loop, 0, 1, BOOL);
+                if(p->type==SAMPLE && (e->mode==SAMPLE_GATE || play->keymap) && song.sample_opts[patch_id].loop) {
+                    F("Loop start",&e->loop_in,0,e->loop_out-1,PERCENT);
+                    F("Loop end",&e->loop_out,e->loop_in+1,100,PERCENT);
+                    F("Loop crossfade",&e->fade,0,100,NUM);
+                }
+            }
+            F("Reverse", &song.sample_opts[patch_id].reverse, 0, 1, BOOL);
+            F("Root MIDI note", &song.sample_opts[patch_id].root, 0, 120, NUM);
+        }
+    } else if (ui.page == MIXER) {
+        F("Level", &a->level, 0, 100, PERCENT);
+        F("Pan", &a->pan, 0, 100, PAN);
+        F("Mute", &a->mute, 0, 1, BOOL);
+        F("Solo", &a->solo, 0, 1, BOOL);
+        F("A / Delay send", &a->aux[0], 0, 100, PERCENT);
+        F("B / Room send", &a->aux[1], 0, 100, PERCENT);
+        F("Instrument mode", &a->free_mode, 0, 1, MODE);
+        F("Track instrument", &a->patch, 0, PATCHES - 1, BANKNO);
+    } else if (ui.page == PROCESS) {
+        F("FX target", &ui.master_bus, 0, 1, FX_TARGET);
+        for (int i = 0; i < 2; i++) {
+            Insert *v = ui.master_bus ? &song.master_ins[i] : &a->ins[i];
+            F(i ? "Insert 2" : "Insert 1", &v->type, 0, FXCOUNT - 1, FX);
+            F("Amount", &v->amount, 0, 100, PERCENT);
+            F("Wet mix", &v->mix, 0, 100, PERCENT);
+        }
+        for (int i = 0; i < 4; i++) {
+            Band *b = ui.master_bus ? &song.master_eq[i] : &a->eq[i];
+            F(((const char *[]){"EQ 1 / Frequency", "EQ 2 / Frequency", "EQ 3 / Frequency",
+                                "EQ 4 / Frequency"})[i],
+              &b->freq, 0, 100, EQF);
+            F("Gain", &b->gain, 0, 36, EQGAIN);
+            F("Bandwidth / Q", &b->q, 0, 100, EQQ);
+        }
+        F("Swap insert order", NULL, 0, 0, ACT);
+    } else if (ui.page == SENDS) {
+        F("Delay circuit", &song.delaytype, 0, DELAYS - 1, DELAY);
+        F("Time division", &song.division, 0, 6, DIV);
+        F("Feedback", &song.feedback, 0, 92, PERCENT);
+        F("HF damping", &song.damping, 0, 100, PERCENT);
+        F("Delay return", &song.return_a, 0, 100, PERCENT);
+        F("Room decay", &song.room, 0, 100, PERCENT);
+        F("Room return", &song.return_b, 0, 100, PERCENT);
+        F("Master level", &song.master, 0, 100, PERCENT);
+        F(mic_on() ? "Disable microphone" : "Enable microphone", NULL, 0, 0, ACT);
+        F("Mic input track", &song.mic_track, 0, TRACKS - 1, PLUS);
+        F("Mic input gain", &song.mic_gain, 0, 100, PERCENT);
+        F("MIDI note output", &song.midi_out, 0, 1, BOOL);
+        F("MIDI tempo input", &song.midi_sync, 0, 1, BOOL);
+    } else if (ui.page == CHAIN) {
+        F("Song chain", &song.arrange, 0, 1, BOOL);
+        F("Chain length", &song.order_length, 1, 32, NUM);
+        F("Scene", &song.order[ui.order], 0, SCENES - 1, PLUS);
+        F("Bars", &song.bars[ui.order], 1, 16, NUM);
+        F("Duplicate position", NULL, 0, 0, ACT);
+        F("Remove position", NULL, 0, 0, ACT);
+    } else if (ui.page == PROJECT) {
+        F("Tempo", &song.bpm, 40, 240, NUM);
+        F("Swing", &song.swing, 0, 65, PERCENT);
+        F("Launch grid", &song.quant, 0, 2, QUANT);
+        F("Save project", NULL, 0, 0, ACT);
+        F("Open project", NULL, 0, 0, ACT);
+        F("New project", NULL, 0, 0, ACT);
+        F("Import project pack", NULL, 0, 0, ACT);
+        F("Exit Relay", NULL, 0, 0, ACT);
+        F(recording() ? "Finish WAV take" : "Record master WAV", NULL, 0, 0, ACT);
+        F("Save project as", NULL, 0, 0, ACT);
+        F("Export project pack", NULL, 0, 0, ACT);
+        F("Save as template", NULL, 0, 0, ACT);
+        F("Rename project", NULL, 0, 0, ACT);
+        F("Display theme", NULL, 0, 2, NUM);
+    }
+#undef F
+    return n;
+}
+void value_text(char *buf, int cap, Field f) {
+    if (!strcmp(f.label, "Display theme")) {
+        snprintf(buf, cap, "%s", (const char *[]){"Phosphor", "Studio / Ivory", "Midnight"}[ui_skin]);
+        return;
+    }
+    int v = f.value                          ? *f.value
+            : !strcmp(f.label, "Operator")   ? ui.op
+            : !strcmp(f.label, "Bank voice") ? dx_voice + 1
+                                             : 0;
+    if(!strcmp(f.label,"Playback")) {snprintf(buf,cap,"%s",(const char *[]){"Gate","One-shot","Slices","Beat warp"}[v]);return;}
+    if(!strcmp(f.label,"Loop beats")) {snprintf(buf,cap,"%d beats",1<<v);return;}
+    if(!strcmp(f.label,"Glide time")) {snprintf(buf,cap,"%d ms",glide_ms(v));return;}
+    if(!strcmp(f.label,"Bend range")) {snprintf(buf,cap,"+/- %d st",v);return;}
+    if(!strcmp(f.label,"Pressure target") || !strcmp(f.label,"Wheel target")) {
+        snprintf(buf,cap,"%s",(const char *[]){"Off","Cutoff","Level","WT position"}[v]);return;
+    }
+    if(!strcmp(f.label,"Pressure depth") || !strcmp(f.label,"Wheel depth")) {
+        snprintf(buf,cap,"%+d%%",2*(v-50));return;
+    }
+    if(!strcmp(f.label,"WT envelope")) {snprintf(buf,cap,"%+d%%",(v-50)*2);return;}
+    if(!strcmp(f.label,"WT env decay")) {snprintf(buf,cap,"%.0f ms",5+.25f*v*v);return;}
+    if(!strcmp(f.label,"Velocity layer")) {snprintf(buf,cap,"%s",v?"Hard":"Soft");return;}
+    if(!strcmp(f.label,"Sample zone")) {snprintf(buf,cap,"%d / %d",ui.zone+1,SAMPLE_ZONES);return;}
+    if(!strcmp(f.label,"Zone root")) {note_name(v,buf);return;}
+    if(!strcmp(f.label,"Record from")) {
+        char name[64];snprintf(buf,cap,"%s",resample_label(name,sizeof name,v));return;
+    }
+    if(!strcmp(f.label,"Assign WAV")) {
+        int patch=selected_patch(),z=song.patch[patch].type==KIT?ui.drum:ui.zone;
+        const char *name=song.play[patch].zone[z].wav[ui.layer];
+        snprintf(buf,cap,"%s",*name?name:"Choose WAV");return;
+    }
+    if(!strcmp(f.label,"Slice grid")) {snprintf(buf,cap,"%d slices",2<<v);return;}
+    if(!strcmp(f.label,"Slice marker") || !strcmp(f.label,"Marker offset")) {
+        const SampleEdit *e=&song.sample_edit[selected_patch()];
+        int i=bound(ui.slice_marker,0,(2<<e->slices)-2);
+        if(!strcmp(f.label,"Slice marker")) snprintf(buf,cap,"%d / %d",i+1,(2<<e->slices)-1);
+        else snprintf(buf,cap,"%+d%% of slice",e->offset[i]);
+        return;
+    }
+    if(!strcmp(f.label,"Transpose")) {snprintf(buf,cap,"%+d st",v-24);return;}
+    if(!strcmp(f.label,"Fine tune")) {snprintf(buf,cap,"%+d ct",v-50);return;}
+    if(!strcmp(f.label,"Loop crossfade")) {snprintf(buf,cap,"%d ms",v);return;}
+    if (!strcmp(f.label,"Frequency mode")) {snprintf(buf,cap,"%s",v?"Fixed Hz":"Ratio");return;}
+    if (!strcmp(f.label,"Osc B detune")) {snprintf(buf,cap,"+%.1f ct",1200*log2(1+.00012*v));return;}
+    if (!strcmp(f.label,"Kit tune")) {snprintf(buf,cap,"%+.1f st",(v-50)*.096f);return;}
+    if (!strcmp(f.label,"PWM LFO rate")) {snprintf(buf,cap,"%.2f Hz",.05+.0012*v*v);return;}
+    if (!strcmp(f.label,"Cutoff")) { snprintf(buf,cap,"%.0f Hz",50*pow(160,v*.01)); return; }
+    if (!strcmp(f.label,"Grain size")) { snprintf(buf,cap,"%.1f ms",2*(240+(int)(v*.01f*3900))*1000./SR); return; }
+    if (!strcmp(f.label,"Ratio fine")) {snprintf(buf,cap,"+%.2f",v*.01f);return;}
+    if (!strcmp(f.label,"Mod decay")) {if(v) snprintf(buf,cap,"%.0f ms",8+.18f*v*v);else snprintf(buf,cap,"Sustain");return;}
+    if (!strcmp(f.label,"FM ratio")) { snprintf(buf,cap,"%d:1",1+(int)(v*.01f*7)); return; }
+    if (!strcmp(f.label,"Scan speed")) { snprintf(buf,cap,"%d%%",2*v); return; }
+    if (!strcmp(f.label,"Morph LFO rate")) { snprintf(buf,cap,"%.2f Hz",.06+v*v*.001); return; }
+    if (!strcmp(f.label,"Oscillator")) { snprintf(buf,cap,"Osc %d",ui.osc+1); return; }
+    const char *s = NULL;
+    switch (f.kind) {
+    case MODE:
+        s = v ? "Free" : "Track";
+        break;
+    case FX_TARGET: s = v ? "Master" : "Track"; break;
+    case WAVE_SHAPE: s=(const char *[]){"Triangle","Saw","Pulse","Noise"}[v]; break;
+    case PAD_INDEX: s=kit_pad_label(song.kit[selected_patch()],ui.drum);break;
+    case OSC_TUNE: snprintf(buf,cap,"%+d st",v-24); return;
+    case OSC_FINE: snprintf(buf,cap,"%+d ct",v-50); return;
+    case DX_BREAK: note_name(v+17,buf);return;
+    case DX_CURVE: s=(const char *[]){"Linear -","Exp -","Exp +","Linear +"}[v];break;
+    case MOD_SHAPE: s=(const char *[]){"Sine","Triangle","Saw up","Square"}[v];break;
+    case MOD_HZ: snprintf(buf,cap,"%.2f Hz",.05f+.001995f*v*v);return;
+    case LFO_SHAPE: s = (const char *[]){"Triangle","Saw down","Saw up","Square","Sine","Sample & hold"}[v]; break;
+    case DX_TUNE: snprintf(buf, cap, "%+d st", v-24); return;
+    case FILTER_MODE: s = (const char *[]){"Low-pass", "Band-pass", "High-pass", "Notch"}[v]; break;
+    case KIT_MODEL: s = kit_names[v]; break;
+    case VOICE_MODE: s = v ? "Mono" : "Poly"; break;
+    case TYPE:
+        s = engines[v];
+        break;
+    case BOOL:
+        s = v ? "On" : "Off";
+        break;
+    case FX:
+        s = fxnames[v];
+        break;
+    case DELAY:
+        s = delaynames[v];
+        break;
+    case DIV:
+        s = divisions[v];
+        break;
+    case QUANT:
+        s = ((const char *[]){"1/16", "Beat", "Bar"})[v];
+        break;
+    case FILESEL:
+        s = song.patch[selected_patch()].sample;
+        if (!*s)
+            s = "Choose WAV";
+        break;
+    case ACT:
+        s = "Open";
+        break;
+    case BANKNO:
+        snprintf(buf, cap, "%02d  %s", v + 1, song.patch[v].type == KIT ? kit_names[song.kit[v]] : engines[song.patch[v].type]);
+        return;
+    case EQF:
+        snprintf(buf, cap, "%d Hz", (int)(30 * powf(600, v * .01f)));
+        return;
+    case EQGAIN:
+        snprintf(buf, cap, "%+d dB", v - 18);
+        return;
+    case EQQ:
+        snprintf(buf, cap, "%.2f", .35 + v * .0565);
+        return;
+    case PAN:
+        if (v == 50)
+            s = "Center";
+        else {
+            snprintf(buf, cap, "%c %d", v < 50 ? 'L' : 'R', abs(v - 50) * 2);
+            return;
+        }
+        break;
+    case PULSE_DUTY:
+        snprintf(buf,cap,"%.1f%%",100*trio_pulse_width(v));return;
+    case PERCENT:
+        snprintf(buf, cap, "%d%%", v);
+        return;
+    default:
+        snprintf(buf, cap, "%d", f.kind == PLUS ? v + 1 : v);
+        return;
+    }
+    snprintf(buf, cap, "%s", s);
+}
+void ensure_pattern(void) {
+    if (!clip()->length) {
+        clip()->length = 16;
+        clip()->patch = song.track[ui.track].patch;
+        ui.dirty = 1;
+    }
+}
+void set_pattern_length(int n) {
+    n = bound(n, 1, STEPS);
+    if (clip()->length == n) return;
+    remember_edit();
+    ensure_pattern();
+    clip()->length = n;
+    ui.row = bound(ui.row, 0, n - 1);
+    ui.dirty = 1;
+}
+void open_length(void) {
+    ui.length_return = ui.modal;
+    ui.length_draft = clip()->length ? clip()->length : 16;
+    ui.row = bound(ui.row, 0, ui.length_draft - 1);
+    ui.modal = PATTERN_LENGTH;
+}
+static void open_pattern(void) {
+    ui.page = PATTERN;
+    ui.row = bound(ui.row, 0, clip()->length ? clip()->length - 1 : 15);
+    ui.modal = NONE;
+    ui.editing = 0;
+    ui.scene_col = 0;
+}
+static void switchpage(int page) {
+    ui.page = (page + PAGES) % PAGES;
+    ui.sends_from_track=0; ui.instrument_open=PICK_ENGINE; ui.engine_cursor=ui.preset=-1;
+    ui.rack = ui.panel = ui.param = 0;
+    ui.patch_focus = 0;
+    ui.field = ui.window = ui.editing = 0;
+    ui.modal = NONE;
+}
+/* Search locally around each division. Score the rise from the preceding
+   window on both channels, so a transient panned to one side still wins. */
+static void detect_attacks(void) {
+    Project *owner=&song;int id=selected_patch();
+    const Patch *patch=&owner->patch[id];int index=sample_file_index(patch);
+    if(index<0 || !samples[index].pcm) {notice("Choose a WAV first");return;}
+    const Sample *s=&samples[index];
+    SampleEdit result=owner->sample_edit[id];
+    int begin=bound(s->count*(patch->sample_start*.01f),0,s->count-2);
+    int end=bound(s->count*(owner->sample_opts[id].end*.01f),begin+2,s->count);
+    int span=end-begin,count=2<<result.slices;
+    SDL_UnlockAudioDevice(device);
+    for(int j=1;j<count;j++) {
+        float best=.0001f;int offset=0;
+        int grid=(int)((int64_t)span*j/count),width=span/count;
+        int window=bound(width/40,1,96),step=bound(window/2,1,48);
+        for(int p=grid-width*45/100;p<=grid+width*45/100;p+=step) {
+            float rise=0;
+            for(int k=0;k<window;k+=4) {
+                int a=bound(begin+p+k,begin,end-1),b=bound(a-window,begin,end-1);
+                rise+=fabsf(s->pcm[a])-fabsf(s->pcm[b]);
+                if(s->side) rise+=fabsf(s->side[a])-fabsf(s->side[b]);
+            }
+            if(rise>best) {best=rise;offset=bound((p-grid)*100/(width?width:1),-45,45);}
+        }
+        result.offset[j-1]=offset;
+    }
+    SDL_LockAudioDevice(device);deck_sync();
+    if(&song==owner && selected_patch()==id) {
+        memcpy(owner->sample_edit[id].offset,result.offset,sizeof result.offset);
+        mark_preset_edit(owner,id);ui.dirty=1;notice("Slice markers updated");
+    }
+}
+static void changed(void) {
+    if (ui.page==INSTRUMENT) mark_preset_edit(&song,selected_patch());
+    ui.dirty = 1;
+}
+static void confirm(int op) {
+    ui.modal = CONFIRM;
+    ui.confirm = op;
+}
+/* The audio thread can finish a crossfade while the UI flushes flash. Account
+   for the outgoing snapshot before deck_sync archives its slot and dirty flag. */
+int finish_session_save(Project *owner,int slot,const Project *saved) {
+    snprintf(owner->name,sizeof owner->name,"%s",saved->name);
+    ui.slot=ui.loadedslot=slot;
+    ui.dirty=memcmp(owner,saved,sizeof *saved)!=0;
+    deck_sync();
+    return owner==&song && !ui.dirty?SAVE_CLEAN:SAVE_SNAPSHOT;
+}
+int save_live_session(int slot,const char *name) {
+    static Project snapshot;
+    deck_sync();
+    Project *owner=&song;
+    stamp_midi_take();
+    snapshot=*owner;
+    if(name) snprintf(snapshot.name,sizeof snapshot.name,"%s",name);
+    SDL_UnlockAudioDevice(device);
+    if(slot<0) slot=available_slot();
+    int ok=slot>=0 && save_slot(slot,&snapshot);
+    if(ok) remember_slot(slot);
+    SDL_LockAudioDevice(device);
+    if(!ok) return slot<0?SAVE_FULL:SAVE_FAILED;
+    return finish_session_save(owner,slot,&snapshot);
+}
+int new_session(const Project *p,int slot) {
+    char error[104];
+    SDL_UnlockAudioDevice(device);
+    int ready=prepare_project_samples(p,error,sizeof error);
+    SDL_LockAudioDevice(device);
+    if(!ready) {notice(error);return 0;}
+    enter_prepared_session(p,slot);
+    return 1;
+}
+void enter_prepared_session(const Project *p,int slot) {
+    deck_sync();
+    /* During foreground replacement the output can deliver silence while
+       both the old voices and the incoming wavetable cache are reset. */
+    ui.library_only=1;
+    SDL_UnlockAudioDevice(device);
+    song = *p;
+    reset_transport();
+    SDL_LockAudioDevice(device);
+    ui.library_only=0;
+    discard_undo();
+    ui.dirty = 0;
+    ui.row = ui.scene = ui.track = ui.order = 0;
+    ui.loadedslot = slot;
+    if (slot >= 0)
+        ui.slot = slot;
+    ui.page = SESSION;
+    ui.modal = NONE;
+    ui.field = ui.window = ui.editing = 0;
+    ui.scene_col = 1;
+    ui.dirty = slot < 0;
+}
+static void execute(int op) {
+    ui.modal = NONE;
+    if (op == 1) {
+        remember_edit();
+        history[history_count-1].restore_flags = 1;
+        song.clip_state[ui.scene][ui.track] = copied_flags;
+        *clip() = clipboard;
+        memcpy(song.timing[ui.scene][ui.track], copied_timing, sizeof copied_timing);
+        memcpy(song.chord[ui.scene][ui.track], copied_chord, sizeof copied_chord);
+        memcpy(song.chord_velocity[ui.scene][ui.track], copied_velocity, sizeof copied_velocity);
+        memcpy(song.lengths[ui.scene][ui.track], copied_len, sizeof copied_len);
+        changed();
+        notice("Pattern pasted");
+    }
+    if (op == 2) {
+        remember_edit();
+        history[history_count-1].restore_flags = 1;
+        song.clip_state[ui.scene][ui.track] = 0;
+        memset(song.chord[ui.scene][ui.track], 0, sizeof copied_chord);
+        memset(song.chord_velocity[ui.scene][ui.track], 0, sizeof copied_velocity);
+        memset(song.lengths[ui.scene][ui.track], 0, sizeof copied_len);
+        memset(song.timing[ui.scene][ui.track], 0, sizeof copied_timing);
+        memset(clip(), 0, sizeof *clip());
+        clip()->patch = song.track[ui.track].patch;
+        changed();
+        notice("Pattern cleared");
+    }
+    if(op==3) {
+        int result=save_live_session(ui.slot,NULL);
+        notice(result==SAVE_CLEAN?"Project saved":result==SAVE_SNAPSHOT?"Snapshot saved":"Save failed");
+    } else if(op==4) {
+        static Project loaded;
+        int slot=ui.slot;
+        SDL_UnlockAudioDevice(device);
+        int ok=read_slot(slot,&loaded);
+        SDL_LockAudioDevice(device);
+        if(!ok) {notice("File unavailable or invalid");return;}
+        if(!new_session(&loaded,slot)) return;
+        ui.loadedslot=ui.slot=slot;
+        SDL_UnlockAudioDevice(device);remember_slot(slot);SDL_LockAudioDevice(device);
+        notice("Project loaded");
+    }
+
+}
+static void clipmenu(int k) {
+    Clip *c = clip();
+    Track *tr = &song.track[ui.track];
+    int d = k == LEFT ? -1 : k == RIGHT ? 1 : 0;
+    if (k == B) {
+        ui.modal = NONE;
+        return;
+    }
+    if (k == UP || k == DOWN) {
+        ui.clipaction = bound(ui.clipaction + (k == UP ? -1 : 1), 0, CLIP_ACTIONS - 1);
+        return;
+    }
+    int a = ui.clipaction;
+    if ((a == TRACK_COLOR || a == PATCH_COLOR) && (d || k == A)) {
+        uint8_t *color = a == TRACK_COLOR ? &song.track_color[ui.track]
+                                         : &song.instrument_color[selected_patch()];
+        *color = k == A ? (*color + 1) % TRACK_COLORS : bound(*color + d, 0, TRACK_COLORS - 1);
+        changed();
+        return;
+    }
+    if (d && (a == CLIP_MODE || a == CLIP_TRACK_PATCH || a == CLIP_PATCH || a == CLIP_LENGTH)) {
+        if (a == CLIP_MODE)
+            tr->free_mode = d > 0;
+        else if (a == CLIP_TRACK_PATCH)
+            tr->patch = bound(tr->patch + d, 0, PATCHES - 1);
+        else if (a == CLIP_PATCH) {
+            ensure_pattern();
+            c->patch = bound(c->patch + d, 0, PATCHES - 1);
+        }
+        else {
+            set_pattern_length((c->length ? c->length : 16) + d);
+            return;
+        }
+        changed();
+        return;
+    }
+    if (k != A)
+        return;
+    if (a == CLIP_STOP) { session_stop_clip(); ui.modal = NONE; return; }
+    if (a == CLIP_MUTE || a == CLIP_SOLO) { session_clip_switch(a==CLIP_MUTE ? 1 : 2); ui.modal=NONE; return; }
+    if (a == CLIP_LIVE) { ui.modal=PERFORM; ui.fx_tab=ui.xy=0; return; }
+    if (a == CLIP_OPEN) {
+        open_pattern();
+        open_roll();
+    } else if (a == CLIP_LENGTH) {
+        open_length();
+    } else if (a == TRACK_NAME) {
+        snprintf(ui.editname, sizeof ui.editname, "%s", song.lane_name[ui.track]);
+        ui.namechar = 1;
+        ui.rename_kind = NAME_TRACK;
+        ui.modal = RENAME;
+    } else if (a == CLIP_SAMPLE) {
+        open_files(BROWSE_SAMPLE);
+    } else if (a == CLIP_PADS) {
+        ensure_pattern();
+        ui.modal = PADS;
+        ui.padrec = 0;
+        ui.padlast = -1;
+        ui.kit_page = 0;
+    } else if (a == CLIP_MODE) {
+        tr->free_mode ^= 1;
+        changed();
+    } else if (a == CLIP_COPY) {
+        if (!c->length) {
+            notice("Empty pattern");
+            return;
+        }
+        copied_flags = song.clip_state[ui.scene][ui.track];
+        clipboard = *c;
+        memcpy(copied_timing, song.timing[ui.scene][ui.track], sizeof copied_timing);
+        memcpy(copied_chord, song.chord[ui.scene][ui.track], sizeof copied_chord);
+        memcpy(copied_velocity, song.chord_velocity[ui.scene][ui.track], sizeof copied_velocity);
+        memcpy(copied_len, song.lengths[ui.scene][ui.track], sizeof copied_len);
+        copied = 1;
+        ui.modal = NONE;
+        notice("Pattern copied");
+    } else if (a == CLIP_PASTE) {
+        if (!copied)
+            notice("Copy a pattern first");
+        else if (c->length)
+            confirm(1);
+        else
+            execute(1);
+    } else if (a == CLIP_CLEAR && c->length)
+        confirm(2);
+    else if (a == CLIP_TRACK_PATCH || a == CLIP_PATCH) {
+        ui.row = 0;
+        switchpage(INSTRUMENT);
+        ui.patch_focus = a;
+    }
+}
+static void pattern_input(int k) {
+    Clip *c = clip();
+    if (!c->length) {
+        if (k == A) {
+            remember_edit(); ensure_pattern(); open_pattern();
+            c->steps[ui.row] = (Step){60,96,90,100,1,0};
+        }
+        else if (k == B)
+            switchpage(SESSION);
+        return;
+    }
+    ui.row = bound(ui.row, 0, c->length - 1);
+    Step *st = &c->steps[ui.row];
+    if (k == B) {
+        if (ui.editing)
+            ui.editing = 0;
+        else
+            switchpage(SESSION);
+        return;
+    }
+    if (k == A) {
+        if (!ui.editing)
+            remember_edit();
+        if (!st->note) {
+            *st = (Step){60, 96, 70, 100, 1, 0};
+            changed();
+        }
+        ui.editing ^= 1;
+        return;
+    }
+    if (k == X) {
+        remember_edit();
+        memset(song.chord[ui.scene][ui.track][ui.row], 0, 3);
+        memset(song.chord_velocity[ui.scene][ui.track][ui.row], 0, 3);
+        memset(song.lengths[ui.scene][ui.track][ui.row], 0, 4);
+        memset(st, 0, sizeof *st);
+        song.timing[ui.scene][ui.track][ui.row] = 0;
+        ui.editing = 0;
+        changed();
+        return;
+    }
+    if (k == Y) {
+        preview(ui.track, ui.scene, ui.row);
+        return;
+    }
+    int dir = (k == RIGHT || k == DOWN) ? 1 : -1;
+    if (k != UP && k != DOWN && k != LEFT && k != RIGHT)
+        return;
+    if (!ui.editing) {
+        if (k == UP || k == DOWN)
+            ui.row = bound(ui.row + dir, 0, c->length - 1);
+        else
+            ui.col = bound(ui.col + dir, 0, 6);
+        return;
+    }
+    uint8_t *v[] = {&st->note, &st->vel, &st->gate, &st->chance, &st->repeat, &st->patch, &song.timing[ui.scene][ui.track][ui.row]};
+    int lo[] = {1, 1, 1, 0, 1, 0, 0}, hi[] = {120, 127, 100, 100, 4, PATCHES, 23},
+        coarse[] = {12, 8, 10, 10, 1, 4, 6};
+    int delta = k == UP ? coarse[ui.col] : k == DOWN ? -coarse[ui.col] : dir;
+    *v[ui.col] = bound(*v[ui.col] + delta, lo[ui.col], hi[ui.col]);
+    changed();
+    if (ui.col == 0)
+        preview(ui.track, ui.scene, ui.row);
+}
+void inspector_action(int k) {
+    Field f[FIELD_CAPACITY];
+    int n = fields(f);
+    ui.field = bound(ui.field, 0, n - 1);
+    if (k == UP || k == DOWN) {
+        ui.field = bound(ui.field + (k == DOWN ? 1 : -1), 0, n - 1);
+        return;
+    }
+    if (k == X || k == Y) {
+        int d = k == X ? -1 : 1;
+        if (ui.page == PROJECT)
+            return;
+        else if (ui.page == CHAIN)
+            ui.order = bound(ui.order + d, 0, song.order_length - 1);
+        else if (ui.page != SENDS) {
+            ui.track = bound(ui.track + d, 0, TRACKS - 1);
+            ui.row = 0;
+        }
+        return;
+    }
+    if (k == B) {
+        int from_clip = ui.page == INSTRUMENT && ui.patch_focus;
+        switchpage(SESSION);
+        if (from_clip) ui.modal = CLIPMENU;
+        return;
+    }
+    Field v = f[ui.field];
+    if (v.kind == FX_TARGET) {
+        if (k == A) ui.master_bus ^= 1;
+        if (k == LEFT || k == RIGHT) ui.master_bus = k == RIGHT;
+        return;
+    }
+    if (v.kind == ACT && k == A) {
+        if (ui.page == INSTRUMENT) {
+            if (!strcmp(v.label, "Import DX7 SysEx"))
+                open_files(BROWSE_DX);
+            if (!strcmp(v.label, "Load table A"))
+                open_files(BROWSE_WTA);
+            if (!strcmp(v.label, "Load table B"))
+                open_files(BROWSE_WTB);
+            if (!strcmp(v.label,"Sample microphone")) sample_capture();
+            if (!strcmp(v.label,"Resample audio")) sample_resample();
+            if (!strcmp(v.label,"Assign WAV")) open_zone_file();
+            if (!strcmp(v.label,"Clear layer")) {
+                int id=selected_patch(),z=song.patch[id].type==KIT?ui.drum:ui.zone;
+                song.play[id].zone[z].wav[ui.layer][0]=0;patch_samples();changed();
+            }
+            if (!strcmp(v.label,"Detect attacks")) detect_attacks();
+            if (!strcmp(v.label, "Browse WAV"))
+                open_files(BROWSE_SAMPLE);
+            return;
+        }
+        if (ui.page == SENDS) {
+            SDL_UnlockAudioDevice(device);
+            if (mic_on()) {
+                mic_close();
+                notice("Microphone off");
+            } else
+                notice(mic_open() ? "Microphone routed" : "Capture unavailable");
+            SDL_LockAudioDevice(device);
+            return;
+        }
+        if (ui.page == CHAIN) {
+            int n = song.order_length, i = ui.order;
+            if (ui.field == 4) {
+                if (n == 32) { notice("Chain is full"); return; }
+                memmove(song.order+i+1, song.order+i, n-i);
+                memmove(song.bars+i+1, song.bars+i, n-i);
+                song.order_length++; ui.order++;
+                chain_splice(ui.order, 1);
+            } else {
+                if (n == 1) { notice("Keep one chain position"); return; }
+                memmove(song.order+i, song.order+i+1, n-i-1);
+                memmove(song.bars+i, song.bars+i+1, n-i-1);
+                song.order_length--; ui.order = bound(i,0,n-2);
+                chain_splice(i, -1);
+            }
+            changed();
+            return;
+        }
+        if (ui.page == PROJECT && ui.field >= 9) {
+            if (ui.field == 10) {
+                Project *snapshot = malloc(sizeof *snapshot);
+                if (!snapshot) return;
+                *snapshot = song;
+                SDL_UnlockAudioDevice(device);
+                notice(export_pack(snapshot) ? "Exported to exchange/" : "Export failed");
+                free(snapshot);
+                SDL_LockAudioDevice(device);
+            } else {
+                snprintf(ui.editname, sizeof ui.editname, "%s", song.name);
+                ui.namechar = 0;
+                ui.rename_kind = ui.field == 9 ? NAME_SAVE_AS : ui.field == 11 ? NAME_TEMPLATE : NAME_PROJECT;
+                ui.modal = RENAME;
+            }
+            return;
+        }
+        if (ui.page == PROJECT && ui.field == 8) {
+            SDL_UnlockAudioDevice(device);
+            if (recording())
+                notice(record_stop());
+            else
+                notice(record_start() ? "Recording stereo master" : "Cannot open recording");
+            SDL_LockAudioDevice(device);
+            return;
+        }
+        if (ui.page == PROJECT) {
+            int op = ui.field;
+            if (op == 3) {
+                if (ui.loadedslot >= 0) {
+                    ui.slot = ui.loadedslot;
+                    execute(3);
+                } else {
+                    snprintf(ui.editname, sizeof ui.editname, "%s", song.name);
+                    ui.namechar = 0;
+                    ui.rename_kind = NAME_SAVE_AS;
+                    ui.modal = RENAME;
+                }
+            } else if (op == 4 || op == 5) {
+                stage_home();
+                ui.homecat = op == 5;
+                if (ui.homecat) ui.homepos = 0;
+            } else if (op == 6) {
+                open_files(BROWSE_PROJECT);
+            } else if (op == 7) request_exit();
+        } else {
+            Insert *chain = ui.master_bus ? song.master_ins : song.track[ui.track].ins;
+            Insert tmp = chain[0];
+            chain[0] = chain[1];
+            chain[1] = tmp;
+            changed();
+        }
+        return;
+    }
+    if (k == A && ui.page == INSTRUMENT) {
+        Clip *c = clip();
+        int r = bound(ui.row, 0, STEPS - 1);
+        Step prior = c->steps[r];
+        if (!prior.note)
+            c->steps[r] = (Step){60, 96, 80, 100, 1, 0};
+        preview(ui.track, ui.scene, r);
+        c->steps[r] = prior;
+        return;
+    }
+    if (k == A && v.kind == BOOL) {
+        *v.value ^= 1;
+        changed();
+        return;
+    }
+    if (k != LEFT && k != RIGHT)
+        return;
+    int d = k == LEFT ? -1 : 1;
+    if (!strcmp(v.label, "Display theme")) {
+        int skin=bound(ui_skin+d,0,2);
+        if(skin==ui_skin) return;
+        SDL_UnlockAudioDevice(device);
+        FILE *f=fopen("theme.pref.tmp","w");
+        int ok=0;
+        if(f) {
+            ok=fprintf(f,"%d\n",skin)>0 && !fflush(f) && !fsync(fileno(f));
+            if(fclose(f)) ok=0;
+            if(ok) ok=rename("theme.pref.tmp","theme.pref")==0;
+            if(!ok) unlink("theme.pref.tmp");
+        }
+        SDL_LockAudioDevice(device);
+        if(ok) ui_skin=skin;else notice("Could not save display theme");
+        return;
+    }
+    if(!strcmp(v.label,"Sample zone")) {ui.zone=bound(ui.zone+d,0,SAMPLE_ZONES-1);return;}
+    if(!strcmp(v.label,"Velocity layer")) {ui.layer=bound(ui.layer+d,0,1);return;}
+    if(!strcmp(v.label,"Record from")) {ui.capture_source=bound(ui.capture_source+d,0,TRACKS+4);return;}
+    if(!strcmp(v.label,"Slice marker")) {ui.slice_marker=bound(ui.slice_marker+d,0,v.hi);return;}
+    if(!strcmp(v.label,"Marker offset")) {
+        SampleEdit *e=&song.sample_edit[selected_patch()];
+        int i=bound(ui.slice_marker,0,(2<<e->slices)-2);
+        e->offset[i]=bound(e->offset[i]+d,-45,45);changed();return;
+    }
+    if (!strcmp(v.label,"Oscillator")) { ui.osc=bound(ui.osc+d,0,2); return; }
+    if (!strcmp(v.label,"Drum voice")) { ui.drum=bound(ui.drum+d,0,8); return; }
+    if (!strcmp(v.label, "Operator")) {
+        ui.op = bound(ui.op + d, 0, 5);
+        return;
+    }
+    if (!strcmp(v.label, "Bank voice")) {
+        if (!dx_lastfile[0]) {
+            notice("Choose a SysEx bank first");
+            return;
+        }
+        dx_voice = bound(dx_voice + d, 0, 31);
+        if (dx_from_file(&song.sound[selected_patch()], dx_lastfile, dx_voice))
+            changed();
+        return;
+    }
+    if (v.kind == FILESEL) {
+        Patch *p = &song.patch[selected_patch()];
+        int id = bound(sample_file_index(p) + d, -1, nsamples - 1);
+        if(id>=0) {
+            SDL_UnlockAudioDevice(device);
+            int ok=resolve_sample(samples[id].name)>=0;
+            SDL_LockAudioDevice(device);
+            if(!ok) {notice(samples[id].name);return;}
+        }
+        snprintf(p->sample, sizeof p->sample, "%s", id < 0 ? "" : samples[id].name);
+        patch_samples();
+        changed();
+    } else if (v.value) {
+        int next = bound(*v.value + d, v.lo, v.hi);
+        if (next == *v.value) return;
+        *v.value = next;
+        ui.order = bound(ui.order, 0, song.order_length - 1);
+        changed();
+    }
+}
+void input(int k) {
+    if(cue_loading() && ui.modal==PERFORM && (k==MENU || k>=QUICK_MIX)) return;
+    if(k>=QUICK_MIX && k<=NEXT_TRACK) {
+        if(ui.modal!=NONE && ui.modal!=PERFORM) return;
+        if(k==QUICK_MIX) studio_shortcut(MIXER);
+        else if(k==QUICK_SEND) {studio_shortcut(PROCESS);ui.rack=RACK_SLOTS;ui.panel=1;}
+        else if(k==QUICK_ENGINE) studio_shortcut(INSTRUMENT);
+        else if(k==QUICK_LIVE) {ui.modal=PERFORM;ui.fx_tab=ui.xy=0;}
+        else if(ui.modal==NONE) {
+            ui.track=bound(ui.track+(k==NEXT_TRACK?1:-1),0,TRACKS-1);ui.row=0;
+            if(ui.page==INSTRUMENT) {ui.instrument_open=PICK_ENGINE;ui.engine_cursor=ui.preset=-1;ui.panel=0;}
+        }
+        return;
+    }
+    if (k == MENU && (ui.modal == ROLL || (ui.modal == NONE && ui.page == PATTERN))) {
+        open_length();
+        return;
+    }
+    if (k == MENU && ui.modal == PERFORM) {
+        ui.modal = NONE;
+        switchpage(PROJECT);
+        return;
+    }
+    if (ui.modal >= HOME) {
+        stage_input(k);
+        return;
+    }
+    if (ui.modal == PADS) {
+        if (k == MENU) {
+            finish_midi_take();
+            ui.modal = NONE;
+            ui.padrec = 0;
+            return;
+        }
+        if (k == L || k == R) {
+            if (pad_kit()) ui.kit_page = bound(ui.kit_page+(k==R?1:-1),0,kit_rows(pad_model())>9?2:1);
+            else ui.octave = bound(ui.octave + (k == R ? 1 : -1), 0, 7);
+            return;
+        }
+        if (k == START) {
+            transport();
+            return;
+        }
+        if (k == SELECT) {
+            ui.padrec ^= 1;
+            if (!ui.padrec) finish_midi_take();
+            if (ui.padrec) {
+                remember_edit();
+                launch(ui.track, ui.scene);
+            }
+            return;
+        }
+        const int keys[] = {LEFT, DOWN, UP, RIGHT, B, A, Y, X};
+        for (int i = 0; i < 8; i++)
+            if (k == keys[i]) {
+                ui.padlast = i;
+                int row = play_pad(ui.track, ui.scene, pad_note(i), ui.padrec);
+                if (row >= 0) {
+                    ui.row = row;
+                    changed();
+                }
+                return;
+            }
+        return;
+    }
+    if (ui.modal == CONFIRM) {
+        if (k == A)
+            execute(ui.confirm);
+        else if (k == B)
+            ui.modal = NONE;
+        return;
+    }
+    if (ui.modal == HELP) {
+        if (k == B || k == SELECT || k == A)
+            ui.modal = NONE;
+        return;
+    }
+    if (ui.modal == CLIPMENU) {
+        clipmenu(k);
+        return;
+    }
+    if(k==SELECT && ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank) {studio_input(k);return;}
+    if (k == SELECT) {
+        ui.modal = HELP;
+        return;
+    }
+    if(k==MENU && ui.page==INSTRUMENT && ui.instrument_open!=PICK_ENGINE) {
+        studio_input(k);return;
+    }
+    if (k == MENU) {
+        switchpage(PROJECT);
+        return;
+    }
+    if (k == START) {
+        transport();
+        return;
+    }
+    if (k == L || k == R) {
+        switchpage(ui.page + (k == L ? -1 : 1));
+        return;
+    }
+    if (ui.page == MIXER || ui.page == MASTER || ui.page == PROCESS || ui.page == SENDS || ui.page == INSTRUMENT) {
+        studio_input(k); return;
+    }
+    if (ui.page == PATTERN) {
+        pattern_input(k);
+        return;
+    }
+    if (ui.page != SESSION) {
+        inspector_action(k);
+        return;
+    }
+    if (k == UP || k == DOWN)
+        ui.scene = bound(ui.scene + (k == UP ? -1 : 1), 0, SCENES - 1);
+    if (k == LEFT) {
+        if (!ui.track)
+            ui.scene_col = 1;
+        else
+            ui.track--;
+    }
+    if (k == RIGHT) {
+        if (ui.scene_col)
+            ui.scene_col = 0;
+        else
+            ui.track = bound(ui.track + 1, 0, TRACKS - 1);
+    }
+    if (k == A) {
+        if (ui.scene_col)
+            scene_launch(ui.scene);
+        else if (!clip()->length)
+            session_stop_clip();
+        else
+            launch(ui.track, ui.scene);
+    }
+    if (k == X) {
+        open_pattern();
+        open_roll();
+    }
+    if (k == B)
+        stage_home();
+    if (k == Y) {
+        ui.scene_col = 0;
+        ui.clipaction = 0;
+        ui.modal = CLIPMENU;
+    }
+}

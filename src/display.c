@@ -1,0 +1,761 @@
+#include <stdlib.h>
+#include "interface.h"
+#include <stdio.h>
+#include <math.h>
+#include <string.h>
+#include <stdarg.h>
+typedef uint32_t Color;
+enum {
+    BG = 0x14191a,
+    PANEL = 0x1c2324,
+    CELL = 0x252e2d,
+    LINE = 0x394441,
+    TEXT = 0xeeeade,
+    MUTED = 0xa0aaa4,
+    FAINT = 0x77847d,
+    LIME = 0xc4dd9c,
+    CORAL = 0xff9672,
+    INK = 0x19241e
+};
+typedef struct {
+    uint16_t x, y, w, h, advance;
+} Glyph;
+static Glyph glyph[4][95];
+static SDL_Renderer *ren;
+static SDL_Texture *atlas;
+static SDL_Vertex verts[6 * 4096];
+static int nv;
+int ui_skin = 1;
+static const struct {
+    const char *name;
+    Color dark, light;
+} accents[TRACK_COLORS] = {
+    {"Neutral", FAINT, FAINT},
+    {"Clay", 0xd39c87, 0x8c5b48},
+    {"Ochre", 0xc0a876, 0x7c6635},
+    {"Moss", 0x98b587, 0x587247},
+    {"Sea glass", 0x74bab1, 0x2f766e},
+    {"Slate", 0x81b1d4, 0x406e8e},
+    {"Iris", 0xaaa3d5, 0x696290},
+    {"Rose", 0xce99b3, 0x885870},
+};
+static Color accent_ink(int index) {
+    return ui_skin == 1 ? accents[index].light : accents[index].dark;
+}
+static SDL_Color color(Color c) {
+    if (ui_skin == 1) {
+        switch (c) {
+        case BG:
+            c = 0xdfddd5;
+            break;
+        case PANEL:
+            c = 0xece9e0;
+            break;
+        case CELL:
+            c = 0xc6c5bf;
+            break;
+        case LINE:
+            c = 0x9b9b96;
+            break;
+        case TEXT:
+            c = 0x202122;
+            break;
+        case MUTED:
+            c = 0x454646;
+            break;
+        case FAINT:
+            c = 0x595a59;
+            break;
+        case LIME:
+            c = 0x303132;
+            break;
+        case CORAL:
+            c = 0xa83c1d;
+            break;
+        case INK:
+            c = 0xf6f2e8;
+            break;
+        case 0x35423a:
+        case 0x354539:
+        case 0x333b37:
+            c = 0xc4c4be;
+            break;
+        case 0x4d4137:
+            c = 0xf3c4ad;
+            break;
+        case 0x293532: c = 0xc5c2b9; break;
+        case 0x222a29: c = 0xe3e0d7; break;
+        case 0x252d2e: c = 0xb6b4ae; break;
+        case 0x434c48: c = 0xf4f0e6; break;
+        case 0x101516:
+            c = 0xdfddd5;
+            break;
+        default:
+            break;
+        }
+    }
+    if (ui_skin == 2) {
+        switch (c) {
+        case BG: c = 0x18191a; break;
+        case PANEL: c = 0x222325; break;
+        case CELL: c = 0x303133; break;
+        case LINE: c = 0x505153; break;
+        case TEXT: c = 0xf0ede4; break;
+        case MUTED: c = 0xbdbbb4; break;
+        case FAINT: c = 0x9b9b97; break;
+        case LIME: c = 0xd8d5cb; break;
+        case CORAL: c = 0xff9467; break;
+        case INK: c = 0x202122; break;
+        case 0x35423a: case 0x354539: case 0x333b37: c = 0x393a3b; break;
+        case 0x4d4137: c = 0x5a3a2e; break;
+        case 0x293532: c = 0x38393a; break;
+        case 0x222a29: c = 0x27282a; break;
+        case 0x252d2e: c = 0x222325; break;
+        case 0x434c48: c = 0x404143; break;
+        default: break;
+        }
+    }
+    return (SDL_Color){c >> 16, c >> 8, c, 255};
+}
+static void rect(int x, int y, int w, int h, Color c) {
+    if (w <= 0 || h <= 0)
+        return;
+    SDL_Color a = color(c);
+    SDL_SetRenderDrawColor(ren, a.r, a.g, a.b, 255);
+    SDL_Rect r = {x, y, w, h};
+    SDL_RenderFillRect(ren, &r);
+}
+static void edge(int x, int y, int w, int h, Color c) {
+    rect(x, y, w, 2, c);
+    rect(x, y + h - 2, w, 2, c);
+    rect(x, y, 2, h, c);
+    rect(x + w - 2, y, 2, h, c);
+}
+static void flush(void) {
+    if (nv)
+        SDL_RenderGeometry(ren, atlas, verts, nv, NULL, 0);
+    nv = 0;
+}
+static void label(int x, int y, int face, Color c, const char *str) {
+    SDL_Color col = color(c);
+    for (const unsigned char *s = (const unsigned char *)str; *s; s++) {
+        Glyph g = glyph[face][(*s >= 32 && *s < 127 ? *s : '?') - 32];
+        if (*s != ' ') {
+            float x1 = x + g.w, y1 = y + g.h, u = g.x / 1024.f, v = g.y / 1024.f,
+                  u1 = (g.x + g.w) / 1024.f, v1 = (g.y + g.h) / 1024.f;
+            SDL_Vertex q[4] = {{{x, y}, col, {u, v}},
+                               {{x1, y}, col, {u1, v}},
+                               {{x1, y1}, col, {u1, v1}},
+                               {{x, y1}, col, {u, v1}}};
+            if (nv + 6 > (int)(sizeof verts / sizeof *verts))
+                flush();
+            const int ids[] = {0, 1, 2, 0, 2, 3};
+            for (int j = 0; j < 6; j++)
+                verts[nv++] = q[ids[j]];
+        }
+        x += g.advance;
+    }
+}
+static void txt(int x, int y, int f, Color c, const char *fmt, ...) {
+    char s[150];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(s, sizeof s, fmt, args);
+    va_end(args);
+    label(x, y, f, c, s);
+}
+int graphics(SDL_Window *w) {
+    ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_ACCELERATED);
+    if (!ren)
+        ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_SOFTWARE);
+    if (!ren)
+        return 0;
+    SDL_RenderSetLogicalSize(ren, 1024, 768);
+    FILE *f = fopen("text.atlas", "rb");
+    if (!f)
+        return 0;
+    size_t n = 1024 * 1024;
+    uint8_t *a = malloc(n);
+    uint32_t *rgba = malloc(n * 4);
+    int ok = a && rgba && fread(glyph, 1, sizeof glyph, f) == sizeof glyph && fread(a, 1, n, f) == n;
+    fclose(f);
+    if (ok) {
+        for (size_t i = 0; i < n; i++)
+            rgba[i] = 0xffffffu | ((uint32_t)a[i] << 24);
+        atlas = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, 1024, 1024);
+        ok = atlas && SDL_UpdateTexture(atlas, NULL, rgba, 4096) == 0 &&
+             SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND) == 0;
+    }
+    free(a);
+    free(rgba);
+    return ok;
+}
+void release_graphics(void) {
+    SDL_DestroyTexture(atlas);
+    SDL_DestroyRenderer(ren);
+}
+void show_loading(const char *title,const char *step,int phase,int count) {
+    if(!ren) return;
+    rect(0,0,1024,768,BG);
+    label(38,30,2,TEXT,"Relay");
+    label(845,36,0,MUTED,"BUILD " RELAY_BUILD);
+    rect(38,86,948,1,LINE);
+    int pulse=(SDL_GetTicks()/120)%4;
+    for(int i=0;i<4;i++)
+        rect(72+i*59,312-i*22,54,17,i==pulse?CORAL:LIME);
+    txt(72,390,3,TEXT,"%.42s",title);
+    label(72,521,1,MUTED,step);
+    int width=880/count;
+    for(int i=0;i<count;i++)
+        rect(72+i*width,575,width-4,5,i<phase?LIME:i==phase?CORAL:LINE);
+    flush();
+    SDL_RenderPresent(ren);
+}
+typedef struct {
+    LoadWork work;
+    void *arg;
+    SDL_atomic_t phase;
+    SDL_sem *done;
+} DisplayLoad;
+static int load_worker(void *arg) {
+    DisplayLoad *job=arg;
+    int ok=job->work(job->arg,&job->phase);
+    SDL_SemPost(job->done);
+    return ok;
+}
+/* The SDL renderer stays on the main thread. Completion wakes it immediately,
+   including for small templates that finish before the next animation frame. */
+int run_loading(const char *title,const char *const steps[],int count,LoadWork work,void *arg) {
+    DisplayLoad job={.work=work,.arg=arg};
+    if(!ren) return work(arg,&job.phase);
+    show_loading(title,steps[0],0,count);
+    job.done=SDL_CreateSemaphore(0);
+    SDL_Thread *thread=job.done?SDL_CreateThread(load_worker,"Relay loading",&job):NULL;
+    int ok;
+    if(thread) {
+        while(SDL_SemWaitTimeout(job.done,40)==SDL_MUTEX_TIMEDOUT) {
+            int phase=bound(SDL_AtomicGet(&job.phase),0,count-1);
+            SDL_PumpEvents();
+            show_loading(title,steps[phase],phase,count);
+        }
+        SDL_WaitThread(thread,&ok);
+    } else ok=work(arg,&job.phase);
+    if(job.done) SDL_DestroySemaphore(job.done);
+    return ok;
+}
+static int visible(int pos, int total, int n) {
+    return bound(pos - n / 2, 0, total > n ? total - n : 0);
+}
+static void bar(int x, int y, int w, float v, Color c) {
+    rect(x, y, w, 5, LINE);
+    rect(x, y, (int)(w * fminf(1.f, fmaxf(0, v))), 5, c);
+}
+static void header(const Meter *m) {
+    rect(0, 0, 1024, 768, BG);
+    rect(0, 0, 1024, 50, PANEL);
+    for (int i = 0; i < 3; i++) {
+        rect(26 + i * 8, 18 - (i == 1 ? 3 : 0), 5, 16 + (i == 1 ? 6 : 0), LIME);
+    }
+    label(63, 10, 2, TEXT, "Relay");
+    rect(154, 12, 1, 26, LINE);
+    txt(176, 14, 0, MUTED, "%.20s%s", song.name, ui.dirty ? " *" : "");
+    if (recording())
+        label(409, 14, 0, CORAL, record_failed() ? "REC ERROR" : "REC WAV");
+    txt(554, 12, 1, TEXT, "%03.0f BPM", m->bpm);
+    rect(676, 21, 9, 9, m->running ? LIME : FAINT);
+    label(697, 13, 0, m->running ? LIME : MUTED, m->running ? "PLAY" : "STOP");
+    uint64_t beat = m->tick ? m->tick - 1 : 0;
+    txt(795, 10, 2, TEXT, "%03llu.%d", (unsigned long long)(beat / 16 + 1), (int)(beat % 16) / 4 + 1);
+    for (int i = 0; i < 4; i++)
+        rect(908 + i * 19, 22, 13, 6, m->running && i == (int)(beat % 16) / 4 ? CORAL : LINE);
+    label(25, 62, 3, TEXT, ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE ? engines[song.patch[selected_patch()].type] : ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET ? "Presets" : pages[ui.page]);
+    const char *shortnames[] = {"LIVE","STEP","INST","FX","SEQ","MIX","SEND","MSTR","FILE"};
+    for (int i = 0; i < PAGES; i++) {
+        int x = 392 + i * 63 + (i>=MIXER?36:0);
+        if(i==MIXER) rect(x-22,81,1,33,LINE);
+        label(x, 86, 0, ui.page == i ? LIME : FAINT, shortnames[i]);
+        if (i == ui.page)
+            rect(x, 113, 39, 3, LIME);
+    }
+    rect(24, 130, 976, 1, LINE);
+}
+static void session(const Meter *m) {
+    int ft = visible(ui.track, TRACKS, 6), fs = visible(ui.scene, SCENES, 7);
+    label(27, 151, 0, MUTED, "SCENE");
+    for (int j = 0; j < 6; j++) {
+        int t = ft + j, x = 150 + j * 142;
+        if (song.lane_name[t][0])
+            txt(x + 5, 142, 0, FAINT, "T%02d", t + 1);
+        if (song.track[t].free_mode) label(x + 43, 142, 0, CORAL, "FREE");
+        if (m->queued[t] == -1) label(x + 85, 142, 0, CORAL, "STOP");
+        else if(song.track[t].mute || song.track[t].solo) label(x+87,142,0,CORAL,song.track[t].mute?"M":"S");
+        int playing = m->running && m->active[t] >= 0;
+        int mark = track_accent(&song, t, playing ? m->active[t] : ui.scene, playing ? m->position[t] : -1);
+        if (mark) rect(x + 5, 134, 124, 3, accent_ink(mark));
+        const char *name = track_name(&song, t);
+        int face = 2;
+        for (; face > 0; face--) {
+            int width = 0;
+            for (const unsigned char *ch = (const unsigned char *)name; *ch; ch++)
+                width += glyph[face][(*ch >= 32 && *ch < 127 ? *ch : '?') - 32].advance;
+            if (width <= 128) break;
+        }
+        label(x + 5, 161, face, TEXT, name);
+        bar(x + 5, 198, 125, m->channels[t].level * 2.7f, LIME);
+    }
+    for (int i = 0; i < 7; i++) {
+        int s = fs + i, y = 219 + i * 60;
+        int focus = ui.scene_col && s == ui.scene;
+        rect(24, y, 117, 53, focus ? LIME : PANEL);
+        txt(34, y + 10, 1, focus ? INK : MUTED, "> %02d", s + 1);
+        for (int j = 0; j < 6; j++) {
+            int t = ft + j, x = 150 + j * 142;
+            Clip *c = &song.clip[s][t];
+            int active = m->active[t] == s, queued = m->queued[t] == s,
+                selected = !ui.scene_col && t == ui.track && s == ui.scene;
+            rect(x, y, 135, 53, c->length ? (active ? 0x354539 : CELL) : PANEL);
+            Color lit = ui_skin == 1 && active ? 0xf4f0e6 : LIME;
+            if (ui_skin != 0) {
+                if (c->length)
+                    rect(x, y, 135, 53, ui_skin == 2 ? (active ? 0x464648 : CELL) : active ? 0x343536 : 0xeceae3);
+                else {
+                    rect(x, y, 135, 53, BG);
+                    rect(x + 6, y + 46, 124, 1, LINE);
+                    rect(x + 7, y + 25, 7, 1, LINE);
+                }
+            }
+            if (active && c->length)
+                rect(x, y, 4, 53, ui_skin == 1 ? 0xff784d : LIME);
+            if (selected)
+                edge(x, y, 135, 53, CORAL);
+            if (c->length) {
+                int mark = track_accent(&song, t, s, active && m->running ? m->position[t] : -1);
+                if (mark) rect(x + 10, y + 46, 24, 3, accent_ink(mark));
+                txt(x + 11, y + 3, 1,
+                    queued   ? (active && ui_skin == 1 ? 0xff9c76 : CORAL)
+                    : active ? lit
+                             : TEXT,
+                    "%02d.%02d", t + 1, s + 1);
+                if (song.track[t].free_mode)
+                    rect(x + 91, y + 13, 3, 7, CORAL);
+                if(song.clip_state[s][t]) label(x+91,y+25,0,CORAL,(song.clip_state[s][t]&1)?"M":"S");
+                if (queued)
+                    label(x + 101, y + 5, 0, active && ui_skin == 1 ? 0xff9c76 : CORAL, "Q");
+                else if (active && m->running)
+                    for (int col = 0; col < 8; col++)
+                        rect(x + 110 + col, y + 9 + col / 2, 1, 10 - col, lit);
+                for (int z = 0; z < 16; z++) {
+                    int idx = z * c->length / 16;
+                    int note = c->steps[idx].note;
+                    rect(x + 11 + z * 7, y + 37 - (note ? 3 : 0), 5, note ? 7 : 2,
+                         active && m->position[t] == idx ? (ui_skin == 1 ? 0xff784d : CORAL)
+                         : note                          ? (active ? lit : MUTED)
+                                                         : LINE);
+                }
+            } else if (selected)
+                label(x + 13, y + 10, 0, selected ? CORAL : FAINT, selected ? "Empty" : "-");
+        }
+    }
+    txt(27, 646, 0, MUTED, "SCENES %02d-%02d / %02d", fs + 1, fs + 7, SCENES);
+    txt(369, 646, 0, MUTED, "TRACKS %02d-%02d / %02d", ft + 1, ft + 6, TRACKS);
+    txt(753, 646, 0, LIME, "GRID  %s", ((const char *[]){"1/16", "BEAT", "BAR"})[song.quant]);
+}
+static void pattern(const Meter *m) {
+    Clip *c = &song.clip[ui.scene][ui.track];
+    Track *t = &song.track[ui.track];
+    txt(26, 147, 2, TEXT, "T%02d  %s    /    Clip %02d", ui.track + 1,
+        track_name(&song, ui.track), ui.scene + 1);
+    txt(690, 153, 0, LIME, "%s    %02d STEPS", t->free_mode ? "FREE" : "TRACK", c->length);
+    const int xs[] = {112, 254, 378, 503, 646, 742, 871};
+    const char *cols[] = {"NOTE", "VEL", "GATE", "CHANCE", "RPT", "PATCH", "TIME"};
+    label(35, 196, 0, FAINT, "ROW");
+    for (int j = 0; j < 7; j++)
+        label(xs[j], 196, 0, ui.col == j ? CORAL : MUTED, cols[j]);
+    if (!c->length) {
+        label(35, 275, 2, MUTED, "Empty clip");
+        return;
+    }
+    int fs = visible(ui.row, c->length, 12);
+    for (int i = 0; i < 12 && fs + i < c->length; i++) {
+        int row = fs + i, y = 230 + 34 * i;
+        Step v = c->steps[row];
+        int current = row == ui.row;
+        rect(25, y, 974, 31, current ? 0x333b37 : row % 4 ? BG : PANEL);
+        if (m->running && m->active[ui.track] == ui.scene && m->position[ui.track] == row)
+            rect(25, y, 4, 31, LIME);
+        if (current)
+            rect(xs[ui.col] - 6, y, (ui.col == 4 ? 90 : 110), 31, ui.editing ? CORAL : 0x4d4137);
+        txt(36, y + 2, 1, FAINT, "%02d", row + 1);
+        for (int j = 0; j < 7; j++) {
+            char buf[24] = ".";
+            if (j == 0)
+                note_name(v.note, buf);
+            else if (v.note) {
+                if (j == 5) {
+                    if (v.patch)
+                        snprintf(buf, sizeof buf, "%02d", v.patch);
+                    else
+                        strcpy(buf, "--");
+                } else if (j == 6) snprintf(buf, sizeof buf, "+%d", song.timing[ui.scene][ui.track][row]);
+                else
+                    snprintf(buf, sizeof buf, "%d", (int[]){0, v.vel, v.gate, v.chance, v.repeat}[j]);
+            }
+            label(xs[j], y + 2, 1,
+                  current && j == ui.col ? (ui.editing ? INK : CORAL)
+                  : v.note               ? TEXT
+                                         : FAINT,
+                  buf);
+        }
+    }
+}
+static void eqplot(int x, int y, const Band *bands) {
+    // Plot the exact four cascaded biquads using their complex frequency response.
+    static Band previous[4];
+    static int trace[267], ready;
+    if (!ready || memcmp(previous, bands, sizeof previous)) {
+        memcpy(previous, bands, sizeof previous);
+        ready = 1;
+        double co[4][5];
+        for (int j = 0; j < 4; j++) {
+            Band b = bands[j];
+            double f = 30 * pow(600, b.freq * .01);
+            double a = pow(10, ((int)b.gain - 18) / 40.), w = 6.28318530718 * f / SR;
+            double alpha = sin(w) / (2 * (.35 + 5.65 * b.q * .01)), den = 1 + alpha / a;
+            co[j][0] = (1 + alpha * a) / den;
+            co[j][1] = -2 * cos(w) / den;
+            co[j][2] = (1 - alpha * a) / den;
+            co[j][3] = co[j][1];
+            co[j][4] = (1 - alpha / a) / den;
+        }
+        for (int i = 0; i < 267; i++) {
+            double w = 6.28318530718 * 30 * pow(600, i / 266.) / SR, v = 1, cs = cos(w), ss = sin(w),
+                   c2 = cos(2 * w), s2 = sin(2 * w);
+            for (int j = 0; j < 4; j++) {
+                double *b = co[j];
+                double real = b[0] + b[1] * cs + b[2] * c2, imag = b[1] * ss + b[2] * s2;
+                double dr = 1 + b[3] * cs + b[4] * c2, di = b[3] * ss + b[4] * s2;
+                v *= (real * real + imag * imag) / (dr * dr + di * di);
+            }
+            trace[i] = bound((int)lrint(10 * log10(fmax(v, .00001)) * 3), -74, 74);
+        }
+    }
+    rect(x, y, 268, 155, BG);
+    for (int j = 0; j < 5; j++)
+        rect(x + j * 66, y, 1, 155, LINE);
+    rect(x, y + 77, 268, 1, FAINT);
+    SDL_Color trace_ink = color(LIME);
+    SDL_SetRenderDrawColor(ren, trace_ink.r, trace_ink.g, trace_ink.b, 255);
+    SDL_Point pts[267];
+    for (int i = 0; i < 267; i++)
+        pts[i] = (SDL_Point){x + i, y + 77 - trace[i]};
+    SDL_RenderDrawLines(ren, pts, 267);
+    for (int i = 0; i < 267; i++)
+        pts[i].y++;
+    SDL_RenderDrawLines(ren, pts, 267);
+}
+#include "studio_draw.inc"
+static void inspector(const Meter *m) {
+    Field fieldsbuf[FIELD_CAPACITY];
+    int n = fields(fieldsbuf);
+    ui.field = bound(ui.field, 0, n - 1);
+    int first = visible(ui.field, n, 9);
+    int left = 25, w = 615;
+    rect(662, 150, 337, 505, PANEL);
+    for (int i = 0; i < 9 && first + i < n; i++) {
+        int k = i + first, y = 151 + i * 54;
+        Field f = fieldsbuf[k];
+        int sel = k == ui.field;
+        rect(left, y, w, 48, sel ? 0x35423a : PANEL);
+        if (sel)
+            rect(left, y, 4, 48, LIME);
+        label(left + 15, y + 7, 2, sel ? TEXT : MUTED, f.label);
+        char val[128];
+        value_text(val, sizeof val, f);
+        if (strlen(val) > 21) {
+            memcpy(val + 18, "...", 4);
+        }
+        label(left + 350, y + 12, 0, sel ? LIME : TEXT, val);
+        if (sel && f.value)
+            bar(left + 350, y + 38, 225, (float)(*f.value - f.lo) / (f.hi - f.lo), LIME);
+    }
+    int x = 685;
+    char pbuf[40];
+    if (ui.page == INSTRUMENT) {
+        int k = selected_patch();
+        Patch *p = &song.patch[k];
+        int asset = sample_by_name(p->sample);
+        txt(x, 169, 0, MUTED, "INSTRUMENT  /  %02d", k + 1);
+        label(x, 202, 2, TEXT, engines[p->type]);
+        if (p->type == DX) {
+            extern int relay_dx_route(int, int);
+            int source[3] = {-1, -1, -1};
+            int algo = song.sound[k].dx[134];
+            txt(x, 252, 0, MUTED, "ALGORITHM %02d / 32", algo + 1);
+            for (int op = 0; op < 6; op++) {
+                int bits = relay_dx_route(algo, op), in = (bits >> 4) & 3, out = bits & 3;
+                int xx = x + op * 42, yy = 301 + (out ? 0 : 40);
+                if (in && in < 3 && source[in] >= 0) {
+                    int prev = x + source[in] * 42;
+                    rect(prev + 15, 315, xx - prev, 2, LIME);
+                    rect(xx + 14, 315, 2, yy > 315 ? yy - 315 : 8, LIME);
+                }
+                if (out && out < 3)
+                    source[out] = op;
+                rect(xx, yy, 31, 30, op == 5 - ui.op ? LIME : CELL);
+                txt(xx + 9, yy + 3, 0, op == 5 - ui.op ? INK : TEXT, "%d", 6 - op);
+            }
+            txt(x, 387, 0, LIME, "%.10s", song.sound[k].dx + 145);
+        } else
+            for (int i = 0; i < 270; i++) {
+                float q = i * .065f, amp = 0;
+                if (p->type == VECTOR) {
+                    int frames = song.sound[k].osc[0].frames;
+                    const int16_t *a, *b;
+                    float frac;
+                    vector_tables(deck_id(), k, 0, 0, frames, p->tone * .01f, &a, &b, &frac);
+                    int idx = (i * 511 / 270) & 255;
+                    amp = (a[idx] + frac * (b[idx] - a[idx])) / 32768.f;
+                } else if (p->type == SAMPLE || p->type == GRANULAR) {
+                    if(asset>=0 && samples[asset].pcm) {
+                        int idx=(int)((int64_t)i*(samples[asset].count-1)/269);
+                        amp=fmaxf(-1,fminf(1,samples[asset].pcm[idx]*2));
+                    }
+                } else
+                    amp = (p->type == FM)     ? sinf(q + 2.7f * sinf(q * 2))
+                          : p->type == ANALOG ? 2 * (q / 6.28f - floorf(q / 6.28f)) - 1
+                                              : sinf(q) * (.6f + .4f * cosf(q * .5f));
+                rect(x + i, 330 + (int)(amp * 40), 2, 3, LIME);
+            }
+        label(x, 418, 0, MUTED, "PATCH SHARED BY CLIPS");
+        txt(x, 466, 1, TEXT, "T%02d  %s", ui.track + 1,
+            track_name(&song, ui.track));
+        txt(x, 510, 0, LIME, "%d WAV SOURCES", nsamples);
+    } else if (ui.page == MIXER || ui.page == PROCESS) {
+        int master = ui.page == PROCESS && ui.master_bus;
+        if (master) label(x, 169, 0, MUTED, "STEREO BUS");
+        else txt(x, 169, 0, MUTED, "CHANNEL  /  %02d", ui.track + 1);
+        label(x, 202, 2, TEXT, master ? "Master" : track_name(&song, ui.track));
+        if (ui.page == PROCESS) {
+            if (ui.field > 0 && ui.field <= 6) {
+                int slot = (ui.field - 1)/3;
+                Insert fx = master ? song.master_ins[slot] : song.track[ui.track].ins[slot];
+                txt(x, 277, 0, MUTED, "INSERT %d / 2", 1 + slot);
+                label(x, 308, 2, TEXT, fxnames[fx.type]);
+                if (fx.type == DRIVE || fx.type == COMP) {
+                    rect(x, 371, 263, 135, CELL);
+                    for (int j = 0; j < 258; j++) {
+                        float v = j / 257.f, a = fx.amount * .01f, y = v;
+                        if (fx.type == DRIVE) {
+                            float d = v * (1 + 14*a);
+                            y = d / (1+d) * (1+.25f*a);
+                        } else {
+                            float th = .58f - .54f*a;
+                            if (v > th) y = .82f*th + .18f*v;
+                        }
+                        y = v + (y-v)*fx.mix*.01f;
+                        rect(x+2+j, 502-(int)(126*fminf(1,y)), 2, 2, LIME);
+                    }
+                } else {
+                    label(x, 378, 0, MUTED, "AMOUNT"); bar(x, 412, 262, fx.amount*.01f, LIME);
+                }
+                txt(x, 531, 0, MUTED, "WET  %d%%", fx.mix);
+                bar(x, 563, 262, fx.mix*.01f, LIME);
+            } else {
+                label(x, 286, 0, MUTED, "PARAMETRIC EQ  /  4 BANDS");
+                eqplot(x, 327, master ? song.master_eq : song.track[ui.track].eq);
+                label(x, 495, 0, FAINT, "30 Hz      1k      18k");
+                label(x, 554, 0, MUTED, "INSERT 1 > INSERT 2 > EQ");
+            }
+        } else {
+            for (int i = 0; i < TRACKS; i++) {
+                int col = i % 6, row = i / 6, bx = x + col * 48, by = 368 + row * 125;
+                int h = (int)(fminf(1, m->channels[i].level * 3) * 78);
+                rect(bx, by - 78, 30, 78, CELL);
+                int mark = track_accent(&song, i, m->active[i] >= 0 ? m->active[i] : ui.scene,
+                                        m->running && m->active[i] >= 0 ? m->position[i] : -1);
+                rect(bx, by - h, 30, h, i == ui.track ? CORAL : LIME);
+                if (mark) rect(bx, by + 1, 30, 3, accent_ink(mark));
+                txt(bx, by + 5, 0, i == ui.track ? CORAL : MUTED, "%02d", i + 1);
+            }
+            label(x, 555, 0, MUTED, "POST-FADER LEVEL");
+        }
+    } else if (ui.page == SENDS) {
+        label(x, 169, 0, MUTED, "A / DELAY");
+        label(x, 204, 3, TEXT, delaynames[song.delaytype]);
+        for (int i = 0; i < 9; i++) {
+            int h = bound(77 - 8 * i, 8, 77);
+            rect(x + i * 29, 370 - h, 6, h, i ? MUTED : CORAL);
+        }
+        if (mic_on()) {
+            label(x, 554, 0, CORAL, "LIVE MIC");
+            bar(x, 596, 260, mic_peak() * 2, LIME);
+        }
+        label(x, 416, 0, MUTED, "B / REVERB");
+        label(x, 451, 2, TEXT, "Stereo room");
+        bar(x, 515, 262, song.room * .01f, LIME);
+    } else if (ui.page == CHAIN) {
+        txt(x, 169, 0, MUTED, "POSITION %02d / %02d", ui.order + 1, song.order_length);
+        int start = visible(ui.order, song.order_length, 8);
+        for (int i = start; i < start + 8 && i < song.order_length; i++) {
+            int y = 222 + (i - start) * 44;
+            txt(x, y, 1,
+                i == ui.order       ? CORAL
+                : i == m->order_pos ? LIME
+                                    : MUTED,
+                "%02d   S%02d   %2d bar", i + 1, song.order[i] + 1, song.bars[i]);
+        }
+    } else {
+        label(x, 168, 0, MUTED, "PROJECT STORAGE");
+        txt(x, 202, 2, TEXT, "%.15s", song.name);
+        label(x, 283, 1, ui.dirty ? CORAL : LIME, ui.dirty ? "Unsaved edits" : "Session ready");
+        label(x, 350, 0, MUTED, "INTERNAL MEMORY");
+        label(x, 385, 1, TEXT, ui.loadedslot < 0 ? "New project" : "Saved project");
+        snprintf(pbuf, sizeof pbuf, "%d voices", m->voices);
+        label(x, 470, 1, LIME, pbuf);
+        label(x, 515, 0, MUTED, "48 kHz / stereo");
+    }
+    if (n > 9)
+        txt(29, 646, 0, FAINT, "%02d / %02d", ui.field + 1, n);
+}
+static void overlays(void) {
+    if (!ui.modal || ui.modal >= HOME)
+        return;
+    flush();
+    rect(158, 146, 708, 472, 0x101516);
+    edge(158, 146, 708, 472, LINE);
+    if (ui.modal == CLIPMENU) {
+        txt(189, 166, 2, TEXT, "%s   /   Clip %02d", track_name(&song, ui.track), ui.scene + 1);
+        int first = visible(ui.clipaction, CLIP_ACTIONS, 10);
+        txt(754, 175, 0, FAINT, "%d/%d", ui.clipaction + 1, CLIP_ACTIONS);
+        for (int i = first; i < first + 10; i++) {
+            int y = 210 + (i - first) * 39;
+            if (i == ui.clipaction)
+                rect(180, y, 661, 38, CELL);
+            label(201, y + 4, 1, i == ui.clipaction ? LIME : MUTED, clipactions[i]);
+            Track *a = &song.track[ui.track];
+            Clip *c = &song.clip[ui.scene][ui.track];
+            if (i == PATCH_COLOR || i == TRACK_COLOR) {
+                int index = i == TRACK_COLOR ? song.track_color[ui.track] : song.instrument_color[selected_patch()];
+                rect(590, y + 13, 21, 11, accent_ink(index));
+                label(622, y + 5, 1, TEXT, i == TRACK_COLOR && !index ? "Follow patch" : accents[index].name);
+            }
+            if (i == CLIP_MODE)
+                label(590, y + 5, 1, TEXT, a->free_mode ? "Free" : "Track");
+            if (i == CLIP_TRACK_PATCH || i == CLIP_PATCH) {
+                int p = i == CLIP_TRACK_PATCH ? a->patch : c->patch;
+                txt(590, y + 5, 0, TEXT, "%02d  %s", p + 1, song.patch[p].type == KIT ? kit_names[song.kit[p]] : engines[song.patch[p].type]);
+            }
+            if (i == CLIP_LENGTH)
+                txt(590, y + 5, 1, TEXT, "%d", c->length);
+        }
+    } else if (ui.modal == PADS) {
+        txt(190, 170, 2, TEXT, "Performance pads    /    T%02d", ui.track + 1);
+        const char *keys[] = {"LEFT", "DOWN", "UP", "RIGHT", "B", "A", "Y", "X"};
+        int drum = pad_kit();
+        if(drum) txt(190,219,0,MUTED,"%s  /  BANK %d",kit_names[pad_model()],ui.kit_page+1);
+        for (int i = 0; i < 8; i++) {
+            int x = 190 + (i % 4) * 163, y = 252 + (i / 4) * 91;
+            rect(x, y, 149, 75, i == ui.padlast ? LIME : CELL);
+            label(x + 10, y + 5, 0, i == ui.padlast ? INK : MUTED, keys[i]);
+            char note[8];
+            note_name(pad_note(i), note);
+            label(x + 10, y + 28, drum ? 1 : 2, i == ui.padlast ? INK : TEXT, drum ? pad_drum_name(i) : note);
+        }
+        label(190, 462, 1, ui.padrec ? CORAL : MUTED,
+              ui.padrec ? "REC ARMED  /  current step" : "Audition");
+        label(190, 525, 0, TEXT, drum ? "SELECT  Arm     L/R  Kit bank     MENU  Close" : "SELECT  Arm     L/R  Octave     MENU  Close");
+    } else if (ui.modal == CONFIRM) {
+        label(201, 234, 3, TEXT, confirmations[ui.confirm]);
+        label(202, 344, 1, MUTED, ui.confirm >= 4 && ui.dirty ? "Current edits are unsaved." : "");
+        label(203, 461, 1, CORAL, "A  Confirm");
+        label(477, 461, 1, TEXT, "B  Cancel");
+    } else {
+        label(195, 170, 3, TEXT, "Controls");
+        const char *help[] = {
+            "D-pad      Move around the current page", "L / R      Previous / next page",
+            "A          Launch, enter or edit",        "X / Y      Actions shown along the bottom",
+            "START      Start / stop transport",       "SELECT     Show / close this guide",
+            "SELECT+Y   Mixer      SELECT+A   Inserts & EQ",
+            "F1  Mixer     F2  Track sends     MENU  Project",
+            "L2/R2  Track     L3  Engines     R3  Live FX",
+            "SELECT+L   Decks      SELECT+R   Master FX",
+            "SELECT+START   Exit Relay"};
+        for (int i = 0; i < (int)(sizeof help/sizeof *help); i++)
+            label(196, 225 + i * 33, 1, i == 0 ? LIME : MUTED, help[i]);
+    }
+}
+void draw(const Meter *m) {
+    if (ui.modal >= HOME) {
+        stage_draw(m);
+        flush();
+        SDL_RenderPresent(ren);
+        return;
+    }
+    header(m);
+    if (ui.page == SESSION)
+        session(m);
+    else if (ui.page == PATTERN)
+        pattern(m);
+    else if(ui.page==MIXER) mixer_console(m);
+    else if(ui.page==INSTRUMENT) instrument_console(&m->scope);
+    else if(ui.page==PROCESS || ui.page==SENDS || ui.page==MASTER) rack_console(m);
+    else inspector(m);
+    rect(24, 686, 976, 1, LINE);
+    const char *hint = ui.page == SESSION ? "A  Launch     X  Pattern     Y  Track / clip"
+                       : ui.page == PATTERN
+                           ? (ui.editing ? "Left/right  Fine     Up/down  Coarse     A  Done"
+                                         : "A  Edit / add     X  Clear step     Y  Audition")
+                       : ui.page == PROJECT ? "Up/down  Select     Left/right  Adjust     A  Open"
+                       : ui.page == CHAIN   ? "X/Y  Chain position     D-pad  Select / adjust"
+                       : ui.page == SENDS   ? "Up/down  Parameter     Left/right  Adjust"
+                                            : "X/Y  Track     Up/down  Parameter     Left/right  Adjust";
+    if (ui.page == PATTERN && !ui.editing)
+        hint = "A  Edit / add     X  Clear     Y  Audition     MENU  Pattern";
+    if(ui.page==INSTRUMENT) {
+        if(ui.instrument_open==PICK_ENGINE)
+            hint=engine_order[engine_selection()]==song.patch[selected_patch()].type?
+                "Up/down  Engine   A  Presets   X  Listen   Y  Edit assigned   B  Back":
+                "Up/down  Engine    A  Presets    X  Listen    B  Back";
+        else if(ui.instrument_open==PICK_PRESET) hint=engine_order[engine_selection()]==song.patch[selected_patch()].type?
+            "Left/right  Bank   X  Listen   A  Load   Y  Save as   B  Back":
+            "Left/right  Bank    X  Listen    A  Load    B  Back";
+        else if(!ui.panel) hint="Up/down  Section    A  Open    X  Play    Y  Presets    B  Bank";
+        else if(!ui.rack) hint="Up/down  Preset     A  Load + play     B  Sections";
+        else hint="Up/down  Parameter     Left/right  Adjust     X  Play     B  Sections";
+    }
+    if(ui.page==MIXER) hint="Left/right  Track    Up/down  Adjust    A  Control    X  Mute    Y  Solo";
+    if(ui.page==PROCESS || ui.page==SENDS || ui.page==MASTER) hint=ui.panel?"D-pad  Select / adjust    X/Y  Track    B  Rack":"Up/down  Device    A  Open    B  Back";
+    if(ui.page==SENDS && !ui.panel) hint="Up/down  Bus    X/Y  Source track    A  Edit    B  Back";
+    if(ui.page==PROCESS && !ui.panel) hint="Up/down  Slot    X/Y  Track    A  Edit    B  Back";
+    if(ui.page==MASTER && ui.panel) hint="D-pad  Select / adjust    B  Rack";
+    if((ui.page==PROCESS || ui.page==MASTER) && ui.panel==1 && ui.rack<RACK_SLOTS)
+        hint="D-pad  Select / adjust    A  Browse    Y  Swap    B  Rack";
+    if(ui.page==PROCESS && ui.rack==RACK_SLOTS && ui.panel)
+        hint="Up/down  Bus    Left/right  Send level    A  Return effect    B  Rack";
+    if(ui.page==SENDS && ui.panel==1) hint="D-pad  Select / adjust    A  Browse    B  Back";
+    if((ui.panel==3 || ui.panel==4) && (ui.page==SENDS || ui.page==PROCESS || ui.page==MASTER)) hint="Up/down  Browse     A  Load     B  Cancel";
+    if(ui.panel==2 && (ui.page==SENDS || ui.page==PROCESS || ui.page==MASTER)) hint="Up/down  Device     Left/right  Page     A  Load     B  Cancel";
+    if(ui.page==SESSION) {
+        if(ui.scene_col) hint="A  Launch scene    Right  Select track    X  Edit    Y  Clip";
+        else if(m->running && m->active[ui.track]==ui.scene)
+            hint="A  Restart    SELECT+Down  Stop clip    X  Edit    Y  Clip";
+        else if(!song.clip[ui.scene][ui.track].length)
+            hint="A / SELECT+Down  Stop clip    X  Edit    Y  Clip";
+        else hint="A  Launch    SELECT+Down  Stop clip    X  Edit    Y  Clip";
+    }
+    if (ui.modal == CLIPMENU)
+        hint = "Up/down  Select     Left/right  Adjust     A  Open     B  Back";
+    if (ui.modal == PADS)
+        hint = "D-pad / ABXY  Play     START  Transport";
+    if (ui.modal == HELP || ui.modal == CONFIRM)
+        hint = "B  Back";
+    label(26, 700, 1, TEXT, hint);
+    label(26, 738, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+Left / Right  Mute / Solo    SELECT+R  Performance":ui.page==MIXER || ui.page==PROCESS || ui.page==SENDS?"F2  Track sends     L2/R2  Track     L/R  Pages":"L/R  Pages      START  Transport      SELECT  Help");
+    if ((int32_t)(ui.message_until - SDL_GetTicks()) > 0)
+        label(669, 738, 0, LIME, ui.message);
+    overlays();
+    flush();
+    SDL_RenderPresent(ren);
+}
+
+#include "stage_draw.inc"

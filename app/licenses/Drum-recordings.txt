@@ -1,0 +1,54 @@
+Relay factory drum recordings
+
+TR-707
+All 15 WAV hits from the TR707WAV collection in fluid-music/open-drums.
+The collection's author dedicated these files to the public domain.
+https://github.com/fluid-music/open-drums/tree/475cc3314fe06f6d1af02e9790ad9707c1f2b26b/tr-707/TR707WAV
+
+TR-808
+Roland TR-808 Rhythm Composer Sound Sample Set by Michael Fischer (Technopolis),
+1994. Individual outputs recorded from instrument serial 103852. The distribution
+by TidalCycles supplies the recordings under CC0 1.0.
+https://github.com/tidalcycles/sounds-tr808-fischer
+https://creativecommons.org/publicdomain/zero/1.0/
+
+TR-606
+Roland TR606 sampleset, fdiskc.com, shared on Freesound by bdu, CC0 1.0.
+Seven native voices, each with an unaccented and accented hit. The two
+supplemental pads are the TR-808 clap and rim from Michael Fischer, credited above.
+https://freesound.org/people/bdu/packs/49/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+TR-909
+TR-909 JGB pack. Recorded by Janne G:son Berg (2005), edited and shared by
+altemark on Freesound (2006). Attribution 4.0 International (CC BY 4.0).
+https://freesound.org/people/altemark/packs/1643/
+https://creativecommons.org/licenses/by/4.0/
+Kick        https://freesound.org/people/altemark/sounds/26503/
+Snare       https://freesound.org/people/altemark/sounds/26688/
+Clap        https://freesound.org/people/altemark/sounds/26556/
+Rim         https://freesound.org/people/altemark/sounds/26672/
+Low tom     https://freesound.org/people/altemark/sounds/26601/
+Mid tom     https://freesound.org/people/altemark/sounds/26628/
+Closed hat  https://freesound.org/people/altemark/sounds/26528/
+Open hat    https://freesound.org/people/altemark/sounds/26649/
+High tom    https://freesound.org/people/altemark/sounds/26580/
+Ride        https://freesound.org/people/altemark/sounds/26658/
+
+Crash uses Normalized 909 Crash Cymbal by 3nderium (2024), CC0 1.0.
+The contributor identifies it as a 909 crash and does not document the recording chain.
+https://freesound.org/people/3nderium/sounds/743638/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+LinnDrum LM-2
+Music Machines (Hyperreal), curated by Oramics, marked public domain in the
+collection metadata. The source WAVs include toms, stick, cabasa and cowbell.
+https://oramics.github.io/sampled/DM/LM-2/
+
+Relay preparation
+The 707, 808 and LM-2 use source WAVs. The 606 and 909 use decoded public
+Freesound HQ MP3 previews. Relay mixes stereo sources to mono, converts to
+48 kHz, trims silence, sets levels and tapers the last 3 ms. Alternate accent
+and decay recordings share the same conversion gain. The result is stored as
+16-bit PCM in the application. Kit presets and comparison recordings in Relay
+use these converted samples. The separate Relay kit uses Relay's own synthesizer.

@@ -1,0 +1,1403 @@
+#include "relay.h"
+#include <math.h>
+#include <string.h>
+#define TABLE 2048
+#define TAU 6.28318530718f
+typedef struct {
+    int live, type, age, held, stage, plucklen, index, sample, program, uid, key, midi_sent, band_index,
+        start_sample, end_sample, loop_sample, filter_ramp, unison, detune;
+    float filter_mix[3], filter_delta[5], string_coeff, string_input, string_output;
+    int timbre_ramp, mod_active, mod_wave;
+    float mod_phase, mod_increment, mod_cutoff, mod_amp, mod_gain, mod_pole, target_gain, target_pole, velocity;
+    float fm_previous, fm_envelope, fm_fall, fm_feedback, fm_offset, sub_mix, wave_bend;
+    float tone_step,shape_step,pwm_phase, pwm_inc, tracking, osc_phase[3], osc_inc[3], ladder[4], contour, contour_decay;
+    unsigned sid_noise[3];
+    uint8_t noise_dac[3];
+    const int16_t *drum;
+    float output, steal_tail, grain_scan;
+    double head, grain_read[2];
+    int grain_size, grain_phase[2], external, key_up;
+    const int16_t *wa[2], *wb[2];
+    const float (*wave_table)[TABLE+1];
+    float wtfrac[2], wavemorph, spread[4], ph[2][4], lfo, subphase;
+    unsigned seed;
+    float phase, mod, hz, increment, env, gain, attack, decay, sustain, release, tone, shape, freq, damp;
+    float low, band, noise, last, rate;
+    int loop_from,loop_to,loop_fade,one_shot,stereo_sample;
+    float side_output,side_tail,side_low,side_band,side_last;
+    float *wire;
+    float bend, bend_target, bend_step, unbent_rate;
+    float expression_gain, level_target, level_step, position_offset, position_target;
+    int bend_raw, bend_ramp, level_ramp, dx_bend, key_pressure, string_seed;
+    float string_period, string_goal, string_step;
+    int string_ramp;
+    float wt_envelope, wt_fall, pan_weight[4], stereo_width, width_target, glide_ratio, glide_step;
+    int gliding, choke, beat_count, beat_index, beat_bounds[33], beat_left, beat_right;
+    double beat_phase, beat_step;
+} Voice;
+typedef struct {
+    int active, queued, stop_requested, pos, ratchets, when, spacing, length;
+    int first_hit, hold[4];
+    float clip_gain; int clip_blocked, midi_blocked;
+    Step hit;
+    uint8_t prog, repeat_chord[3], repeat_velocity[3];
+} Lane;
+#ifndef DECK
+#define DECK 0
+#endif
+static Voice voices[TRACKS][POLY];
+typedef struct {int bend, pressure, wheel;} MidiExpression;
+static MidiExpression expression[TRACKS];
+void midi_expression(int track,int kind,int note,int value) {
+    if(track<0 || track>=TRACKS) return;
+    MidiExpression *m=&expression[track];
+    if(kind==MIDI_BEND) m->bend=bound(value,-8192,8191);
+    else if(kind==MIDI_PRESSURE) m->pressure=bound(value,0,127);
+    else if(kind==MIDI_WHEEL) m->wheel=bound(value,0,127);
+    else if(kind==MIDI_KEY_PRESSURE) {
+        for(int i=0;i<POLY;i++) {
+            Voice *v=&voices[track][i];
+            if(v->live && v->key==note) v->key_pressure=bound(value,0,127);
+        }
+    }
+}
+/* Only string voices touch their delay lines. Keep other voices together in cache. */
+static float string_lines[TRACKS][POLY][6144];
+static Lane lane[TRACKS];
+static Meter meter;
+static Voice *scope_voice;
+static float tempo_override;
+float rack_tempo(void) {
+    return tempo_override > 0 ? tempo_override : song.bpm;
+}
+void rack_set_tempo(float bpm) {
+    tempo_override = bpm;
+}
+static unsigned seed = 379917;
+static float waves[4][TABLE + 1], pitch[121], cutoff_freq[101];
+/* Only the upper registers need reduced harmonic content. Each band retains
+   the partials below the Nyquist margin for that voice's pitch and bend. */
+static float high_waves[7][4][TABLE+1];
+static int zone_ids[PATCHES][SAMPLE_ZONES][2];
+static int sample_ids[PATCHES], playing, orderpos, barsleft;
+static uint64_t tick;
+static double musical_beat;
+static double remaining, step_frames;
+typedef struct { double start; uint8_t scene_plus_one, row, key_up; } HeldNote;
+static HeldNote recording_notes[TRACKS][121];
+static int held_notes, take_changed;
+typedef struct { uint8_t keys[120], velocity[121], count, patch; } MonoKeys;
+static MonoKeys mono_keys[TRACKS];
+static void forget_key(MonoKeys *m,int n) {
+    for(int i=0;i<m->count;i++) if(m->keys[i]==n) {
+        memmove(m->keys+i,m->keys+i+1,m->count-i-1);m->count--;return;
+    }
+}
+int take_midi_edits(void) {
+    int changed=take_changed;
+    take_changed=0;
+    return changed;
+}
+static double step_position(void) {
+    return tick && step_frames > 0 ? tick - fmax(0, remaining) / step_frames : 0;
+}
+static int stamp_key(int t,int n) {
+    HeldNote *key=&recording_notes[t][n];
+    if(!key->scene_plus_one) return 0;
+    int scene=key->scene_plus_one-1,row=key->row;
+    for(int j=0;j<4;j++) {
+        int pitch=j?song.chord[scene][t][row][j-1]:song.clip[scene][t].steps[row].note;
+        if(pitch==n) {
+            int length=bound((int)lround(step_position()-key->start),1,STEPS);
+            if(song.lengths[scene][t][row][j]==length) return 0;
+            song.lengths[scene][t][row][j]=length;
+            return 1;
+        }
+    }
+    return 0;
+}
+static int finish_key(int t,int n) {
+    if(!recording_notes[t][n].scene_plus_one) return 0;
+    int changed=stamp_key(t,n);
+    recording_notes[t][n].scene_plus_one=0;
+    held_notes--;
+    return changed;
+}
+void stamp_midi_take(void) {
+    if(!held_notes) return;
+    for(int t=0;t<TRACKS;t++) for(int n=1;n<=120;n++)
+        if(recording_notes[t][n].scene_plus_one) take_changed|=stamp_key(t,n);
+}
+int record_midi_event(int t, int s, int n, int v) {
+    if (t<0 || t>=TRACKS || n<1 || n>120) return 0;
+    HeldNote *key=&recording_notes[t][n];
+    if(!v && midi_damper[t] && key->scene_plus_one) {
+        key->key_up=1;
+        return 0;
+    }
+    int changed=finish_key(t,n);
+    int row = lane[t].pos;
+    if (!v || !playing || s<0 || s>=SCENES || lane[t].active!=s || row<0 || row>=song.clip[s][t].length)
+        return changed;
+    int empty = !song.clip[s][t].steps[row].note;
+    if (!overdub_note(&song,t,s,row,(Step){n,v,100,100,1,0})) return changed;
+    double pos = step_position();
+    if (empty) song.timing[s][t][row] = bound((int)lround((pos-(tick-1))*24),0,23);
+    *key = (HeldNote){.start=pos,.scene_plus_one=s+1,.row=row};
+    held_notes++;
+    return 1;
+}
+void finish_midi_take(void) {
+    if (!held_notes) return;
+    for (int t=0;t<TRACKS;t++) for (int n=1;n<=120;n++)
+            if (recording_notes[t][n].scene_plus_one) take_changed|=finish_key(t,n);
+}
+static uint32_t random32(unsigned *s) {
+    *s ^= *s << 13;
+    *s ^= *s >> 17;
+    *s ^= *s << 5;
+    return *s;
+}
+static float bipolar(unsigned *s) {
+    return (int32_t)random32(s) * (1.f / 2147483648.f);
+}
+static float osc(const float *table, float phase) {
+    float p = phase * TABLE;
+    int i = (int)p;
+    float frac = p - i;
+    i &= TABLE - 1;
+    return table[i] + frac * (table[i + 1] - table[i]);
+}
+/* The UI reads the same immutable single-cycle tables as the oscillator. */
+float preview_wave(float phase,float position) {
+    float morph=position*2.999f;
+    int i=(int)morph;
+    float left=osc(waves[i],phase);
+    return left+(osc(waves[i+1],phase)-left)*(morph-i);
+}
+static float sine(float phase) {
+    return osc(waves[0], phase - floorf(phase));
+}
+static float blep(float p, float d) {
+    if (p < d) {
+        float t = p / d;
+        return t + t - t * t - 1;
+    }
+    if (p > 1 - d) {
+        float t = (p - 1) / d;
+        return t * t + t + t + 1;
+    }
+    return 0;
+}
+void pin_rack_samples(uint8_t pinned[BANK]) {
+    for(int p=0;p<PATCHES;p++) {
+        int id=sample_ids[p];
+        for(int z=0;z<SAMPLE_ZONES;z++) for(int l=0;l<2;l++) {
+            int asset=zone_ids[p][z][l];
+            if(asset>=0) pinned[asset]=1;
+        }
+        if((song.patch[p].type==SAMPLE || song.patch[p].type==GRANULAR) && id>=0) pinned[id]=1;
+    }
+    for(int t=0;t<TRACKS;t++) for(int j=0;j<POLY;j++) {
+        const Voice *v=&voices[t][j];
+        if(v->live && (v->type==SAMPLE || v->type==GRANULAR) && v->sample>=0) pinned[v->sample]=1;
+    }
+}
+void patch_samples(void) {
+    for(int p=0;p<PATCHES;p++) {
+        for(int z=0;z<SAMPLE_ZONES;z++) for(int l=0;l<2;l++) {
+            int asset=sample_by_name(song.play[p].zone[z].wav[l]);
+            zone_ids[p][z][l]=asset>=0 && samples[asset].pcm?asset:-1;
+        }
+        int id=sample_by_name(song.patch[p].sample);
+        sample_ids[p]=id>=0 && samples[id].pcm ? id : -1;
+    }
+}
+void reset_transport(void) {
+    memset(expression,0,sizeof expression);
+    memset(recording_notes, 0, sizeof recording_notes);
+    memset(mono_keys,0,sizeof mono_keys);
+    held_notes = 0;
+    take_changed = 0;
+    for (int t = 0; t < TRACKS; t++)
+        for (int j = 0; j < POLY; j++)
+            if (voices[t][j].midi_sent)
+                midi_emit(t, voices[t][j].key, 0);
+    memset(voices, 0, sizeof voices);
+    memset(lane, 0, sizeof lane);
+    memset(&meter, 0, sizeof meter);
+    scope_voice=NULL;
+    tempo_override = 0;
+    tick = 0;musical_beat=0;
+    remaining = 0;
+    playing = 0;
+    orderpos = -1;
+    barsleft = 0;
+    for (int t = 0; t < TRACKS; t++) {
+        lane[t].clip_gain=1;
+        lane[t].queued = -2;
+        lane[t].active = song.clip[0][t].length ? 0 : -1;
+        lane[t].pos = -1;
+    }
+    reset_mix();
+    patch_samples();
+    for (int k = 0; k < PATCHES; k++)
+        vector_prepare(DECK, k, &song.sound[k]);
+}
+void engine_init(void) {
+    dx_init();
+    static const float partials[4][12]={
+        {[1]=1},{[1]=.72f,[3]=.23f,[5]=.05f},{[1]=.44f,[2]=.30f,[4]=.16f,[7]=.10f},
+        {[1]=.5f,[3]=.25f,[6]=.15f,[11]=.1f}
+    };
+    for(int i=0;i<=TABLE;i++) {
+        float phase=TAU*i/TABLE, harmonics[12];
+        for(int h=1;h<=11;h++) harmonics[h]=sinf(phase*h);
+        for(int frame=0;frame<4;frame++) {
+            float sum=0;
+            for(int h=1;h<=11;h++) {
+                sum+=partials[frame][h]*harmonics[h];
+                if(h<=7) high_waves[h-1][frame][i]=sum;
+            }
+            waves[frame][i]=sum;
+        }
+    }
+    for (int i = 0; i <= 100; i++)
+        cutoff_freq[i] = 2 * sinf(3.141593f * 50 * powf(160.f, i * .01f) / SR);
+    for (int n = 0; n <= 120; n++)
+        pitch[n] = 440 * exp2f((n - 69) / 12.f);
+    reset_transport();
+}
+int clock_running(void) { return playing; }
+void clock_play(int on) {
+    playing = on;
+    if (on) return;
+    finish_midi_take();
+    memset(mono_keys,0,sizeof mono_keys);
+    for (int t = 0; t < TRACKS; t++)
+        for (int i = 0; i < POLY; i++) {
+            Voice *v = &voices[t][i];
+            v->held = v->one_shot = 0;
+            if (v->midi_sent) {
+                midi_emit(t, v->key, 0);
+                v->midi_sent = 0;
+            }
+        }
+}
+void transport(void) {
+    int start = !playing;
+    clock_play(0);
+    playing = start;
+    remaining = 0;
+    tick = 0;musical_beat=0;
+    orderpos = -1;
+    barsleft = 0;
+    for (int t = 0; t < TRACKS; t++) {
+        Lane *v = &lane[t];
+        v->pos = -1;
+        v->ratchets = 0;
+        if (!playing && v->queued != -2) {
+            v->active = v->queued;
+            v->queued = -2;
+            v->stop_requested = 0;
+        }
+    }
+}
+void launch(int t, int s) {
+    lane[t].stop_requested = 0;
+    lane[t].queued = song.clip[s][t].length ? s : -1;
+    if (!playing)
+        transport();
+}
+int stop_track_clip(int t) {
+    Lane *l = &lane[t];
+    if (!playing) {
+        l->active = l->pos = -1;
+        l->queued = -2;
+        l->ratchets = l->stop_requested = 0;
+        return 0;
+    }
+    if (l->active < 0 && l->queued < 0 && !l->stop_requested)
+        return 0;
+    l->queued = -1;
+    l->stop_requested = 1;
+    return 1;
+}
+void chain_splice(int pos, int delta) {
+    if (orderpos >= pos) orderpos += delta;
+}
+void scene_launch(int s) {
+    for (int t = 0; t < TRACKS; t++) {
+        lane[t].stop_requested = 0;
+        lane[t].queued = song.clip[s][t].length ? s : -1;
+    }
+    if (!playing)
+        transport();
+}
+static void release_midi(Voice *v) {
+    if (v->midi_sent) {
+        midi_emit((v->uid / POLY) % TRACKS, v->key, 0);
+        v->midi_sent = 0;
+    }
+}
+// Coefficients of input, low and damped band for the four outputs of the same SVF.
+static const float filter_mix[4][3] = {{0,1,0}, {0,0,1}, {1,-1,-1}, {1,0,-1}};
+static void tune_string(Voice *v) {
+    float damping=.12f+.55f*(1-v->tone);
+    v->plucklen=bound((int)(v->string_period-.67f),2,6144);
+    float fraction=fmaxf(0,v->string_period-v->plucklen-damping);
+    v->string_coeff=(1-fraction)/(1+fraction);
+}
+/* Sampled once per render block. Audio-rate work is limited to active ramps. */
+static int prepare_expression(Voice *v,int onset,int cutoff) {
+    const ExpressionMap *map=&song.expression[v->program];
+    const MidiExpression *m=&expression[v->uid/POLY%TRACKS];
+    int raw=m->bend*map->bend_range;
+    if(onset || raw!=v->bend_raw) {
+        float semi=raw/(raw<0?8192.f:8191.f);
+        v->bend_raw=raw;
+        v->dx_bend=(int)lrintf(semi*(16777216.f/12.f));
+        v->bend_target=raw?exp2f(semi/12):1;
+        if(onset) v->bend=v->bend_target;
+        else {v->bend_ramp=64;v->bend_step=(v->bend_target-v->bend)/64;}
+        if(v->type==VECTOR)
+            v->band_index=bound((int)ceilf(log2f(v->hz*v->bend_target*127.f/(SR*.39f))),0,6);
+    }
+    int pressure=m->pressure>v->key_pressure?m->pressure:v->key_pressure;
+    float shift[4]={0};
+    if(pressure) shift[map->pressure_target]=pressure*(map->pressure_depth-50)*(1.f/(127*50));
+    if(m->wheel) shift[map->wheel_target]+=m->wheel*(map->wheel_depth-50)*(1.f/(127*50));
+    float level=fmaxf(0,fminf(2,1+shift[EXPR_LEVEL]));
+    if(onset) v->expression_gain=level;
+    else if(level!=v->level_target) {v->level_ramp=64;v->level_step=(level-v->expression_gain)/64;}
+    v->level_target=level;
+    v->position_target=shift[EXPR_POSITION];
+    if(onset) v->position_offset=v->position_target;
+    return bound(cutoff+(int)lrintf(100*shift[EXPR_FILTER]),0,100);
+}
+static void prepare_voice(Voice *v, int onset) {
+    int id = v->program;
+    const Patch *p = &song.patch[id];
+    int cutoff=prepare_expression(v,onset,p->cutoff);
+    if(!onset && p->type==v->type &&
+       (v->type==ANALOG || v->type==FM || v->type==WAVE || v->type==VECTOR || v->type==LADDER ||
+        v->type==SAMPLE || v->type==GRANULAR || v->type==PLUCK)) {
+        float tone=p->tone*.01f, shape=p->shape*.01f;
+        if(fabsf(tone-v->tone)>.00001f || fabsf(shape-v->shape)>.00001f) {
+            v->timbre_ramp=64;v->tone_step=(tone-v->tone)/64;v->shape_step=(shape-v->shape)/64;
+        }
+    }
+    if(v->type==PLUCK && p->type==PLUCK) {
+        float period=fmaxf(2.67f,fminf(6144.67f,SR/(v->hz*v->bend_target)));
+        if(onset) v->string_period=period;
+        else if(period!=v->string_goal) {v->string_step=(period-v->string_period)/96;v->string_ramp=96;}
+        v->string_goal=period;tune_string(v);
+    }
+    if(v->type==GRANULAR && !onset && p->type==GRANULAR) {
+        int size=2*(240+(int)(p->tone*.01f*3900));
+        if(size!=v->grain_size) {
+            for(int j=0;j<2;j++) v->grain_phase[j]=v->grain_phase[j]*size/v->grain_size;
+            v->grain_size=size;
+        }
+        v->grain_scan=song.sound[id].lfo_rate*.02f*(v->rate<0?-1:1);
+    }
+    if(v->type==FM) {
+        v->fm_feedback=song.timbre[id].feedback*.0045f;
+        v->fm_offset=song.timbre[id].fine*.01f;
+        int decay=song.timbre[id].decay;
+        v->fm_fall=decay?1.f/(1+SR*(.008f+.00018f*decay*decay)):0;
+        if(onset) v->fm_envelope=1;
+    } else if(v->type==ANALOG) v->sub_mix=song.timbre[id].sub*.008f;
+    else if(v->type==WAVE) {
+        v->wave_bend=song.timbre[id].bend*.00145f;
+        int limit=(int)(SR*.46f/(v->hz*v->bend_target*(1.f+TAU*v->wave_bend)));
+        v->wave_table=limit>=11?waves:high_waves[bound(limit,1,7)-1];
+    }
+    const VoiceMod *m=&song.modulation[id];
+    v->mod_active=m->cutoff || m->amplitude;
+    v->mod_wave=m->shape;
+    v->mod_increment=(.05f+.001995f*m->rate*m->rate)*16.f/SR;
+    v->mod_cutoff=m->cutoff*.0095f;
+    v->mod_amp=m->amplitude*.01f;
+    if(onset || !v->mod_active) v->mod_gain=v->mod_pole=v->target_gain=v->target_pole=1.f;
+    static const float direct[3]={1,0,0};
+    const float *mix = filter_mix[song.filter_mode[id]];
+    if(p->type==KIT && song.kit[id] && !song.filter_mode[id] && cutoff==100 && !p->resonance &&
+       !m->cutoff && !m->velocity) mix=direct;
+    float freq = cutoff_freq[cutoff], damp = 1.5f - p->resonance * .012f;
+    freq*=1.f-m->velocity*.0095f*(1.f-v->velocity);
+    if (onset) {
+        v->freq = freq; v->damp = damp;
+        memcpy(v->filter_mix, mix, sizeof v->filter_mix);
+    } else if (fabsf(freq - v->freq) > .00001f || fabsf(damp - v->damp) > .00001f ||
+               fabsf(mix[0]-v->filter_mix[0]) + fabsf(mix[1]-v->filter_mix[1]) +
+               fabsf(mix[2]-v->filter_mix[2]) > .00001f) {
+        v->filter_delta[0] = (freq - v->freq) / 64;
+        v->filter_delta[1] = (damp - v->damp) / 64;
+        for (int i=0; i<3; i++) v->filter_delta[2+i] = (mix[i]-v->filter_mix[i]) / 64;
+        v->filter_ramp = 64;
+    }
+    if (v->type==CHIP || v->type==LADDER) {
+        v->pwm_inc=(.05f+.0012f*song.pwm_rate[id]*song.pwm_rate[id])/SR;
+        v->tracking=exp2f((v->key-60)*song.keytrack[id]/1200.f);
+        const OscBank *o=&song.bank[id];
+        for (int j=0;j<3;j++)
+            v->osc_inc[j]=fminf(.45f,v->increment*exp2f(((int)o->tune[j]-24 + ((int)o->fine[j]-50)*.01f)/12));
+    }
+    if(v->beat_count) v->beat_step=rack_tempo()*v->beat_count/(60.*SR*(1<<song.play[id].beat_length));
+    if (v->type == VECTOR) {
+        v->width_target=song.play[id].width*.01f;
+        int decay=song.play[id].wt_decay;
+        v->wt_fall=expf(-32.f/(SR*(.005f+.00025f*decay*decay)));
+        if(onset) v->wt_envelope=1;
+        if(onset) v->stereo_width=v->width_target;
+        const Sound *s = &song.sound[id];
+        if (v->unison == s->unison && v->detune == s->detune) return;
+        v->unison = s->unison; v->detune = s->detune;
+        for(int u=0;u<s->unison;u++)
+            v->pan_weight[u]=s->unison>1?2.f*u/(s->unison-1)-1.f:0;
+        for (int u = 0; u < s->unison; u++)
+            v->spread[u] = exp2f((u - .5f * (s->unison - 1)) * s->detune * .00022f);
+    }
+}
+static int key_zone(int prog,int note) {
+    int best=-1, distance=128;
+    for(int i=0;i<SAMPLE_ZONES;i++) {
+        if(zone_ids[prog][i][0]<0 && zone_ids[prog][i][1]<0) continue;
+        int delta=note-song.play[prog].zone[i].root;
+        if(delta<0) delta=-delta;
+        if(delta<distance) {best=i;distance=delta;}
+    }
+    return best;
+}
+static void glide_to(Voice *v,int note,int held,int vel) {
+    float previous=v->gliding?v->hz*v->glide_ratio:v->hz;
+    v->key=note;v->hz=pitch[note];v->increment=v->hz/SR;
+    v->held=held;v->key_up=0;v->external=0;v->key_pressure=0;
+    v->velocity=vel/127.f;
+    v->gliding=glide_ms(song.play[v->program].glide)*(SR/1000);
+    v->glide_ratio=v->gliding?previous/v->hz:1;
+    if(v->gliding) v->glide_step=expf(-logf(v->glide_ratio)/v->gliding);
+    prepare_voice(v,0);
+}
+static Voice *note_on(int t, int prog, Step step, int held) {
+    if (!step.note)
+        return NULL;
+    Patch *p = &song.patch[prog];
+    const SampleEdit *edit=&song.sample_edit[prog];
+    const PlaySettings *play=&song.play[prog];
+    int zone=-1,asset=-1;
+    if(p->type==KIT) {
+        int pad=kit_pad_index(step.note);
+        if(drumnotes[pad]==step.note) zone=pad;
+    } else if(p->type==SAMPLE && play->keymap) zone=key_zone(prog,step.note);
+    if(zone>=0) {
+        int layer=step.vel>=play->zone[zone].split;
+        asset=zone_ids[prog][zone][layer];
+        if(asset<0) asset=zone_ids[prog][zone][1-layer];
+    }
+    int mapped=asset>=0;
+    int slice=step.note-song.sample_opts[prog].root;
+    if(p->type==SAMPLE && !mapped && edit->mode==SAMPLE_SLICES && (slice<0 || slice>=(2<<edit->slices))) return NULL;
+    Voice *v = &voices[t][0];
+    for (int i = 0; i < POLY; i++) {
+        Voice *c = &voices[t][i];
+        if (!c->live) {
+            v = c;
+            break;
+        }
+        if (c->age > v->age)
+            v = c;
+    }
+    if (song.mono[prog] && p->type != KIT && !(p->type >= KICK && p->type <= HAT)) {
+        for (int i = 0; i < POLY; i++) {
+            Voice *prior = &voices[t][i];
+            if (prior->live && prior->program == prog) {
+                release_midi(prior);
+                if (prior != v && v->live && v->program == prog) v->live = 0;
+                v = prior;
+            }
+        }
+    }
+    if(p->type==LADDER && song.mono[prog] && play->legato && v->live && v->program==prog &&
+       v->type==LADDER && v->stage!=2 && (v->held || !v->external)) {
+        glide_to(v,step.note,held,step.vel);
+        if(song.midi_out && !lane[t].midi_blocked && DECK==deck_id()) {midi_emit(t,step.note,step.vel);v->midi_sent=1;}
+        return v;
+    }
+    if(p->type==KIT && zone>=0 && play->zone[zone].choke) {
+        for(int i=0;i<POLY;i++) {
+            Voice *other=&voices[t][i];
+            if(other->live && other->program==prog && other->choke==play->zone[zone].choke) {
+                other->held=other->one_shot=0;other->stage=2;other->release=.016f;
+            }
+        }
+    }
+    if (p->type == KIT && step.note == 42)
+        for (int i = 0; i < POLY; i++) {
+            Voice *hat = &voices[t][i];
+            if (hat->live && hat->program == prog && hat->key == 46) {
+                hat->held = hat->one_shot = 0; hat->release = .016f;
+            }
+        }
+    if(v==scope_voice) scope_voice=NULL;
+    float tail = v->live ? v->output : 0;
+    float side_tail=v->live?v->side_output:0;
+    release_midi(v);
+    memset(v, 0, sizeof *v);
+    if (p->type == PLUCK) v->wire = string_lines[t][v - voices[t]];
+    v->steal_tail = tail;v->side_tail=side_tail;
+    v->live = 1;
+    v->type = p->type;
+    v->held = held;
+    v->seed = random32(&seed) | 1;
+    v->velocity=step.vel/127.f;
+    v->gain=.42f*v->velocity;
+    v->hz = pitch[step.note];
+    v->increment = v->hz / SR;
+    v->tone = p->tone * .01f;
+    v->shape = p->shape * .01f;
+    v->sustain = p->sustain * .01f;
+    v->attack = 1 / (1 + SR * .00014f * p->attack * p->attack);
+    v->decay = 1 / (1 + SR * (.008f + .00017f * p->decay * p->decay));
+    v->release = 1 / (1 + SR * (.006f + .00023f * p->release * p->release));
+    v->program = prog;
+    if (v->type==CHIP || v->type==LADDER) {
+        for(int j=0;j<3;j++) {v->sid_noise[j]=0x7ffff8;v->noise_dac[j]=252;} v->contour=1;
+        v->contour_decay=1.f/(1+SR*(.018f+.00012f*p->decay*p->decay));
+        v->osc_phase[1]=.13f; v->osc_phase[2]=.37f;
+    }
+    v->key = step.note;
+    v->uid = DECK * TRACKS * POLY + t * POLY + (int)(v - voices[t]);
+    prepare_voice(v, 1);
+    if (song.midi_out && !lane[t].midi_blocked && DECK == deck_id()) {
+        midi_emit(t, step.note, step.vel);
+        v->midi_sent = 1;
+    }
+    if (v->type == DX) {
+        dx_trigger(v->uid, song.sound[prog].dx, step.note, step.vel);
+        /* Keep the operator release behind an adjustable master VCA. */
+        v->release=1.f/(1+SR*(.12f+.00019f*p->release*p->release));
+    }
+    if (v->type == VECTOR) {
+        for (int u = 0; u < 4; u++) {
+            v->ph[0][u] = u * .19f;
+            v->ph[1][u] = u * .17f;
+        }
+    }
+    if(p->type==KIT && zone>=0) v->choke=play->zone[zone].choke;
+    if(v->type==KIT && mapped) {
+        v->type=SAMPLE;v->tone=1;v->shape=0;v->env=v->sustain=1;v->stage=1;
+    } else if (v->type == KIT && song.kit[prog]) {
+        int pad=kit_pad_index(step.note);
+        v->drum=kit_voice(song.kit[prog],step.note,step.vel,song.pad[prog][pad].decay,&v->end_sample);
+        v->gain*=1.7f;
+        v->rate=exp2f((v->shape-.5f)*.8f);
+        v->env=1;v->stage=2;
+        float damp=1-v->tone;
+        v->release=.00022f*damp*damp;
+    } else if (v->type == KIT) {
+        int n = step.note;
+        if (n == 36 || n == 41 || n == 45) {
+            v->type = KICK;
+            v->tone = (n == 36 ? .65f : .23f);
+            v->shape = .75f;
+        } else if (n == 38 || n == 39 || n == 37) {
+            v->type = SNARE;
+            v->tone = n == 37 ? .08f : n == 39 ? .82f : .48f;
+            v->shape = n == 37 ? .15f : .78f;
+        } else {
+            v->type = HAT;
+            v->tone = n == 46 ? .97f : .1f;
+            v->shape = n == 49 ? .95f : .48f;
+        }
+        v->tone = fmaxf(.01f, fminf(1.f, v->tone * (.5f + p->tone * .01f)));
+        v->shape = fmaxf(0.f, fminf(1.f, v->shape + (p->shape * .01f - .5f) * .45f));
+    }
+    if (v->type == PLUCK) {
+        v->string_seed=v->plucklen;v->index=v->plucklen%6144;
+        for (int i = 0; i < v->plucklen; i++)
+            v->wire[i] = bipolar(&v->seed);
+    }
+    if (v->type == SAMPLE || v->type == GRANULAR) {
+        v->sample = mapped?asset:sample_ids[prog];
+        if (v->sample < 0) {
+            release_midi(v);
+            v->live = 0;
+            return NULL;
+        }
+        int total = samples[v->sample].count;
+        v->start_sample = bound(total * (p->sample_start * .01f), 0, total - 2);
+        v->end_sample = bound(total * (song.sample_opts[prog].end * .01f), v->start_sample + 2, total);
+        v->loop_sample = song.sample_opts[prog].loop;
+        int reverse = song.sample_opts[prog].reverse;
+        v->head = reverse ? v->end_sample - 1 : v->start_sample;
+        v->rate = v->hz / pitch[song.sample_opts[prog].root] * (reverse ? -1 : 1);
+        v->stereo_sample=edit->stereo && samples[v->sample].side;
+        if(p->type==KIT && mapped) {
+            v->start_sample=0;v->end_sample=total;v->head=0;v->rate=1;
+            v->loop_sample=0;v->one_shot=1;v->stereo_sample=samples[asset].side!=NULL;
+        } else if(v->type==SAMPLE) {
+            if(mapped) v->rate=v->hz/pitch[play->zone[zone].root]*(reverse?-1:1);
+            int span=v->end_sample-v->start_sample;
+            v->one_shot=!mapped && (edit->mode==SAMPLE_SHOT || edit->mode==SAMPLE_SLICES);
+            if(!mapped && edit->mode==SAMPLE_SLICES) {
+                int base=v->start_sample;
+                v->start_sample=base+slice_boundary(edit,span,slice);
+                v->end_sample=base+slice_boundary(edit,span,slice+1);
+                if(v->end_sample<=v->start_sample) {release_midi(v);v->live=0;return NULL;}
+                v->rate=reverse?-1:1;
+            }
+            if(v->one_shot) v->loop_sample=0;
+            v->rate*=exp2f(((int)edit->tune-24+((int)edit->fine-50)*.01f)/12.f);
+            v->head=reverse?v->end_sample-1:v->start_sample;
+            span=v->end_sample-v->start_sample;
+            v->loop_from=v->start_sample+(int)((int64_t)span*edit->loop_in/100);
+            v->loop_to=v->start_sample+(int)((int64_t)span*edit->loop_out/100);
+            v->loop_to=bound(v->loop_to,v->loop_from+1,v->end_sample);
+            v->loop_fade=bound(edit->fade*48,0,(v->loop_to-v->loop_from)/2);
+            if(!mapped && edit->mode==SAMPLE_BEATS) {
+                v->beat_count=2<<edit->slices;
+                for(int i=0;i<=v->beat_count;i++) v->beat_bounds[i]=v->start_sample+slice_boundary(edit,span,i);
+                v->beat_index=-1;
+                v->beat_step=rack_tempo()*v->beat_count/(60.*SR*(1<<play->beat_length));
+            }
+        }
+        if (v->type == GRANULAR) {
+            v->grain_size = 2 * (240 + (int)(v->tone * 3900));
+            v->grain_phase[1] = v->grain_size / 2;
+            v->grain_read[0] = v->grain_read[1] = v->head;
+            v->grain_scan = song.sound[prog].lfo_rate * .02f * (reverse ? -1 : 1);
+        }
+    }
+    if (v->type >= KICK && v->type <= HAT) {
+        v->env = 1;
+        v->stage = 2;
+        v->held = 0;
+        v->release = (v->type == KICK    ? .00018f
+                      : v->type == SNARE ? .00030f
+                                         : .00065f) /
+                     (0.25f + v->tone * 2);
+        if (v->type == KICK)
+            v->hz = 38 + step.note * .42f;
+    }
+    if (p->type==KIT) {
+        int h=kit_pad_index(step.note);
+        DrumPad pad=song.pad[prog][h];
+        float ratio=exp2f(((int)pad.tune-24)/12.f);
+        v->gain *= pad.level/80.f; v->hz*=ratio; v->increment*=ratio; v->rate*=ratio;
+        v->release *= exp2f((50-(int)pad.decay)/18.f);
+        if(v->type==SAMPLE && mapped) {
+            v->stage=2;
+            float seconds=.035f+.0004f*pad.decay*pad.decay;
+            v->release=1.f/(seconds*SR);
+        }
+        if(v->type==KIT && pad.decay<50) {
+            float damp=(50-(int)pad.decay)*.02f;
+            v->release+=.001f*damp*damp;
+        }
+    }
+    v->unbent_rate=v->rate;v->rate*=v->bend;
+    return v;
+}
+static int noise_edges(float from,float to) {
+    /* Rising edges of accumulator bit 19 in a 24-bit oscillator cycle. */
+    return (int)(16*to+.5f)-(int)(16*from+.5f);
+}
+static void advance_sid_noise(Voice *v,int osc,int edges) {
+    if (!edges) return;
+    unsigned state=v->sid_noise[osc];
+    do {
+        state=((state<<1)|(((state>>22)^(state>>17))&1))&0x7fffff;
+    } while(--edges);
+    v->sid_noise[osc]=state;
+    static const uint8_t tap[]={0,2,5,9,11,14,18,20};
+    unsigned dac=0;
+    for(int bit=0;bit<8;bit++) dac|=((state>>tap[bit])&1u)<<bit;
+    v->noise_dac[osc]=dac;
+}
+static float trio(Voice *v) {
+    const OscBank *o=&song.bank[v->program];
+    float mix=0, pulse=trio_pulse_width(o->pulse);
+    if(song.pwm_depth[v->program]) {
+        pulse=fminf(.98f,fmaxf(.02f,pulse+.0045f*song.pwm_depth[v->program]*sine(v->pwm_phase)));
+        v->pwm_phase+=v->pwm_inc; if(v->pwm_phase>=1) v->pwm_phase-=1;
+    }
+    float pitch_ratio=v->bend;
+    if(v->gliding) {
+        pitch_ratio*=v->glide_ratio;
+        v->glide_ratio*=v->glide_step;v->gliding--;
+    }
+    const int sid=v->type==CHIP;
+    float before_reset=-1;
+    if(sid && o->sync) {
+        float master=v->osc_phase[2], inc=fminf(.45f,v->osc_inc[2]*pitch_ratio);
+        if(master<.5f && master+inc>=.5f)
+            before_reset=(.5f-master)/inc;
+    }
+    /* Ring sources and carriers must observe the same instant. */
+    int source_low[3]={v->osc_phase[2]<.5f,v->osc_phase[0]<.5f,v->osc_phase[1]<.5f};
+    for(int j=0;j<3;j++) {
+        float phase=v->osc_phase[j], inc=fminf(.45f,v->osc_inc[j]*pitch_ratio), y;
+        switch(o->wave[j]) {
+        case 0:
+            y=1-4*fabsf(phase-.5f);
+            if(sid && o->ring && source_low[j]) y=-y;
+            break;
+        case 1: y=2*phase-1-blep(phase,inc); break;
+        case 2: {
+            float edge=phase-pulse; if(edge<0) edge++;
+            y=(phase<pulse?1.f:-1.f)+blep(phase,inc)-blep(edge,inc);
+            break;
+        }
+        default:
+            y=sid ? v->noise_dac[j]/127.5f-1 : bipolar(&v->seed);
+        }
+        mix+=y*(o->level[j]*.005f);
+        float next=phase+inc;
+        if(sid) {
+            int edges;
+            if(j==0 && before_reset>=0) {
+                next=inc*(1-before_reset);
+                edges=noise_edges(phase,phase+inc*before_reset)+noise_edges(0,next);
+            } else edges=noise_edges(phase,next);
+            advance_sid_noise(v,j,edges);
+        }
+        v->osc_phase[j]=next-floorf(next);
+    }
+    if(v->type==CHIP) return mix;
+    v->contour-=v->contour*v->contour_decay;
+    float g=fminf(.73f,.02f+v->tracking*v->freq*(.50f+v->contour*o->contour*.025f));
+    float z=mix*(1+v->shape*1.6f)-v->ladder[3]*(1.5f-v->damp)*2.7f;
+    z=z/(1+.5f*fabsf(z));
+    for(int j=0;j<4;j++) {v->ladder[j]+=g*(z-v->ladder[j]);z=v->ladder[j];}
+    return z*1.7f;
+}
+static float pcm_at(const float *pcm,int i,int next,float frac) {
+    return pcm[i]+frac*(pcm[next]-pcm[i]);
+}
+static void sampler_frame(Voice *v,float *mid,float *side) {
+    Sample *s=&samples[v->sample];
+    int reverse=v->rate<0;
+    if(v->beat_count) {
+        if(v->beat_index<0 || v->beat_phase>=1) {
+            if(v->beat_index>=0) v->beat_phase-=1;
+            if(++v->beat_index>=v->beat_count) {
+                if(!v->loop_sample) {v->live=0;return;}
+                v->beat_index=0;
+            }
+            int slice=reverse?v->beat_count-1-v->beat_index:v->beat_index;
+            v->beat_left=v->beat_bounds[slice];v->beat_right=v->beat_bounds[slice+1];
+            v->head=reverse?v->beat_right-1:v->beat_left;
+        }
+        v->beat_phase+=v->beat_step;
+        if(v->head<v->beat_left || v->head>=v->beat_right) return;
+    } else if(v->loop_sample) {
+        double length=v->loop_to-v->loop_from-v->loop_fade;
+        if(reverse && v->head<v->loop_from)
+            v->head+=length*ceil((v->loop_from-v->head)/length);
+        if(!reverse && v->head>=v->loop_to)
+            v->head-=length*(1+floor((v->head-v->loop_to)/length));
+    }
+    if(v->head<v->start_sample || v->head>=v->end_sample) {v->live=0;return;}
+    int i=(int)v->head,next=i+1<v->end_sample?i+1:i;
+    if(v->beat_count && next>=v->beat_right) next=i;
+    if(!v->beat_count && v->loop_sample && !v->loop_fade && i==v->loop_to-1) next=v->loop_from;
+    float frac=(float)(v->head-i);
+    float m=pcm_at(s->pcm,i,next,frac),d=v->stereo_sample?pcm_at(s->side,i,next,frac):0;
+    if(!v->beat_count && v->loop_sample && v->loop_fade) {
+        double pos=v->head;
+        float weight=reverse?(float)(v->loop_from+v->loop_fade-pos)/v->loop_fade:
+            (float)(pos-(v->loop_to-v->loop_fade))/v->loop_fade;
+        if(weight>0) {
+            double alt=pos+(reverse?1:-1)*(v->loop_to-v->loop_from-v->loop_fade);
+            int j=bound((int)alt,v->loop_from,v->loop_to-1);
+            int k=j+1<v->loop_to?j+1:j;
+            m+=weight*(pcm_at(s->pcm,j,k,(float)(alt-j))-m);
+            if(v->stereo_sample) d+=weight*(pcm_at(s->side,j,k,(float)(alt-j))-d);
+        }
+    }
+    if(v->beat_count) {
+        double remain=reverse?(v->head-v->beat_left+1):(v->beat_right-v->head);
+        float taper=fmaxf(0,fminf(1,fmin(remain/fabs(v->rate),(1-v->beat_phase)/v->beat_step)/48));
+        m*=taper;d*=taper;
+    }
+    float coeff=.03f+.97f*v->tone;
+    v->last+=coeff*(m-v->last);*mid=v->last+(m-v->last)*v->shape;
+    if(v->stereo_sample) {v->side_last+=coeff*(d-v->side_last);*side=v->side_last+(d-v->side_last)*v->shape;}
+    v->head+=v->rate;
+}
+static float voice_sample(Voice *v) {
+    if(v->timbre_ramp) {v->tone+=v->tone_step;v->shape+=v->shape_step;v->timbre_ramp--;}
+    float side=0;v->side_output=0;
+    if(v->bend_ramp) {
+        v->bend+=v->bend_step;
+        if(!--v->bend_ramp) v->bend=v->bend_target;
+        v->rate=v->unbent_rate*v->bend;
+    }
+    if(v->level_ramp) {
+        v->expression_gain+=v->level_step;
+        if(!--v->level_ramp) v->expression_gain=v->level_target;
+    }
+    float x = 0, p = v->phase, inc = fminf(.45f,v->increment*v->bend);
+    if (v->held > 0) {
+        if(!v->external) v->held--;
+    } else if(!v->one_shot)
+        v->stage = 2;
+    if (v->stage == 0) {
+        v->env += v->attack;
+        if (v->env >= 1) {
+            v->env = 1;
+            v->stage = 1;
+        }
+    } else if (v->stage == 1)
+        v->env += (v->sustain - v->env) * v->decay;
+    else {
+        v->env -= v->env * v->release;
+        if (v->env < .0004f) {
+            v->live = 0;
+            return 0;
+        }
+    }
+    switch (v->type) {
+    case CHIP: case LADDER: x=trio(v); break;
+    case DX:
+        x = dx_sample(v->uid,v->held>0,v->dx_bend);
+        break;
+    case VECTOR: {
+        Sound *s = &song.sound[v->program];
+        v->lfo += (.06f + s->lfo_rate * s->lfo_rate * .001f) / SR;
+        v->lfo -= floorf(v->lfo);
+        if (!(v->age & 31)) {
+            v->position_offset+=.25f*(v->position_target-v->position_offset);
+            float motion=v->wt_envelope*((int)song.play[v->program].wt_env-50)*.02f;
+            v->wt_envelope*=v->wt_fall;
+            float morph=fmaxf(0,fminf(.99999f,v->tone+v->position_offset+motion+sine(v->lfo)*s->lfo_depth*.005f));
+            for (int o = 0; o < 2; o++)
+                vector_tables(DECK, v->program, o, v->band_index, s->osc[o].frames,
+                              o ? 1 - morph : morph, &v->wa[o], &v->wb[o], &v->wtfrac[o]);
+        }
+        float acc=0, side_sum=0;
+        v->stereo_width+=.015625f*(v->width_target-v->stereo_width);
+        v->stereo_sample=s->unison>1 && v->stereo_width>.00001f;
+        for (int u = 0; u < s->unison; u++)
+            for (int o = 0; o < 2; o++) {
+                float q = v->ph[o][u], warp = q;
+                if (s->warp) {
+                    warp += s->warp * .00135f * sine(q);
+                    warp -= floorf(warp);
+                }
+                float ip = warp * WTSIZE;
+                int wi = (int)ip;
+                float frac = ip - wi;
+                wi &= WTSIZE - 1;
+                const int16_t *a = v->wa[o], *b = v->wb[o];
+                float first = a[wi] + frac * (a[wi + 1] - a[wi]),
+                      second = b[wi] + frac * (b[wi + 1] - b[wi]);
+                float oscval = (first + (second - first) * v->wtfrac[o]) / 32768.f;
+                float component=oscval*(o?s->blend*.01f:1-s->blend*.01f);
+                acc+=component;
+                if(v->stereo_sample) side_sum+=component*v->pan_weight[u];
+                q += inc * v->spread[u] * (o ? 1 + v->shape * .012f : 1);
+                v->ph[o][u] = q - floorf(q);
+            }
+        v->subphase += inc * .5f;
+        v->subphase -= floorf(v->subphase);
+        side=side_sum*(v->stereo_width/s->unison);
+        x = acc / s->unison + sine(v->subphase) * s->sub * .006f;
+        break;
+    }
+    case ANALOG: {
+        float saw = 2 * p - 1 - blep(p, inc), pw = .16f + v->tone * .68f, offset = p - pw;
+        if (offset < 0)
+            offset++;
+        float pulse = (p < pw ? 1.f : -1.f) + blep(p, inc) - blep(offset, inc);
+        x = saw + (pulse - saw) * v->shape;
+        if(v->sub_mix>0) {
+            x+=(sine(v->subphase)-x)*v->sub_mix;
+        }
+        v->subphase+=.5f*inc;if(v->subphase>=1) v->subphase-=1;
+        break;
+    }
+    case FM:
+        v->fm_previous=sine(v->mod+v->fm_previous*v->fm_feedback);
+        v->fm_envelope-=v->fm_envelope*v->fm_fall;
+        x=sine(p+v->shape*(.4f+v->env)*v->fm_envelope*v->fm_previous);
+        v->mod+=inc*(1+(int)(v->tone*7)+v->fm_offset);
+        v->mod -= floorf(v->mod);
+        break;
+    case WAVE: {
+        float m = fminf(2.999f,fmaxf(0,v->tone*2.999f));
+        int i = (int)m;
+        float wave_phase=p;
+        if(v->wave_bend>0) wave_phase+=v->wave_bend*sine(p);
+        float u = osc(v->wave_table[i], wave_phase), w = osc(v->wave_table[i + 1], wave_phase);
+        x = (u + (w - u) * (m - i)) * (1 - .3f * v->shape) + .3f * v->shape * sine(v->mod);
+        v->mod += inc * 1.004f;
+        v->mod -= floorf(v->mod);
+        break;
+    }
+    case PLUCK: {
+        if(v->string_ramp) {
+            v->string_period+=v->string_step;
+            if(!--v->string_ramp) v->string_period=v->string_goal;
+            tune_string(v);
+        }
+        int read=v->index-v->plucklen;
+        if(read<0) read+=6144;
+        x=v->age>=v->plucklen-v->string_seed?v->wire[read]:0;
+        float blend = .12f + .55f * (1 - v->tone);
+        float damped = x + blend * (v->last - x);
+        v->last = x;
+        float delayed = v->string_input + v->string_coeff * (damped - v->string_output);
+        v->string_input = damped; v->string_output = delayed;
+        v->wire[v->index] = delayed * (.972f + .0275f * v->shape);
+        if(++v->index==6144) v->index=0;
+        break;
+    }
+    case KICK:
+        inc = v->hz*v->bend / SR * (1 + 5 * v->env * v->env * v->shape);
+        x = sine(p) * 1.6f;
+        break;
+    case SNARE:
+    case HAT: {
+        float n = bipolar(&v->seed);
+        v->noise += .22f * (n - v->noise);
+        if (v->type == SNARE)
+            x = (n - v->noise) * (.3f + v->shape) + sine(p) * v->env * (1 - v->shape);
+        else {
+            v->mod += inc * 1.483f;
+            v->mod -= floorf(v->mod);
+            float metal = (p > .5f) ^ (v->mod > .5f) ? 1.f : -1.f;
+            x = (n - v->noise) * (.85f - .5f * v->shape) + metal * .3f * v->shape;
+        }
+        break;
+    }
+    case GRANULAR: {
+        const float *src = samples[v->sample].pcm;
+        int span = v->end_sample - v->start_sample;
+        for (int j = 0; j < 2; j++) {
+            double pos = v->grain_read[j];
+            if(v->loop_sample && (pos<v->start_sample || pos>=v->end_sample))
+                pos-=span*floor((pos-v->start_sample)/span);
+            if(pos>=v->start_sample && pos<v->end_sample) {
+                int ix=(int)pos, next=ix+1<v->end_sample?ix+1:v->loop_sample?v->start_sample:ix;
+                float window=.5f-.5f*waves[0][(v->grain_phase[j]*TABLE/v->grain_size+TABLE/4)&(TABLE-1)];
+                float fraction=(float)(pos-ix);
+                x+=window*pcm_at(src,ix,next,fraction);
+                if(v->stereo_sample) side+=window*pcm_at(samples[v->sample].side,ix,next,fraction);
+            }
+            v->grain_read[j] = pos + v->rate;
+            if (++v->grain_phase[j] >= v->grain_size) {
+                v->grain_phase[j] = 0;
+                v->grain_read[j] = v->head + bipolar(&v->seed) * v->shape * fminf(span*.45f, SR*.18f);
+            }
+        }
+        v->head += v->grain_scan;
+        if (v->head >= v->end_sample || v->head < v->start_sample) {
+            if (v->loop_sample) v->head -= span * floor((v->head-v->start_sample)/span);
+            else { v->head = v->grain_scan < 0 ? v->start_sample : v->end_sample - 1; v->held = 0; }
+        }
+        break;
+    }
+    case KIT: {
+        int i = (int)v->head;
+        if (i + 1 >= v->end_sample) {
+            v->live = 0; return 0;
+        }
+        x = (v->drum[i] + (v->drum[i+1] - v->drum[i]) * (v->head-i)) / 32768.f;
+        v->head += v->rate;
+        break;
+    }
+    case SAMPLE:
+        sampler_frame(v,&x,&side);
+        if(!v->live) return 0;
+        break;
+    }
+    v->phase += inc;
+    v->phase -= floorf(v->phase);
+    v->age++;
+    if (v->filter_ramp) {
+        v->filter_ramp--;
+        v->freq += v->filter_delta[0]; v->damp += v->filter_delta[1];
+        for (int i=0; i<3; i++) v->filter_mix[i] += v->filter_delta[2+i];
+    }
+    float pole=v->freq;
+    if(v->mod_active) {
+        if((v->age&15)==1) {
+            float p=v->mod_phase;
+            float lfo=v->mod_wave==0?.5f+.5f*sine(p):v->mod_wave==1?1.f-fabsf(2.f*p-1.f):
+                      v->mod_wave==2?p:(p<.5f?1.f:0.f);
+            v->mod_phase+=v->mod_increment;
+            if(v->mod_phase>=1.f) v->mod_phase-=1.f;
+            v->target_gain=1.f-v->mod_amp*(1.f-lfo);
+            v->target_pole=1.f-v->mod_cutoff*(1.f-lfo);
+        }
+        v->mod_gain+=.09f*(v->target_gain-v->mod_gain);
+        v->mod_pole+=.09f*(v->target_pole-v->mod_pole);
+        pole*=v->mod_pole;
+    }
+    // Two half-rate coefficient updates keep the state-variable filter stable at high cutoff.
+    for (int i = 0; i < 2; i++) {
+        v->low += .5f * pole * v->band;
+        v->band += .5f * pole * (x - v->low - v->damp * v->band);
+    }
+    float filtered = v->filter_mix[0]*x + v->filter_mix[1]*v->low + v->filter_mix[2]*v->damp*v->band;
+    float modulation=v->mod_gain*v->expression_gain;
+    if(v->stereo_sample) {
+        for(int i=0;i<2;i++) {
+            v->side_low+=.5f*pole*v->side_band;
+            v->side_band+=.5f*pole*(side-v->side_low-v->damp*v->side_band);
+        }
+        v->side_output=(v->filter_mix[0]*side+v->filter_mix[1]*v->side_low+v->filter_mix[2]*v->damp*v->side_band)*v->env*v->gain*modulation;
+    }
+    if(v->age<64 && v->side_tail!=0) v->side_output+=(v->side_tail-v->side_output)*(1-v->age/64.f);
+    v->output = filtered * v->env * v->gain * modulation;
+    if (v->age < 64 && v->steal_tail != 0)
+        v->output += (v->steal_tail - v->output) * (1 - v->age / 64.f);
+    return v->output;
+}
+void audition_patch(int t,int patch,int n) {audition_velocity(t,patch,n,105);}
+void audition_velocity(int t,int patch,int n,int vel) {
+    scope_voice=note_on(t,patch,(Step){n,vel,90,100,1,0},SR/3);
+    meter.scope=(AttackScope){.track=t,.program=patch};
+}
+void preview(int t, int s, int row) {
+    Clip *c = &song.clip[s][t];
+    Step st = c->steps[row];
+    if (!st.note)
+        return;
+    int p = song.track[t].free_mode ? (st.patch ? st.patch - 1 : c->patch) : song.track[t].patch;
+    note_on(t, p, st, SR / 5);
+    for (int j = 0; j < 3; j++) {
+        st.note = song.chord[s][t][row][j];
+        int velocity=song.chord_velocity[s][t][row][j];
+        st.vel=velocity ? velocity : c->steps[row].vel;
+        if (st.note) note_on(t, p, st, SR / 5);
+    }
+}
+int play_pad(int t, int s, int note, int record) {
+    Clip *c = &song.clip[s][t];
+    Step st = {(uint8_t)note, 101, 78, 100, 1, 0};
+    int prog = song.track[t].free_mode ? c->patch : song.track[t].patch;
+    int row = -1;
+    if (record && playing && lane[t].active == s && lane[t].pos >= 0 && c->length) {
+        row = lane[t].pos % c->length;
+        if (!overdub_note(&song, t, s, row, st)) row = -1;
+    }
+    note_on(t, prog, st, SR / 4);
+    return row;
+}
+static void advance(void) {
+    int grid = (int[]){1, 4, 16}[song.quant];
+    if (!song.arrange) {
+        orderpos = -1;
+        barsleft = 0;
+    } else if (tick % 16 == 0 && barsleft-- <= 0) {
+        orderpos = (orderpos + 1) % song.order_length;
+        barsleft = song.bars[orderpos] - 1;
+        int s = song.order[orderpos];
+        for (int t = 0; t < TRACKS; t++)
+            if (!lane[t].stop_requested)
+                lane[t].queued = song.clip[s][t].length ? s : -1;
+    }
+    double base = SR * 15. / rack_tempo();
+    double duration = base * (1 + ((tick & 1) ? -1 : 1) * song.swing * .005);
+    step_frames = duration;
+    remaining += duration;
+    for (int t = 0; t < TRACKS; t++) {
+        Lane *l = &lane[t];
+        Track *a = &song.track[t];
+        l->ratchets = 0;
+        if (l->queued != -2 && tick % grid == 0) {
+            l->active = l->queued;
+            l->queued = -2;
+            l->stop_requested = 0;
+            l->pos = -1;
+            for (int i = 0; i < POLY; i++) {
+                Voice *v = &voices[t][i];
+                if (v->external) continue;
+                v->held = 0;
+                if (l->active < 0) v->one_shot = 0;
+            }
+        }
+        if (l->active < 0)
+            continue;
+        Clip *c = &song.clip[l->active][t];
+        if (!c->length) {
+            l->active = -1;
+            l->pos = -1;
+            continue;
+        }
+        l->pos = (l->pos + 1) % c->length;
+        Step st = c->steps[l->pos];
+        if (!st.note || random32(&seed) % 100 >= st.chance)
+            continue;
+        l->prog = a->free_mode ? (st.patch ? st.patch - 1 : c->patch) : a->patch;
+        int repeats = bound(st.repeat, 1, 4);
+        l->hit = st;
+        memcpy(l->repeat_chord, song.chord[l->active][t][l->pos], sizeof l->repeat_chord);
+        memcpy(l->repeat_velocity, song.chord_velocity[l->active][t][l->pos], sizeof l->repeat_velocity);
+        l->ratchets = repeats;
+        l->first_hit = 1;
+        l->when = (int)(duration * song.timing[l->active][t][l->pos] / 24.);
+        l->spacing = (int)((duration - l->when) / repeats);
+        l->length = bound(l->spacing * st.gate / 100, 2, SR * 2);
+        for (int j = 0; j < 4; j++) {
+            int steps = song.lengths[l->active][t][l->pos][j];
+            l->hold[j] = l->length + (steps > 1 ? (int)(duration * (steps - 1)) : 0);
+        }
+    }
+    tick++;
+}
+static void clip_routing(void) {
+    int solo=0,track_solo=0;
+    for(int t=0;t<TRACKS;t++) track_solo |= song.track[t].solo;
+    for(int t=0;t<TRACKS;t++) if(lane[t].active>=0) solo |= song.clip_state[lane[t].active][t]&2;
+    for(int t=0;t<TRACKS;t++) {
+        int flags=lane[t].active>=0?song.clip_state[lane[t].active][t]:0;
+        lane[t].clip_blocked=(flags&1) || (solo && !(flags&2));
+        lane[t].midi_blocked=lane[t].clip_blocked || song.track[t].mute || (track_solo && !song.track[t].solo);
+        if(lane[t].clip_blocked) lane[t].ratchets=0;
+        if(lane[t].midi_blocked) {
+            for(int j=0;j<POLY;j++) release_midi(&voices[t][j]);
+        }
+    }
+}
+typedef struct {
+    float lanes[TRACKS*MIX_FRAMES],sides[TRACKS*MIX_FRAMES];
+    unsigned stereo_tracks;
+    double beat;int clock_on;
+    float *output, *peaks;
+    int frames;
+} MixJob;
+
+static void mix_chunk(void *arg) {
+    MixJob *job=arg;
+    mix_sources(job->lanes,job->sides,job->stereo_tracks,MIX_FRAMES,job->output,job->frames,job->peaks,job->beat,job->clock_on);
+}
+
+static void fire_ratchet(int t) {
+    Lane *l=&lane[t];
+    Step hit=l->hit;
+    note_on(t,l->prog,hit,l->first_hit ? l->hold[0] : l->length);
+    for(int h=0;h<3;h++) {
+        hit.note=l->repeat_chord[h];
+        hit.vel=l->repeat_velocity[h] ? l->repeat_velocity[h] : l->hit.vel;
+        if(hit.note) note_on(t,l->prog,hit,l->first_hit ? l->hold[h+1] : l->length);
+    }
+    l->ratchets--;
+    l->first_hit=0;
+    l->when=l->spacing;
+}
+
+static void trace_sample(Voice *v) {
+    AttackScope *s=&meter.scope;
+    int bin=s->frames/SCOPE_STRIDE;
+    float x=v->live ? v->output : 0;
+    if(!(s->frames%SCOPE_STRIDE)) s->low[bin]=s->high[bin]=x;
+    else {s->low[bin]=fminf(s->low[bin],x);s->high[bin]=fmaxf(s->high[bin],x);}
+    if(++s->frames==SCOPE_BINS*SCOPE_STRIDE || !v->live) scope_voice=NULL;
+}
+
+typedef struct { int frame,track,note; } NoteOff;
+
+static int render_sources(MixJob *job,int length,int capture) {
+    float *lanes=job->lanes;
+    job->stereo_tracks=0;
+    memset(job->sides,0,sizeof job->sides);
+    int live=0;
+    for(int offset=0;offset<length;) {
+        int span=length-offset;
+        if(playing) {
+            if(remaining<=0) {advance();clip_routing();}
+            if(remaining<span) span=(int)ceil(remaining);
+            for(int t=0;t<TRACKS;t++) {
+                Lane *l=&lane[t];
+                if(l->ratchets && l->when<span) span=l->when>0 ? l->when : 1;
+            }
+        }
+        NoteOff releases[TRACKS*POLY];
+        int release_count=0;
+        live=0;
+        for(int t=0;t<TRACKS;t++) {
+            Lane *l=&lane[t];
+            if(playing && l->ratchets) {
+                if(l->when<=0) fire_ratchet(t);
+                l->when-=span;
+            }
+            float *dst=lanes+t*MIX_FRAMES+offset;
+            memset(dst,0,(size_t)span*sizeof *dst);
+            for(int j=0;j<POLY;j++) {
+                Voice *v=&voices[t][j];
+                if(!v->live) {
+                    if(v==scope_voice) trace_sample(v);
+                    continue;
+                }
+                int i=0;
+                while(i<span && v->live) {
+                    dst[i]+=voice_sample(v);
+                    if(v->stereo_sample || v->side_tail!=0) {
+                        job->stereo_tracks|=1u<<t;
+                        job->sides[t*MIX_FRAMES+offset+i]+=v->side_output;
+                    }
+                    if(v==scope_voice) trace_sample(v);
+                    if(v->midi_sent && (!v->held || !v->live)) {
+                        /* On an onset frame keep the original track order. Between
+                           onsets each voice can release just once. Emit in time order. */
+                        if(span==1) release_midi(v);
+                        else {
+                            int pos=release_count++;
+                            while(pos && releases[pos-1].frame>i) {
+                                releases[pos]=releases[pos-1];
+                                pos--;
+                            }
+                            releases[pos]=(NoteOff){i,t,v->key};
+                            v->midi_sent=0;
+                        }
+                    }
+                    i++;
+                }
+                if(i==span) live++;
+            }
+            if(l->clip_blocked || l->clip_gain<1.f) {
+                float target=l->clip_blocked ? 0.f : 1.f;
+                for(int i=0;i<span;i++) {
+                    l->clip_gain+=.025f*(target-l->clip_gain);
+                    if(fabsf(target-l->clip_gain)<.00001f) l->clip_gain=target;
+                    dst[i]*=l->clip_gain;job->sides[t*MIX_FRAMES+offset+i]*=l->clip_gain;
+                }
+            }
+        }
+        for(int i=0;i<release_count;i++) midi_emit(releases[i].track,releases[i].note,0);
+        if(capture) {
+            float *dst=lanes+song.mic_track*MIX_FRAMES+offset;
+            for(int i=0;i<span;i++) dst[i]+=mic_frame()*song.mic_gain*.01f;
+        }
+        if(playing) remaining-=span;
+        offset+=span;
+    }
+    return live;
+}
+void render_deck(float *stereo, int n, int parallel) {
+    clip_routing();
+    prepare_mix();
+    int busy_tracks=0;
+    for(int t=0;t<TRACKS;t++) {
+        int busy=playing && (lane[t].active>=0 || lane[t].queued>=0);
+        for(int j=0;j<POLY;j++) {
+            if(voices[t][j].live) {
+                prepare_voice(&voices[t][j],0);
+                busy=1;
+            }
+        }
+        busy_tracks+=busy;
+    }
+    int pipeline=parallel && busy_tracks>=4 && n>=2*MIX_FRAMES;
+    int capture=DECK==deck_id() && mic_on();
+    float peaks[TRACKS+1]={0};
+    static MixJob jobs[2];
+    int pending=0,live=0;
+    for(int offset=0,slot=0;offset<n;offset+=MIX_FRAMES,slot^=1) {
+        MixJob *job=&jobs[slot];
+        job->frames=n-offset<MIX_FRAMES ? n-offset : MIX_FRAMES;
+        job->output=stereo+2*offset;
+        job->peaks=peaks;
+        job->beat=musical_beat;job->clock_on=playing;
+        live=render_sources(job,job->frames,capture);
+        if(playing) musical_beat+=job->frames*rack_tempo()/(60.*SR);
+        /* The previous chunk can mix while its successor synthesizes. Join
+           before handing the stateful effects the next chunk in time order. */
+        if(pending) audio_worker_wait();
+        pending=pipeline && offset+job->frames<n && audio_worker_start(mix_chunk,job);
+        if(!pending) mix_chunk(job);
+    }
+    float fall=peak_fall(n);
+    for(int t=0;t<TRACKS;t++) track_peak(&meter.channels[t],peaks[t],n,fall);
+    meter.outpeak=fmaxf(peaks[TRACKS],meter.outpeak*fall);
+    meter.voices=live;
+}
+void meters(Meter *m) {
+    *m = meter;
+    mix_reduction(m);
+    m->order_pos = orderpos;
+    m->tick = tick;
+    m->running = playing;
+    m->bpm = rack_tempo();
+    for (int t = 0; t < TRACKS; t++) {
+        m->active[t] = lane[t].active;
+        m->queued[t] = lane[t].queued;
+        m->position[t] = lane[t].pos;
+    }
+}
+
+int midi_patch(int t) {
+    if(!song.track[t].free_mode) return song.track[t].patch;
+    int scene=lane[t].active>=0?lane[t].active:0;
+    return song.clip[scene][t].patch;
+}
+int midi_keys_control(int t,int cc) {
+    if(cc==121) {
+        expression[t]=(MidiExpression){0};
+        for(int j=0;j<POLY;j++) voices[t][j].key_pressure=0;
+    }
+    if(cc==120 || cc==123) mono_keys[t].count=0;
+    int changed=0;
+    for(int j=0;j<POLY;j++) {
+        Voice *v=&voices[t][j];
+        if(!v->live) continue;
+        if(cc==120) {
+            release_midi(v);
+            v->live=0;
+        } else if(v->external) {
+            if(cc==123) {v->key_up=1;v->one_shot=0;}
+            if(v->key_up && !midi_damper[t]) v->held=0;
+        }
+    }
+    if(held_notes) for(int n=1;n<=120;n++) {
+        HeldNote *key=&recording_notes[t][n];
+        if(!key->scene_plus_one) continue;
+        if(cc==123) key->key_up=1;
+        if(cc==120 || (key->key_up && !midi_damper[t])) changed|=finish_key(t,n);
+    }
+    return changed;
+}
+void midi_note(int t, int n, int vel) {
+    if(t<0 || t>=TRACKS || n<1 || n>120) return;
+    int p=midi_patch(t);
+    int legato=song.patch[p].type==LADDER && song.mono[p] && song.play[p].legato;
+    MonoKeys *keys=&mono_keys[t];
+    if(!legato || keys->patch!=p) keys->count=0;
+    keys->patch=p;
+    forget_key(keys,n);
+    if(legato && vel) {
+        keys->keys[keys->count++]=n;keys->velocity[n]=vel;
+    }
+    for(int j=0;j<POLY;j++) {
+        Voice *v=&voices[t][j];
+        if(v->live && v->external && v->key==n) {
+            if(!vel && legato && keys->count && v->program==p) {
+                int next=keys->keys[keys->count-1];
+                glide_to(v,next,1,keys->velocity[next]);v->external=1;
+            } else {
+                v->key_up=1;
+                if(vel || !midi_damper[t]) v->held=0;
+            }
+        }
+    }
+    if(!vel) return;
+    Step hit = {n, vel, 90, 100, 1, 0};
+    int emit = song.midi_out;
+    song.midi_out = 0;
+    Voice *voice = note_on(t, p, hit, 1);
+    if (voice) voice->external = 1;
+    song.midi_out = emit;
+}
+int until_bar(void) {
+    if (!playing || !tick)
+        return 0;
+    double n = remaining;
+    for (uint64_t i = tick; i % 16; i++)
+        n += SR * 15. / rack_tempo() * (1 + ((i & 1) ? -1 : 1) * song.swing * .005);
+    return (int)ceil(n);
+}

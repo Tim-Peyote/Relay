@@ -1,0 +1,329 @@
+#ifndef RELAY_H
+#define RELAY_H
+#include <stdint.h>
+#include <stddef.h>
+enum { TRACKS = 12, SCENES = 24, STEPS = 64, PATCHES = 32, SR = 48000, POLY = 4, FACTORY_SOURCES = 5, BANK = 8192 };
+enum { ANALOG, FM, WAVE, PLUCK, KICK, SNARE, HAT, SAMPLE, DX, VECTOR, KIT, GRANULAR, CHIP, LADDER, ENGINES };
+enum { BYPASS, DRIVE, CRUSH, LOWPASS, HIGHPASS, CHORUS, COMP, ECHO, FLANGE, PHASER, TREMOLO, FOLD, RINGMOD, GATEFX, DIFFUSER, FXCOUNT };
+enum { MONO, STEREO, PING, TAPE, MULTI, REVERSE, DUB, DUAL, DUCK, DIFFUSE, GRAINS, SHIMMER, DELAYS };
+extern const char *const engines[], *const fxnames[], *const delaynames[];
+enum { TRACK_COLORS = 8, KIT_COUNT = 6 };
+extern const char *const kit_names[KIT_COUNT];
+extern const int drumnotes[];
+extern const char *const drumlabels[];
+int kit_rows(int kit);
+int kit_row_note(int kit,int row);
+const char *kit_row_name(int kit,int row);
+int kit_note_row(int kit,int note);
+int kit_pad_index(int note);
+const char *kit_pad_label(int kit,int pad);
+const int16_t *kit_voice(int kit,int note,int velocity,int decay,int *frames);
+const int16_t *kit_hit(int kit, int note, int *size);
+
+/* All project fields have byte alignment. Zero note means rest. Zero step
+   patch inherits the clip; an explicit patch uses its 1-based bank number. */
+typedef struct {
+    uint8_t note, vel, gate, chance, repeat, patch;
+} Step;
+typedef struct {
+    uint8_t length, patch;
+    Step steps[STEPS];
+} Clip;
+typedef struct {
+    uint8_t type, tone, shape, attack, decay, sustain, release, cutoff, resonance, sample_start;
+    char sample[100];
+} Patch;
+typedef struct {
+    uint8_t type, amount, mix;
+} Insert;
+typedef struct {
+    uint8_t freq, gain, q;
+} Band;
+typedef struct {
+    uint8_t patch, free_mode, level, pan, mute, solo, aux[2];
+    Insert ins[2];
+    Band eq[4];
+} Track;
+enum { WTFRAMES = 16, WTSIZE = 256 };
+typedef struct {
+    uint8_t frames;
+    uint8_t pcm[WTFRAMES][WTSIZE][2];
+    char name[18];
+} WaveBank;
+typedef struct {
+    uint8_t dx[156], unison, detune, blend, warp, lfo_rate, lfo_depth, sub;
+    WaveBank osc[2];
+} Sound;
+enum { RACK_SLOTS=4, EQ_DEVICE=FXCOUNT, REVERB_DEVICE=FXCOUNT+1, LIMITER_DEVICE=FXCOUNT+2, UTILITY_DEVICE=FXCOUNT+3, DEESS_DEVICE, PITCH_DEVICE, SHAPER_DEVICE };
+typedef struct {Insert device; uint8_t tone, character, release; Band eq[4];} FxSlot;
+typedef struct { uint8_t wave[3], level[3], tune[3], fine[3], pulse, sync, ring, contour; } OscBank;
+static inline float trio_pulse_width(int setting) {return .03f+.0094f*setting;}
+typedef struct { uint8_t tune, decay, level; } DrumPad;
+typedef struct { uint8_t rate, shape, cutoff, amplitude, velocity; } VoiceMod;
+typedef struct { uint8_t input, ceiling, release; } PeakSettings;
+typedef struct {uint8_t trim, width, polarity;} Utility;
+typedef struct { PeakSettings limiter; uint8_t attack, makeup, key; } Dynamics;
+enum { SAMPLE_GATE, SAMPLE_SHOT, SAMPLE_SLICES, SAMPLE_BEATS };
+enum { SAMPLE_ZONES=9, ZONE_LAYERS=2, PATCH_MEDIA=1+SAMPLE_ZONES*ZONE_LAYERS };
+typedef struct {
+    char wav[ZONE_LAYERS][100];
+    uint8_t root, split, choke;
+} SampleZone;
+typedef struct {
+    uint8_t width, legato, glide, beat_length, keymap, wt_env, wt_decay;
+    SampleZone zone[SAMPLE_ZONES];
+} PlaySettings;
+enum { EXPR_OFF, EXPR_FILTER, EXPR_LEVEL, EXPR_POSITION };
+enum { MIDI_BEND, MIDI_PRESSURE, MIDI_KEY_PRESSURE, MIDI_WHEEL };
+typedef struct {
+    uint8_t bend_range, pressure_target, pressure_depth, wheel_target, wheel_depth;
+} ExpressionMap;
+#define EXPRESSION_DEFAULT ((ExpressionMap){2,EXPR_LEVEL,65,EXPR_FILTER,75})
+void midi_expression(int track,int kind,int note,int value);
+void play_defaults(PlaySettings *p);
+static inline int glide_ms(int knob) {return knob*knob/10;}
+
+typedef struct { uint8_t mode, slices, tune, fine, loop_in, loop_out, fade, stereo; int8_t offset[31]; } SampleEdit;
+#define SAMPLE_EDIT_DEFAULT ((SampleEdit){SAMPLE_GATE,2,24,50,0,100,0,1,{0}})
+static inline int slice_boundary(const SampleEdit *e,int frames,int boundary) {
+    int count=2<<e->slices;
+    if(boundary<=0) return 0;
+    if(boundary>=count) return frames;
+    return (int)((int64_t)frames*(100*boundary+e->offset[boundary-1])/(100*count));
+}
+typedef struct {
+    uint8_t frequency, threshold, range, ess_release, listen;
+    uint8_t pitch, cents, window, key_hp, key_listen;
+    uint8_t division, depth, target, trigger, trigger_level, points[8];
+} CreativeFx;
+typedef struct { uint8_t echo,space,predelay,echo_free,free_time; } TimeModel;
+typedef struct {
+    uint8_t bpm, swing, quant, master, delaytype, division, feedback, damping, return_a, room, return_b;
+    uint8_t order[32], bars[32], order_length, arrange;
+    Track track[TRACKS];
+    Patch patch[PATCHES];
+    Clip clip[SCENES][TRACKS];
+    Sound sound[PATCHES];
+    char name[21], lane_name[TRACKS][11], scene_name[SCENES][10];
+    uint8_t chord[SCENES][TRACKS][STEPS][3], lengths[SCENES][TRACKS][STEPS][4];
+    uint8_t mic_track, mic_gain, midi_out, midi_sync;
+    struct {
+        uint8_t end, loop, reverse, root;
+    } sample_opts[PATCHES];
+    uint8_t instrument_color[PATCHES], track_color[TRACKS];
+    uint8_t mono[PATCHES], kit[PATCHES];
+    Insert master_ins[2];
+    Band master_eq[4];
+    uint8_t timing[SCENES][TRACKS][STEPS], filter_mode[PATCHES];
+    OscBank bank[PATCHES];
+    DrumPad pad[PATCHES][9];
+    uint8_t clip_state[SCENES][TRACKS], fx_tone[TRACKS+1][2];
+    Insert returns[4];
+    uint8_t send_cd[TRACKS][2], return_tone[4];
+    uint8_t fx_character[TRACKS+1][2], return_character[4], fx_release[TRACKS+1][2], return_release[4];
+    uint8_t preset_ref[PATCHES]; /* One-based factory ID; high bit marks an edited sound. */
+    FxSlot rack[TRACKS+1][RACK_SLOTS];
+    uint8_t return_width[4], return_predelay[4], room_damping, room_size;
+    uint8_t pwm_rate[PATCHES], pwm_depth[PATCHES], keytrack[PATCHES];
+    struct {uint8_t feedback, fine, decay, sub, bend;} timbre[PATCHES];
+    VoiceMod modulation[PATCHES];
+    uint8_t factory_id[PATCHES];
+    char user_sound[PATCHES][21];
+    TimeModel rack_time[TRACKS+1][RACK_SLOTS],bus_time[4];
+    Dynamics rack_dynamics[TRACKS+1][RACK_SLOTS], bus_dynamics[4];
+    PeakSettings output_limiter;
+    Utility rack_utility[TRACKS+1][RACK_SLOTS],bus_utility[4];
+    SampleEdit sample_edit[PATCHES];
+    CreativeFx rack_creative[TRACKS+1][RACK_SLOTS],bus_creative[4];
+    uint8_t pad_x[6],pad_y[6];
+    uint8_t chord_velocity[SCENES][TRACKS][STEPS][3]; /* Zero inherits the primary note. */
+    PlaySettings play[PATCHES];
+    ExpressionMap expression[PATCHES];
+} Project;
+/* Stable ordering keeps media-00..31 in older project packs valid. */
+static inline const char *project_media(const Project *p,int index) {
+    if(index<PATCHES) return p->patch[index].sample;
+    int item=index-PATCHES;
+    return p->play[item/(SAMPLE_ZONES*2)].zone[item/2%SAMPLE_ZONES].wav[item%2];
+}
+static inline char *project_media_edit(Project *p,int index) {
+    if(index<PATCHES) return p->patch[index].sample;
+    int item=index-PATCHES;
+    return p->play[item/(SAMPLE_ZONES*2)].zone[item/2%SAMPLE_ZONES].wav[item%2];
+}
+
+const char *track_name(const Project *p, int track);
+int overdub_note(Project *p, int track, int scene, int row, Step hit);
+int track_accent(const Project *p, int track, int scene, int step);
+typedef struct {
+    char name[100];
+    float *pcm;
+    int count;
+    char path[320];
+    float *side; /* Optional planar stereo difference. pcm holds the mid channel. */
+} Sample;
+enum { SCOPE_BINS=128, SCOPE_STRIDE=16 };
+typedef struct {
+    int track,program,frames;
+    float low[SCOPE_BINS],high[SCOPE_BINS];
+} AttackScope;
+typedef struct {
+    float level, held;
+    int hold_frames;
+} PeakMeter;
+void reset_master_history(void);
+float peak_fall(int frames);
+void track_peak(PeakMeter *meter,float peak,int frames,float fall);
+typedef struct {
+    AttackScope scope;
+    int order_pos, active[TRACKS], queued[TRACKS], position[TRACKS], running;
+    uint64_t tick;
+    PeakMeter channels[TRACKS], output[2];
+    float rack_reduction[TRACKS+1][RACK_SLOTS], return_reduction[4], output_reduction;
+    float outpeak, bpm;
+    unsigned voices;
+} Meter;
+#ifdef DECK
+float rack_tempo(void);
+void rack_set_tempo(float bpm);
+extern Project song;
+#else
+extern Project rack0_song, rack1_song, *current_project;
+#define song (*current_project)
+#endif
+void decks_close(void);
+int deck_id(void);
+void deck_forget_slot(int slot);
+void deck_sync(void);
+void clock_transport(int play, int restart);
+int deck_cue(const Project *p, int slot);
+void deck_go(int bars);
+void deck_cut(void);
+int deck_cut_pending(void);
+int deck_fader_target(void);
+int deck_warming(void);
+int finish_deck_warm(int wait);
+void deck_manual(int percent);
+void deck_cancel(void);
+int deck_state(void);
+int deck_percent(void);
+const char *deck_title(void);
+const char *deck_following(void);
+const char *deck_previous(void);
+int deck_recall(void);
+extern unsigned master_trigger_serial;
+extern int master_mode, master_x, master_y, master_hold;
+extern const char *const master_modes[];
+
+extern Sample samples[BANK];
+extern int nsamples;
+extern const char *const divisions[];
+extern const float beats[];
+enum { ROLE_ALL, ROLE_BASS, ROLE_KEYS, ROLE_LEAD, ROLE_PAD, ROLE_PLUCK, ROLE_BELL, ROLE_TEXTURE, ROLE_TIGHT, ROLE_LONG, ROLE_SOFT, ROLE_HARD, ROLE_606, ROLE_707, ROLE_808, ROLE_909, ROLE_LINN, ROLE_RELAY, ROLE_COUNT };
+extern const char *const role_names[];
+int preset_role(int i);
+int preset_count(void);
+Patch preset_patch(int i);
+int preset_kit(int i);
+int engine_presets(int engine, int *ids);
+int patch_preset(const Project *p, int id);
+void mark_preset_edit(Project *p, int id);
+const char *preset_name(int i);
+void load_preset(Project *p, int patch, int preset);
+void studio_defaults(Project *p);
+void sound_defaults(Project *p);
+int sounds_ok(const Project *p);
+int make_template(Project *p, int index);
+typedef struct { const char *name, *description; int bpm, swing, delay, division, feedback, room; } TemplateInfo;
+extern const TemplateInfo templates[];
+void clear_performance(Project *p);
+enum { SETUP_EMPTY, SETUP_TECHNO, SETUP_TRANCE, SETUP_PSYTRANCE, SETUP_DEEP_HOUSE, SETUP_DNB, SETUP_LIQUID, SETUP_BIG_BEAT, NTEMPLATES };
+void dx_init(void);
+void dx_trigger(int id, const unsigned char *p, int n, int vel);
+float dx_sample(int id,int held,int32_t bend);
+void dx_unpack(const unsigned char *p, unsigned char *dst);
+void files_scan(void);
+extern int nsyx, nwave, npacks;
+extern char syxnames[48][100], wavenames[48][100], packnames[48][100];
+int import_dx(Sound *s, int bank, int voice);
+int import_wave(WaveBank *w, int index);
+int read_file(const char *name, Project *out);
+int write_file(const char *name, const Project *p);
+int export_pack(const Project *p);
+int import_pack(Project *p, int id);
+int sample_by_name(const char *name);
+int resolve_sample(const char *name);
+int prepare_project_samples(const Project *p,char *error,int size);
+void pin_deck_samples(uint8_t pinned[BANK]);
+int load_sample_asset(const char *file, const char *name);
+int mic_open(void);
+int mic_take_begin(void);
+int mic_take_finish(int save);
+int mic_take_frames(void);
+int store_mic_sample(const int16_t *pcm,int frames);
+void mic_close(void);
+int mic_on(void);
+float mic_frame(void);
+float mic_peak(void);
+int midi_init(int hardware);
+void midi_poll(void);
+int midi_start_output(void);
+void midi_close(void);
+int midi_ready(void);
+const char *midi_connection(int output);
+void midi_emit(int t, int n, int vel);
+void midi_note(int t, int n, int vel);
+int record_midi_event(int track, int scene, int note, int velocity);
+void finish_midi_take(void);
+void stamp_midi_take(void);
+extern uint8_t midi_damper[TRACKS];
+int midi_patch(int t);
+int midi_keys_control(int t,int cc);
+void midi_cc(int t, int cc, int val);
+void midi_clock(int type);
+void vector_prepare(int deck, int p, const Sound *s);
+void vector_tables(int deck, int p, int osc, int band, int frames, float morph, const int16_t **a,
+                   const int16_t **b, float *frac);
+int dx_from_file(Sound *s, const char *file, int index);
+int wave_from_file(WaveBank *w, const char *file);
+int bound(int v, int lo, int hi);
+void blank(Project *p);
+void demo(Project *p);
+int save_slot(int slot, const Project *p);
+int read_slot(int slot, Project *out);
+void slot_path(char *path, int slot);
+int slot_exists(int slot);
+int last_slot(void);
+void remember_slot(int slot);
+int valid(const Project *p);
+void engine_init(void);
+void reset_transport(void);
+void transport(void);
+void launch(int t, int s);
+int stop_track_clip(int t);
+void scene_launch(int s);
+void chain_splice(int pos, int delta);
+void audition_patch(int track,int patch,int note);
+void audition_velocity(int track,int patch,int note,int vel);
+void preview(int t, int s, int row);
+int play_pad(int t, int s, int note, int record);
+void render(float *stereo, int n);
+void meters(Meter *m);
+enum { MIX_FRAMES = 128 };
+void mix_reduction(Meter *m);
+void mix_sources(float *lanes,float *sides,unsigned stereo_tracks,int stride,float *out,int frames,float *peaks,double beat,int clock_on);
+void mix_block(float *lanes, int stride, float *stereo, int frames, float *peaks);
+int audio_worker_start(void (*job)(void *), void *arg);
+void audio_worker_wait(void);
+void reset_mix(void);
+void mix_tracks(float *lanes, float *l, float *r);
+void prepare_mix(void);
+/* Source 0 is the final output, then tracks 1..12 and returns A..D. */
+int resample_source(int deck);
+void resample_block(const float *stereo,int frames);
+void patch_samples(void);
+extern const char *const factory_sources[FACTORY_SOURCES];
+int load_factory_sources(void);
+void scan_samples(void);
+void free_samples(void);
+#endif

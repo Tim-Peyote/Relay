@@ -1,0 +1,7 @@
+{
+  "label": "Relay",
+  "icon": "",
+  "icontop": "icon.png",
+  "launch": "launch.sh",
+  "description": "Live session sequencer and tracker"
+}
