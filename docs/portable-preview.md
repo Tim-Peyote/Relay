@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.3)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.4)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -41,17 +41,19 @@ The updater stages program files, fonts, licenses and factory sounds in `.relay-
 
 ## Install a preview
 
+The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executable and launch script. At startup Relay reads the firmware's board identifier and queries SDL for screens, touch and controls. The 32-bit ARM hard-float package builds the same source for that ABI. Device-specific files register the application in the firmware menu.
+
 | Package | Where it runs |
 | --- | --- |
-| TRIMUI Brick Pro ZIP | For a separate install, extract the Relay folder into an empty directory on internal storage, e.g. `/mnt/UDISK/Apps/Relay-Preview`. Run its launcher. The folder contains its own projects, samples and settings. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.3/Relay-021-alpha3-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.4/Relay-021-alpha4-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)
 
 ## Checks on the first portable preview
 
-The Brick Pro run covers all 14 sound engines, 255 factory presets, six drum kits, sampler editing, two-deck transitions, master FX, microphone recording and ALSA MIDI loopback. The layout and gesture suite covers note placement and duration, chord velocity, moving and undoing, drum lanes, step-specific instruments, overlapping key/touch presses, fader pickup and EQ pinning. Physical touch accuracy, speaker routing, lid recovery and sustained performance on Anbernic hardware still need an on-device run.
+The Brick Pro run covers all 14 sound engines, 255 factory presets, six drum kits, sampler editing, two-deck transitions, master FX, microphone recording and ALSA MIDI loopback. The layout and gesture suite covers note placement and duration, chord velocity, moving and undoing, drum lanes, step-specific instruments, overlapping key/touch presses, fader pickup and EQ pinning. The RG DS Plus hardware results below cover input drivers, screen output and real-time playback. Physical touch accuracy, acoustic latency and lid recovery are still open.
 
 | Check | Result |
 | --- | --- |
@@ -69,7 +71,7 @@ For Wi-Fi installation, turn on **Settings → Network → File sharing** in Ban
 
 A test updater configured with the previous version number fetched this release from public GitHub after approval. The downloaded program started on the firmware libraries in a Linux VM. Checksums matched for the project, sample, recording, template, preset and settings before and after the first launch.
 
-The accelerated `--setcheck` rendered a 30-minute set (86,400,000 stereo frames at 48 kHz), reopened saved projects and completed 30 deck transitions with the master recorder running. `--stage-soak` runs the same musical test against a real-time audio callback and needs about 350 MB of writable space. `--performancecheck` reports median and p95 punch latency plus separate maxima for lock wait, edit time and the next callback. Physical speaker latency and DS Plus touch alignment still require an on-device measurement.
+The accelerated `--setcheck` rendered a 30-minute set (86,400,000 stereo frames at 48 kHz), reopened saved projects and completed 30 deck transitions with the master recorder running. `--stage-soak` runs the same musical test against a real-time audio callback and needs about 350 MB of writable space. `--performancecheck` reports median and p95 punch latency plus separate maxima for lock wait, edit time and the next callback.
 
 ## Native RG DS Plus controls in alpha 3
 
@@ -93,6 +95,12 @@ In the 380-event Performance probe, time from the command to the first audio cal
 
 An isolated copy of the published alpha 2 updater on the handheld offered alpha 3, waited for approval, downloaded it from GitHub and activated it on the next launch. Checksums matched for the test project, preset, recording, sample, template and settings before and after the update.
 
-### Publishing an update
+The real-time 30-minute set on this RG DS Plus recorded 86,400,000 stereo frames at 48 kHz with 12 tracks and 30 deck transitions. All 168,750 render blocks met their 10.67 ms budget. The maximum was 9.369 ms and the master peak was 0.715. The test recorded the mix and sent silence to the speakers.
 
-Build the four Relay executables with their firmware SDKs. Set `RELAY_BUILD` in the source to the new version before building. Run `tools/package-release.py` with the release tag, an empty output directory and `--brick`, `--banana`, `--arm64`, `--armhf` binary paths. It builds static update helpers with Go and writes five archives plus SHA256SUMS.txt. The BananaOS Apps archive contains the shelf entry and art. The separate BananaOS RG DS Plus runtime archive lets existing updaters install the same executable. Publish those files as GitHub release assets on the matching tag. Stable tags take the form `build-022` and preview tags `portable-022-alpha.1`.
+## Common runtime in alpha 4
+
+The Brick, BananaOS Apps and Linux AArch64 archives contain byte-identical copies of `relay` and `launch.sh`. On a stock TRIMUI Brick Pro, opening the installed app from **Apps → Relay** detected the TG4040, one display and one controller, and opened Mali video and ALSA audio at 48 kHz with 512-frame buffers. Select + R opened Performance and Select + Start opened the exit dialog. A USB update from build 020 preserved the existing library and preferences. [Physical screen captures](../preview/handheld-performance.png)
+
+## Publishing an update
+
+Build Relay for AArch64 and ARM hard-float against their compatible SDL2 and ALSA SDKs. Set `RELAY_BUILD` in the source to the new version before building. Run `tools/package-release.py` with the release tag, an empty output directory and the `--aarch64` and `--armhf` binary paths. It builds static update helpers with Go and writes five archives plus SHA256SUMS.txt. The BananaOS Apps archive contains the shelf entry and art. The separate BananaOS RG DS Plus runtime archive lets existing updaters install the same executable. Publish those files as GitHub release assets on the matching tag. Stable tags take the form `build-022` and preview tags `portable-022-alpha.1`.

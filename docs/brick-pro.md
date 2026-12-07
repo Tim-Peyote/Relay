@@ -1,6 +1,8 @@
 # Relay on TRIMUI Brick Pro
 
-## Install build 020
+[Install the current portable preview](portable-preview.md#install-a-preview) · [Check for an update in Relay](portable-preview.md#language-and-updates)
+
+## Install stable build 020
 
 1. Download the ZIP from the [build 020 release](https://github.com/Tim-Peyote/Relay/releases/tag/build-020). Extract it and copy the **Relay** folder to `/mnt/UDISK/Apps/` on internal storage. The launcher should be at `/mnt/UDISK/Apps/Relay/launch.sh`.
 2. When updating, quit Relay, back up its folder and merge the new files into it. Keep your projects, samples, recordings, templates and user presets. If the copy loses executable permissions, run `chmod +x /mnt/UDISK/Apps/Relay/launch.sh /mnt/UDISK/Apps/Relay/relay` on the console.

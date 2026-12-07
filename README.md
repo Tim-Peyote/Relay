@@ -1,41 +1,29 @@
 # Relay
 
-A handheld live sequencer with a tracker, synthesizers and a two-deck mixer. Launch clips on one deck, cue another project and crossfade into it while the first one plays.
+A live sequencer for Linux handhelds. Build a set from clips and drum patterns, cue another project and crossfade into it while the first one plays.
 
-**[Download for TRIMUI Brick Pro · build 020](https://github.com/Tim-Peyote/Relay/releases/download/build-020/Relay-build-020-TRIMUI-Brick-Pro.zip)** · [Quick start](docs/brick-pro.md) · [Device support](#devices)
+**[Download Relay](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.4)** · [Quick start](docs/portable-preview.md#play-live) · [Hear the instruments](preview/instruments.wav)
 
-| Sequence | Perform |
+[![Master Performance on the TRIMUI Brick Pro beside the RG DS Plus mixer and touch sends](preview/handheld-performance.png)](preview/handheld-performance.png)
+
+*TRIMUI Brick Pro, left. RG DS Plus, both displays at right.*
+
+- **Sequence.** 12 tracks, 24 scenes, a step tracker and a polyphonic piano roll. Assign an instrument per track or per step.
+- **Sound.** 14 engines and 255 factory presets, including six-operator FM, wavetables, SID-style synthesis and drum kits. Load samples, slice them or record your own.
+- **Perform.** Punch in live FX, blend two projects and record the stereo master. Each track has an insert rack and four sends.
+
+| FM patch editor | Sampler |
 | --- | --- |
-| [![Piano roll with two chords in the Ivory theme](preview/piano-roll.png)](preview/piano-roll.png) | [![Six performance pads with Beat Repeat selected](preview/performance-pads.png)](preview/performance-pads.png) |
-| Write notes in the piano roll, program drums by pad or edit individual steps in the tracker. A session holds 12 tracks and 24 scenes. | Punch in a tape stop, beat repeat or echo throw from the buttons. Ride the crossfader by hand or set a transition length in bars. |
+| [![Six-operator FM routing and preset browser](preview/fm-preset-bank.png)](preview/fm-preset-bank.png) | [![Sample waveform with editable slice markers](preview/sampler-slices.png)](preview/sampler-slices.png) |
 
-| Synthesize | Sample |
+## Install
+
+Relay detects the handheld, screens and controls at startup. Projects move between devices with their samples.
+
+| Handheld | Download |
 | --- | --- |
-| [![Six / FM factory bank with operator routing and patch preview](preview/fm-preset-bank.png)](preview/fm-preset-bank.png) | [![Sampler waveform with slice markers](preview/sampler-slices.png)](preview/sampler-slices.png) |
-| Choose from 14 engines and 255 factory presets. Six-operator FM, wavetables, SID-style synthesis and drum machines each have their own preset bank. | Import a WAV, record the mic or resample a track. Slice breaks, map velocity layers or turn a recording into grains. |
+| TRIMUI Brick Pro · stock Linux | [Brick app ZIP](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.4/Relay-021-alpha4-TRIMUI-Brick-Pro.zip) |
+| Anbernic RG DS Plus · BananaOS | [Native Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.4/Relay-021-alpha4-BananaOS-Apps.tar.gz) |
+| RG40XX H, RG CubeXX, RG35XX Plus · Linux preview | [AArch64](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.4/Relay-021-alpha4-Linux-aarch64.tar.gz) · [ARM hard-float](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.4/Relay-021-alpha4-Linux-armhf.tar.gz) · [Firmware requirements](docs/devices.md) |
 
-| Mix | Shape |
-| --- | --- |
-| [![Twelve mixer channels with level faders, pan, mute and solo](preview/mixer.png)](preview/mixer.png) | [![Curve Shaper in a track insert rack with its editable envelope](preview/curve-shaper.png)](preview/curve-shaper.png) |
-| Set level, pan, mute and solo per track. Route channels into four shared sends and record the stereo master. | Build track and master racks with parametric EQ, dynamics, delays, reverbs and tempo-synced modulation. |
-
-| Start a project | Launch clips |
-| --- | --- |
-| [![Projects on the connected TRIMUI Brick Pro, build 020, with New project selected](preview/library.png)](preview/library.png) | [![Session with a stop queued on the first track while a neighbouring clip plays](preview/clip-stop.png)](preview/clip-stop.png) |
-| Start blank or pick a template with instruments and sends already assigned. | Trigger a clip, launch a whole scene or queue a single track to stop on the grid. |
-
-**Audio demos (WAV)** · [All 14 engines](preview/instruments.wav) · [Drum machines](preview/drum-machines.wav) · [Live FX](preview/performance-punch.wav)
-
-## Devices
-
-| Handheld | Support |
-| --- | --- |
-| TRIMUI Brick Pro | **Released.** Build 020 for stock Linux. [Install & controls](docs/brick-pro.md) |
-| Anbernic RG40XX H | Linux preview · compact 640 × 480 layout and two-stick controls |
-| Anbernic RG CubeXX | Linux preview · square Session grid and Performance view |
-| Anbernic RG35XX Plus | Linux preview · 640 × 480 and button-only live controls |
-| Anbernic RG DS Plus | [BananaOS Apps download](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.3/Relay-021-alpha3-BananaOS-Apps.tar.gz) · Session above a touch piano roll, drum grid, mixer, EQ or live pads |
-
-**[Portable preview downloads](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.3)** · [Touch controls and install guide](docs/portable-preview.md) · [Hardware verification status](docs/devices.md). [Both RG DS Plus screens captured on hardware](docs/portable-preview.md#native-rg-ds-plus-controls-in-alpha-3).
-
-[Language and updates](docs/portable-preview.md#language-and-updates) · [Build from source](docs/brick-pro.md#build-from-source) · [Руководство на русском](docs/brick-pro.ru.md)
+[Install and update](docs/portable-preview.md#install-a-preview) · [Brick controls](docs/brick-pro.md) · [Руководство на русском](docs/brick-pro.ru.md) · [Stable Brick build 020](https://github.com/Tim-Peyote/Relay/releases/tag/build-020)

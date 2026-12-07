@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the four Relay binaries for GitHub Releases and the in-app updater."""
+"""Package Relay for GitHub Releases and the in-app updater."""
 import argparse
 import hashlib
 import os
@@ -40,9 +40,15 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("tag")
 parser.add_argument("output", type=Path)
-for platform in ("brick", "banana", "arm64", "armhf"):
-    parser.add_argument("--" + platform, type=Path, required=True)
+parser.add_argument("--aarch64", "--arm64", dest="arm64", type=Path, required=True)
+parser.add_argument("--armhf", type=Path, required=True)
+# Accept the old flags when they point to the common AArch64 application.
+parser.add_argument("--brick", type=Path)
+parser.add_argument("--banana", type=Path)
 args = parser.parse_args()
+for legacy in (args.brick, args.banana):
+    if legacy and legacy.read_bytes() != args.arm64.read_bytes():
+        parser.error("Brick and BananaOS must package the same --aarch64 executable")
 stable = re.fullmatch(r"build-(\d{3,6})", args.tag)
 preview = re.fullmatch(r"portable-(\d{3,6})-alpha\.(\d{1,5})", args.tag)
 if not (stable or preview):
@@ -57,7 +63,7 @@ assets = {"brick": "TRIMUI-Brick-Pro.zip", "banana": "BananaOS-RG-DS-Plus.tar.gz
           "arm64": "Linux-aarch64.tar.gz", "armhf": "Linux-armhf.tar.gz"}
 checksums = []
 for platform, suffix in assets.items():
-    binary = getattr(args, platform).resolve()
+    binary = (args.armhf if platform == "armhf" else args.arm64).resolve()
     data = binary.read_bytes()
     machine = 40 if platform == "armhf" else 183
     if data[:4] != b"\x7fELF" or int.from_bytes(data[18:20], "little") != machine or ("Relay build " + version).encode() not in data:

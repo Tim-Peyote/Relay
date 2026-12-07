@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 : "${ALSA_INCLUDE:?Specify the target SDK usr/include directory}"
 target_lib=${TARGET_LIB:-${TRIMUI_LIB:?Specify TARGET_LIB or TRIMUI_LIB for the target SDL2 and ALSA libraries}}
 zig=${ZIG:-zig}
-target=${RELAY_TARGET:-aarch64-linux-gnu.2.33}
+target=${RELAY_TARGET:-aarch64-linux-gnu.2.28}
 cpu=${RELAY_CPU:-cortex_a53}
 obj=$(mktemp -d)
 trap 'rm -rf "$obj"' EXIT
