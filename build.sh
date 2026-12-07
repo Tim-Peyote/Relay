@@ -18,13 +18,13 @@ for f in vendor/msfa/*.cc src/dx.cc; do
 done
 for d in 0 1; do
     for name in engine mix; do
-        "$zig" cc -std=gnu11 -O3 -target "$target" -mcpu="$cpu" -DDECK=$d \
+        "$zig" cc -std=gnu11 -D_FILE_OFFSET_BITS=64 -O3 -target "$target" -mcpu="$cpu" -DDECK=$d \
           -include src/decknames.h -c "src/$name.c" -o "$obj/$name$d.o"
     done
 done
 for f in src/*.c; do
     case "$f" in src/mix.c|src/engine.c) continue;; esac
-    "$zig" cc -std=gnu11 -O3 -Wall -Wextra -target "$target" -mcpu="$cpu" \
+    "$zig" cc -std=gnu11 -D_FILE_OFFSET_BITS=64 -O3 -Wall -Wextra -target "$target" -mcpu="$cpu" \
       -I"$SDL_INCLUDE" -I"$ALSA_INCLUDE" -c "$f" -o "$obj/$(basename "$f").o"
 done
 "$zig" cc -target "$target" -mcpu="$cpu" "$obj"/*.o -L"$target_lib" -lSDL2 -lasound -lm -o "${RELAY_OUTPUT:-app/relay}"

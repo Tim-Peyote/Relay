@@ -65,6 +65,12 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)
 
+## Alpha 6 sound and compatibility checks
+
+Relay’s `--levels` command plays each of the 255 factory programs at velocity 105 through a fresh project’s track, pan and master. It measures the stereo peak and the loudest 50 ms RMS window before browser-preview normalization. Across hi-hat presets the median RMS rose from −42.1 to −26.8 dBFS, snares from −35.3 to −23.5, and plucked strings from −37.6 to −24.2. The loudest individual peak in the new run was −6.54 dBFS. These are digital output levels. Speaker loudness also depends on the handheld’s volume and hardware.
+
+The sequencing checks wrote and reopened a 97-step clip with a chord on its last step, then ran independent 127- and 128-step loops through their wrap points. A separate offline set on an ARM64 VM rendered 30 minutes at 48 kHz and completed 30 deck changes. Fourteen of 168,750 blocks took longer than the 512-frame audio budget in that run. Physical device latency remains a separate measurement.
+
 ## Checks on the first portable preview
 
 The Brick Pro run covers all 14 sound engines, 255 factory presets, six drum kits, sampler editing, two-deck transitions, master FX, microphone recording and ALSA MIDI loopback. The layout and gesture suite covers note placement and duration, chord velocity, moving and undoing, drum lanes, step-specific instruments, overlapping key/touch presses, fader pickup and EQ pinning. The RG DS Plus hardware results below cover input drivers, screen output and real-time playback. Physical touch accuracy, acoustic latency and lid recovery are still open.
