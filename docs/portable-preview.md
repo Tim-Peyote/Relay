@@ -65,6 +65,10 @@ The Brick Pro run covers all 14 sound engines, 255 factory presets, six drum kit
 
 The BananaOS AArch64 application ran on a Linux VM with the 0.6.0.1 firmware libraries. Tests exercised language persistence, the Update/Later actions, touch mixer and envelope gestures, the sound library, sampler, project round-trips and two-deck Performance. On all four package formats or targets, updater tests passed for a changed release, a damaged download, activation after a readiness signal and crash recovery. Test projects, templates, recordings, presets, samples and preferences remained byte-identical.
 
+A clean install on a physical RG DS Plus put `Relay.sh` beside PortMaster in `/data/roms/ports`. The app and its factory content matched the published package after transfer. For a first installation over Wi-Fi, enable **Settings → Network → File sharing** in BananaOS, open its `banana` share on your computer and copy the extracted files into `roms/ports`. Open **Ports → Relay** on the handheld.
+
+A test updater configured with the previous version number fetched this release from public GitHub after approval. The downloaded program started on the firmware libraries in a Linux VM. Checksums matched for the project, sample, recording, template, preset and settings before and after the first launch.
+
 The accelerated `--setcheck` rendered a 30-minute set (86,400,000 stereo frames at 48 kHz), reopened saved projects and completed 30 deck transitions with the master recorder running. `--stage-soak` runs the same musical test against a real-time audio callback and needs about 350 MB of writable space. `--performancecheck` reports median and p95 punch latency plus separate maxima for lock wait, edit time and the next callback. Physical speaker latency and DS Plus touch alignment still require an on-device measurement.
 
 ### Publishing an update
