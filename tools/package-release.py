@@ -7,8 +7,34 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import tarfile
 import tempfile
 import zipfile
+
+def verify_banana_archives(app_path, runtime_path, entry_script):
+    with tarfile.open(app_path) as app, tarfile.open(runtime_path) as runtime:
+        files = {f.name for f in runtime if f.isfile()}
+        if not files or any(not name.startswith("Relay/") for name in files):
+            raise ValueError("BananaOS updater archive needs a single Relay directory")
+        tile = "store/tiles/Relay.sh"
+        icon = "store/tiles/media/box/Relay.png"
+        expected = {"store/apps/" + name for name in files} | {tile, icon}
+        if {f.name for f in app if not f.isdir()} != expected:
+            raise ValueError("BananaOS installation must contain the Apps tile, icon and application")
+        for name in files:
+            first = app.extractfile("store/apps/" + name).read()
+            second = runtime.extractfile(name).read()
+            if first != second:
+                raise ValueError(f"BananaOS Apps and updater disagree on {name}")
+        if app.extractfile(tile).read() != entry_script.read_bytes():
+            raise ValueError("BananaOS Apps launcher does not match Relay")
+        if app.extractfile(icon).read() != runtime.extractfile("Relay/icon.png").read():
+            raise ValueError("BananaOS Apps icon does not match Relay")
+        executables = (tile, "store/apps/Relay/relay", "store/apps/Relay/relay-update", "store/apps/Relay/launch.sh")
+        for name in executables:
+            if not app.getmember(name).mode & 0o111:
+                raise ValueError(f"BananaOS cannot execute {name}")
+
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -58,6 +84,7 @@ for platform, suffix in assets.items():
     if platform == "banana":
         app = out / (prefix + "-BananaOS-Apps.tar.gz")
         subprocess.run([root / "tools/package-linux.sh", binary, app, "banana"], env=env, check=True)
+        verify_banana_archives(app, asset, root / "ports/banana/Relay.sh")
         checksums.append(f"{hashlib.sha256(app.read_bytes()).hexdigest()}  {app.name}")
     checksums.append(f"{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}")
 (out / "SHA256SUMS.txt").write_text("\n".join(sorted(checksums, key=lambda x: x.split()[1])) + "\n")

@@ -75,11 +75,23 @@ The accelerated `--setcheck` rendered a 30-minute set (86,400,000 stereo frames 
 
 The Apps tile leaves both panels active. The upper panel shows projects, Session or a mix overview. The lower panel offers project actions, the piano roll or drum grid, the mixer, EQ and live pads. In Projects, tap **Exit Relay** below. The confirmation can save an edited project or return to the session. Hold **Select** and press **Start** to reach it from an editor. The Back button goes up a level on a tap and opens the exit dialog on a hold. The firmware retains its volume, power and lid controls.
 
+| Control on RG DS Plus | Action |
+| --- | --- |
+| D-pad and A / B | Move the selection, open it or go back. In Session, A launches the selected clip. |
+| L / R and L2 / R2 | Change pages with the shoulders. The triggers select the previous or next track. |
+| Analog stick | Shape the current Performance effect on X/Y, or ride the crossfader in Decks. |
+| Start and Select | Start controls transport. Hold Select and press L for Decks, R for Performance, Y for Mixer, or Start for exit. |
+| F and Back | F opens exit confirmation. Tap the separate Back button to return or hold it for 0.7 seconds to open exit. |
+
 | Session and touch drum grid | Mixer and channel sends |
 | --- | --- |
 | [![Physical RG DS Plus Session and drum editor](../preview/rg-ds-plus-session.png)](../preview/rg-ds-plus-session.png) | [![Physical RG DS Plus mixer and touch channel](../preview/rg-ds-plus-mixer.png)](../preview/rg-ds-plus-mixer.png) |
 
 These are the two active KMS framebuffers read from the RG DS Plus running BananaOS 0.6.0.1. DSI-2 and DSI-1 each scanned a separate 1024 × 768 framebuffer. Input events delivered through the handheld's gamepad, Goodix touchscreen and dedicated Back input exercised clip editing, the mixer, exit confirmation and return to BananaOS. The normal application opened ALSA at 48 kHz with a 512-frame buffer. The firmware did not expose an ALSA sequencer endpoint in this test.
+
+In the 380-event Performance probe, time from the command to the first audio callback was 5.79 ms at the median, 9.50 ms at p95 and 10.24 ms at maximum. All 422 audio blocks in that probe met their render deadlines. The separate UI session reported 29,272 audio blocks, a worst render of 2.88 ms and zero render deadline misses. These timings end inside Relay. Acoustic latency requires a speaker measurement.
+
+An isolated copy of the published alpha 2 updater on the handheld offered alpha 3, waited for approval, downloaded it from GitHub and activated it on the next launch. Checksums matched for the test project, preset, recording, sample, template and settings before and after the update.
 
 ### Publishing an update
 
