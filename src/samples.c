@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "handheld.h"
 #include "interface.h"
 #include <SDL.h>
@@ -114,8 +115,9 @@ int load_sample_asset(const char *file, const char *name) {
 int resolve_sample(const char *name) {
     int id=sample_by_name(name);
     if(id>=0) return samples[id].pcm ? id : load_sample_asset(samples[id].path,samples[id].name);
+    char factory[4096];
     const char *base=name,*folder="samples";
-    if(!strncmp(name,"Factory/",8)) {folder="factory";base+=8;}
+    if(!strncmp(name,"Factory/",8)) {folder=relay_asset("factory",factory,sizeof factory);base+=8;}
     else if(!strncmp(name,"GB/",3)) {folder=grain_root(0);base+=3;}
     else if(!strncmp(name,"REC/",4)) {folder=grain_root(1);base+=4;}
     if(!*folder || !*base || *base=='.' || strchr(base,'/')) return -1;
@@ -162,7 +164,8 @@ int load_factory_sources(void) {
     for(int i=0;i<FACTORY_SOURCES;i++) {
         char path[128];
         snprintf(path,sizeof path,"factory/%s",factory_sources[i]+8);
-        if(load_sample_asset(path,factory_sources[i])<0) ok=0;
+        char full[4096];
+        if(load_sample_asset(relay_asset(path,full,sizeof full),factory_sources[i])<0) ok=0;
     }
     return ok;
 }

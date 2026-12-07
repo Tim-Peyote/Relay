@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "relay.h"
 #include <stdio.h>
 #include <string.h>
@@ -110,7 +111,8 @@ int make_template(Project *p, int id) {
     if (id >= SETUP_DNB) {
         char path[96];
         snprintf(path,sizeof path,"factory/templates/%s.rlt",templates[id].name);
-        if (!read_file(path,p)) return 0;
+        char full[4096];
+        if (!read_file(relay_asset(path,full,sizeof full),p)) return 0;
         clear_performance(p);
         snprintf(p->name,sizeof p->name,"Untitled");
         setup_performance(p,id);

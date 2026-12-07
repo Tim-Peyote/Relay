@@ -64,6 +64,30 @@ static void draw_touch_roll(const Meter *m,int h) {
 static void draw_surface(const Meter *m,int h,int page) {
     SurfaceLayout l=surface_layout(h);
     rect(0,0,1024,h,BG);
+    if(page==SURFACE_MIXER){
+        label_raw(28,24,3,TEXT,track_name(&song,ui.track));
+        txt(780,38,1,MUTED,"T%02d / MIX",ui.track+1);
+        for(int i=0;i<6;i++){
+            SDL_Rect strip=l.strips[i];int v=i==0?song.track[ui.track].level:i==1?song.track[ui.track].pan:*send_amount(ui.track,i-2);
+            if(i<2) label(30,strip.y+8,2,TEXT,mix_parameter(i));
+            else txt(30,strip.y+8,1,TEXT,"%c  %.15s",'A'+i-2,tr(device_label(song.returns[i-2].type,i-2)));
+            if(i==1) txt(30,strip.y+43,0,MUTED,"%+d",v-50);else txt(30,strip.y+43,0,MUTED,"%d%%",v);
+            control_slider(strip,v,100,i<2?CORAL:LIME);
+        }
+        box(l.mute,song.track[ui.track].mute?CORAL:PANEL);box(l.solo,song.track[ui.track].solo?LIME:PANEL);
+        label(l.mute.x+20,l.mute.y+20,2,song.track[ui.track].mute?INK:TEXT,"Mute");
+        label(l.solo.x+20,l.solo.y+20,2,song.track[ui.track].solo?INK:TEXT,"Solo");
+        return;
+    }
+    if(page==SURFACE_ENVELOPE){
+        Patch *p=&song.patch[selected_patch()];SDL_Point pts[5];envelope_points(l.envelope,p,pts);
+        label(28,22,3,TEXT,"Envelope");label_raw(28,86,1,MUTED,track_name(&song,ui.track));
+        box(l.prev,PANEL);box(l.next,PANEL);label(l.prev.x+14,l.prev.y+16,1,TEXT,"Prev");label(l.next.x+14,l.next.y+16,1,TEXT,"Next");
+        SDL_Color curve=color(LIME);SDL_SetRenderDrawColor(ren,curve.r,curve.g,curve.b,255);SDL_RenderDrawLines(ren,pts,5);
+        for(int i=1;i<5;i++)if(i!=3)rect(pts[i].x-10,pts[i].y-10,20,20,CORAL);
+        txt(45,h-77,2,TEXT,"A %d     D %d     S %d     R %d",p->attack,p->decay,p->sustain,p->release);
+        return;
+    }
     if(page==SURFACE_ROLL) {draw_touch_roll(m,h);return;}
     if(page==SURFACE_IDLE) {
         label(28,32,3,TEXT,"Relay");
@@ -101,11 +125,15 @@ static void draw_surface(const Meter *m,int h,int page) {
             Knob k[64];int n=studio_knobs(k);
             if(!n) {label(30,100,2,TEXT,"Choose a device");return;}
             int i=bound(ui.param,0,n-1);char value[160];knob_text(k[i],value,sizeof value);
-            txt(30,72,3,TEXT,"%.28s",k[i].label);
+            label(30,72,3,TEXT,k[i].label);
             box(l.prev,PANEL);box(l.next,PANEL);
             label(l.prev.x+28,l.prev.y+25,1,TEXT,"Prev");label(l.next.x+28,l.next.y+25,1,TEXT,"Next");
             txt(449,l.prev.y+25,1,MUTED,"%d / %d",i+1,n);
             txt(48,306,3,CORAL,"%.28s",value);
+            if(ui.page==INSTRUMENT && instrument_section()==2){
+                int id=selected_patch(),engine=song.patch[id].type;
+                if(engine==CHIP || engine==LADDER)oscillator_strip(&song,id,405,ui.osc);
+            }
             int raw,low,high;
             if(studio_slider(&raw,&low,&high,0,0)) control_slider(l.slider,raw-low,high-low,CORAL);
             else label(48,l.slider.y,2,MUTED,"Use the main editor");
@@ -190,6 +218,7 @@ static int capture_layout(SDL_Surface *surface,const char *name) {
     return snprintf(path,sizeof path,"%s/%s.bmp",dir,name)<(int)sizeof path && SDL_SaveBMP(surface,path)==0;
 }
 /* Exercise the normal two renderer paths in memory on firmware without SDL's dummy video driver. */
+static int layout_mismatch(int line){fprintf(stderr,"Layout mismatch at surface_draw.inc:%d\n",line);return 0;}
 int surface_render_check(int width,int height,int dual) {
     SDL_Surface *top=SDL_CreateRGBSurfaceWithFormat(0,dual==3?width*2:width,dual==2?height*2:height,32,SDL_PIXELFORMAT_ARGB8888);
     SDL_Surface *bottom=dual==1?SDL_CreateRGBSurfaceWithFormat(0,width,height,32,SDL_PIXELFORMAT_ARGB8888):NULL;
@@ -228,20 +257,41 @@ int surface_render_check(int width,int height,int dual) {
     studio_shortcut(SESSION);ui.track=TRACKS-1;ui.scene=SCENES-1;draw(&meter);draw_touch_window(&meter);
     int logical_w,logical_h;SDL_RenderGetLogicalSize(ren,&logical_w,&logical_h);
     ok=logical_w==(dual==3?2048:1024) && logical_h==(dual==2?1536:h);
-    if(dual==2 && !memcmp(top->pixels,(char*)top->pixels+(size_t)top->pitch*height,(size_t)top->pitch*height)) ok=0;
-    if(dual==1 && !memcmp(top->pixels,bottom->pixels,(size_t)top->pitch*top->h)) ok=0;
+    if(dual==2 && !memcmp(top->pixels,(char*)top->pixels+(size_t)top->pitch*height,(size_t)top->pitch*height)) ok=layout_mismatch(__LINE__);
+    if(dual==1 && !memcmp(top->pixels,bottom->pixels,(size_t)top->pitch*top->h)) ok=layout_mismatch(__LINE__);
     if(dual==2) {
+        studio_shortcut(MIXER);ui.track=3;draw(&meter);draw_touch_window(&meter);
+        if(surface_page()!=SURFACE_MIXER || !capture_layout(top,"dual-mixer"))ok=layout_mismatch(__LINE__);
+        Track *channel=&song.track[3];SDL_Rect pan=l.strips[1];
+        int x=pan.x+(pan.w-1)*channel->pan/100;
+        if(!surface_touch(SDL_FINGERDOWN,7,22,x,pan.y+7,&l,surface_page()) ||
+           !surface_touch(SDL_FINGERMOTION,7,22,pan.x+pan.w-1,pan.y+7,&l,surface_page()) || channel->pan!=100)ok=layout_mismatch(__LINE__);
+        ui.track=4;surface_validate();
+        if(surface_touch(SDL_FINGERMOTION,7,22,pan.x,pan.y+7,&l,surface_page()))ok=layout_mismatch(__LINE__);
+        int was=song.track[4].solo;
+        if(!surface_touch(SDL_FINGERDOWN,7,23,l.solo.x+20,l.solo.y+10,&l,surface_page()) || song.track[4].solo==was)ok=layout_mismatch(__LINE__);
+        studio_shortcut(INSTRUMENT);ui.instrument_open=EDIT_ENGINE;ui.rack=3;ui.panel=1;ui.param=0;
+        int id=selected_patch();song.patch[id].type=ANALOG;
+        char group[80];for(ui.rack=1;ui.rack<studio_rows();ui.rack++)if(!strcmp(studio_row(ui.rack,group,sizeof group),"Envelope"))break;
+        if(surface_page()!=SURFACE_ENVELOPE)ok=layout_mismatch(__LINE__);
+        SDL_Point pt[5];envelope_points(l.envelope,&song.patch[id],pt);
+        if(!surface_touch(SDL_FINGERDOWN,7,24,pt[2].x,pt[2].y,&l,surface_page()) ||
+           !surface_touch(SDL_FINGERMOTION,7,24,pt[2].x,l.envelope.y+16,&l,surface_page()) || song.patch[id].sustain<88)ok=layout_mismatch(__LINE__);
+        surface_cancel();
+        studio_shortcut(PROJECT);ui.field=16;relay_language=1;draw(&meter);draw_touch_window(&meter);
+        if(!capture_layout(top,"russian-settings"))ok=layout_mismatch(__LINE__);
+        relay_language=0;
         studio_shortcut(PROCESS);ui.track=3;ui.panel=1;ui.band=1;
         FxSlot *slot=edit_slot();slot->device.type=EQ_DEVICE;
         for(int i=0;i<4;i++) slot->eq[i]=(Band){15+i*24,i==1?14:18,40};
         draw(&meter);draw_touch_window(&meter);
-        if(!capture_layout(top,"dual-track-eq")) ok=0;
-        if(!surface_touch(SDL_FINGERDOWN,7,30,l.mode.x+20,l.mode.y+20,&l,surface_page()) || !surface_is_pinned()) ok=0;
+        if(!capture_layout(top,"dual-track-eq")) ok=layout_mismatch(__LINE__);
+        if(!surface_touch(SDL_FINGERDOWN,7,30,l.mode.x+20,l.mode.y+20,&l,surface_page()) || !surface_is_pinned()) ok=layout_mismatch(__LINE__);
         studio_shortcut(SESSION);ui.track=8;
-        if(surface_page()!=SURFACE_EQ || surface_eq().channel!=3) ok=0;
-        if(!surface_touch(SDL_FINGERDOWN,7,31,l.slider.x+l.slider.w-1,l.slider.y+15,&l,surface_page()) || slot->eq[1].q!=100) ok=0;
+        if(surface_page()!=SURFACE_EQ || surface_eq().channel!=3) ok=layout_mismatch(__LINE__);
+        if(!surface_touch(SDL_FINGERDOWN,7,31,l.slider.x+l.slider.w-1,l.slider.y+15,&l,surface_page()) || slot->eq[1].q!=100) ok=layout_mismatch(__LINE__);
         surface_replace_slot(slot);
-        if(surface_is_pinned() || surface_touch(SDL_FINGERMOTION,7,31,0,0,&l,surface_page())) ok=0;
+        if(surface_is_pinned() || surface_touch(SDL_FINGERMOTION,7,31,0,0,&l,surface_page())) ok=layout_mismatch(__LINE__);
         ui.track=2;ui.scene=0;ui.row=0;ui.scene_col=0;ui.rollnote=60;
         song.track[ui.track].free_mode=0;song.patch[song.track[ui.track].patch].type=ANALOG;
         snprintf(song.lane_name[ui.track],sizeof song.lane_name[ui.track],"Chords");
@@ -251,14 +301,14 @@ int surface_render_check(int width,int height,int dual) {
         for(int i=0;i<TRACKS;i++) {meter.queued[i]=-2;meter.active[i]=-1;}
         meter.active[ui.track]=0;meter.running=1;meter.position[ui.track]=2;meter.tick=3;
         draw(&meter);draw_touch_window(&meter);
-        if(surface_page()!=SURFACE_ROLL || !capture_layout(top,"dual-touch-roll")) ok=0;
+        if(surface_page()!=SURFACE_ROLL || !capture_layout(top,"dual-touch-roll")) ok=layout_mismatch(__LINE__);
         RollGrid grid=roll_grid(768);
         finger=(SDL_TouchFingerEvent){.type=SDL_FINGERDOWN,.touchId=7,.fingerId=11,
             .x=(grid.grid.x+3.5f*grid.grid.w/grid.columns)/1023.f,
             .y=.5f+.5f*(grid.grid.y+grid.grid.h*.5f/grid.rows)/767.f};
-        if(!handle_surface_event(&finger)) ok=0;
+        if(!handle_surface_event(&finger)) ok=layout_mismatch(__LINE__);
         finger.type=SDL_FINGERUP;
-        if(!handle_surface_event(&finger) || !song.clip[0][ui.track].steps[3].note) ok=0;
+        if(!handle_surface_event(&finger) || !song.clip[0][ui.track].steps[3].note) ok=layout_mismatch(__LINE__);
     }
 done:
     surface_cancel();release_graphics();

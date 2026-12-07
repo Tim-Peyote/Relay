@@ -86,7 +86,7 @@ static void home_draw(const Meter *m) {
             rect(24, y, 490, 53, sel ? LIME : PANEL);
 
         const char *name = home_item(i);
-        label(42, y + 9, 2, sel ? INK : TEXT, name);
+        label_raw(42,y+9,2,sel?INK:TEXT,!creating && i>0 && i<=project_count?name:tr(name));
         if (sel)
             label(473, y + 11, 1, INK, ">");
     }
@@ -95,7 +95,7 @@ static void home_draw(const Meter *m) {
     cover(544, 153, 455, 267, idx, accent);
     rect(544, 428, 455, 209, PANEL);
     const char *title = home_item(idx);
-    txt(561, 438, 2, TEXT, "%.20s", title);
+    label_raw(561,438,2,TEXT,!creating && idx>0 && idx<=project_count?title:tr(title));
     if (creating && idx < NTEMPLATES) {
         label(561, 501, 0, MUTED, templates[idx].description);
         txt(561, 550, 2, accent, "%d BPM", templates[idx].bpm);
@@ -338,6 +338,14 @@ void stage_draw(const Meter *m) {
     rect(0, 0, 1024, 50, PANEL);
     label(26, 7, 2, LIME, "Relay");
     if(!ui.library_only) txt(158, 15, 0, MUTED, "%.25s%s", song.name, ui.dirty ? " *" : "");
+    if(ui.modal==UPDATE_PROMPT){
+        label(28,78,3,TEXT,"Update Relay?");
+        label(29,190,1,MUTED,"Available version");
+        label_raw(29,242,3,TEXT,offered_version());
+        label(29,370,1,MUTED,"Download now. Install on next launch.");
+        label(29,425,1,MUTED,"Your projects and sounds stay on device.");
+        stagefoot("A  Update     B  Later","GitHub Releases");return;
+    }
     if(ui.modal==PERFORM) {
         if(recording() || record_failed()) label(395,15,0,CORAL,record_failed()?"REC ERROR":"REC WAV");
         if(!ui.fx_tab && deck_state()) txt(523,15,0,LIME,deck_state()==3?"FADE %d%%":deck_state()==2?"B WAIT":"B CUED",deck_percent());

@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "touch_roll.h"
 #include <stdlib.h>
 #include "interface.h"
@@ -23,7 +24,7 @@ enum {
 typedef struct {
     uint16_t x, y, w, h, advance;
 } Glyph;
-static Glyph glyph[4][95];
+static Glyph glyph[4][161];
 static SDL_Renderer *ren;
 static SDL_Texture *atlas;
 static SDL_Window *primary_window, *touch_window;
@@ -175,11 +176,12 @@ static void flush(void) {
         SDL_RenderGeometry(ren, atlas, verts, nv, NULL, 0);
     nv = 0;
 }
-static void label(int x, int y, int face, Color c, const char *str) {
+static void label_raw(int x, int y, int face, Color c, const char *str) {
     SDL_Color col = color(c);
-    for (const unsigned char *s = (const unsigned char *)str; *s; s++) {
-        Glyph g = glyph[face][(*s >= 32 && *s < 127 ? *s : '?') - 32];
-        if (*s != ' ') {
+    for (const unsigned char *s = (const unsigned char *)str; *s;) {
+        int index=next_glyph(&s);
+        Glyph g=glyph[face][index];
+        if (index) {
             float x1 = x + g.w, y1 = y + g.h, u = g.x / 1024.f, v = g.y / 1024.f,
                   u1 = (g.x + g.w) / 1024.f, v1 = (g.y + g.h) / 1024.f;
             SDL_Vertex q[4] = {{{x, y}, col, {u, v}},
@@ -195,17 +197,19 @@ static void label(int x, int y, int face, Color c, const char *str) {
         x += g.advance;
     }
 }
+static void label(int x,int y,int face,Color color,const char *s) {label_raw(x,y,face,color,tr(s));}
 static void txt(int x, int y, int f, Color c, const char *fmt, ...) {
     char s[150];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(s, sizeof s, fmt, args);
+    vsnprintf(s, sizeof s, tr(fmt), args);
     va_end(args);
-    label(x, y, f, c, s);
+    label_raw(x, y, f, c, s);
 }
 static int load_atlas(void) {
     SDL_RenderSetLogicalSize(ren, 1024, 768);
-    FILE *f = fopen("text.atlas", "rb");
+    char resolved[4096];
+    FILE *f = fopen(relay_asset("text.atlas",resolved,sizeof resolved), "rb");
     if (!f)
         return 0;
     size_t n = 1024 * 1024;
@@ -389,11 +393,11 @@ static void session(const Meter *m) {
         int face = 2;
         for (; face > 0; face--) {
             int width = 0;
-            for (const unsigned char *ch = (const unsigned char *)name; *ch; ch++)
-                width += glyph[face][(*ch >= 32 && *ch < 127 ? *ch : '?') - 32].advance;
+            for (const unsigned char *ch = (const unsigned char *)name; *ch; )
+                width += glyph[face][next_glyph(&ch)].advance;
             if (width <= pitch-14) break;
         }
-        label(x + 5, 161, face, TEXT, name);
+        label_raw(x + 5, 161, face, TEXT, name);
         bar(x + 5, 198, pitch-17, m->channels[t].level * 2.7f, LIME);
     }
     for (int i = 0; i < rows; i++) {
@@ -568,8 +572,10 @@ static void inspector(const Meter *m) {
         label(left + 15, y + 7, 2, sel ? TEXT : MUTED, f.label);
         char val[128];
         value_text(val, sizeof val, f);
-        if (strlen(val) > 21) {
-            memcpy(val + 18, "...", 4);
+        const unsigned char *cursor=(const unsigned char *)val;
+        for(int count=0;*cursor;count++){
+            if(count==19 && strlen((const char *)cursor)>3){memcpy((char *)cursor,"...",4);break;}
+            next_glyph(&cursor);
         }
         label(left + 350, y + 12, 0, sel ? LIME : TEXT, val);
         if (sel && f.value)
@@ -631,7 +637,7 @@ static void inspector(const Meter *m) {
         int master = ui.page == PROCESS && ui.master_bus;
         if (master) label(x, 169, 0, MUTED, "STEREO BUS");
         else txt(x, 169, 0, MUTED, "CHANNEL  /  %02d", ui.track + 1);
-        label(x, 202, 2, TEXT, master ? "Master" : track_name(&song, ui.track));
+        label_raw(x,202,2,TEXT,master?tr("Master"):track_name(&song,ui.track));
         if (ui.page == PROCESS) {
             if (ui.field > 0 && ui.field <= 6) {
                 int slot = (ui.field - 1)/3;
@@ -701,6 +707,12 @@ static void inspector(const Meter *m) {
                                     : MUTED,
                 "%02d   S%02d   %2d bar", i + 1, song.order[i] + 1, song.bars[i]);
         }
+    } else if(ui.page==PROJECT && ui.field>=13) {
+        label(x,168,0,MUTED,"SETTINGS");
+        label_raw(x,211,2,TEXT,"Relay " RELAY_BUILD);
+        label(x,299,1,LIME,update_status());
+        label(x,384,0,MUTED,"Install on next launch");
+        label(x,423,0,MUTED,"Projects stay on device");
     } else {
         label(x, 168, 0, MUTED, "PROJECT STORAGE");
         txt(x, 202, 2, TEXT, "%.15s", song.name);

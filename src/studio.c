@@ -47,6 +47,10 @@ static int instrument_groups(int *list) {
     for(int j=0;j<7;j++) if(present[order[j]]) list[count++]=order[j];
     return count;
 }
+int instrument_section(void) {
+    int ids[7],count=instrument_groups(ids);
+    return ids[bound(ui.rack,0,count-1)];
+}
 int studio_rows(void) {
     int list[7];
     if(ui.page==INSTRUMENT) return instrument_groups(list);

@@ -1,14 +1,15 @@
 #pragma once
 #include "interface.h"
 
-enum { SURFACE_IDLE, SURFACE_LIVE, SURFACE_EQ, SURFACE_PARAMETER, SURFACE_ROLL };
-enum { PAD_FIRST = 1, PAD_LAST = 6, LIVE_XY, LIVE_FADER, LIVE_MODE, EQ_GRAPH, EQ_Q, PARAM_SLIDER, PARAM_PREV, PARAM_NEXT, EQ_PIN, SHOW_NOTES };
+enum { SURFACE_IDLE, SURFACE_LIVE, SURFACE_EQ, SURFACE_PARAMETER, SURFACE_ROLL, SURFACE_MIXER, SURFACE_ENVELOPE };
+enum { PAD_FIRST = 1, PAD_LAST = 6, LIVE_XY, LIVE_FADER, LIVE_MODE, EQ_GRAPH, EQ_Q, PARAM_SLIDER, PARAM_PREV, PARAM_NEXT, EQ_PIN, SHOW_NOTES, MIX_LEVEL, MIX_PAN, MIX_SEND_A, MIX_SEND_B, MIX_SEND_C, MIX_SEND_D, MIX_MUTE, MIX_SOLO, ENV_HANDLE };
 typedef struct {
-    SDL_Rect pads[6], xy, fader, mode, graph, slider, prev, next;
+    SDL_Rect pads[6], xy, fader, mode, graph, slider, prev, next, strips[6], mute, solo, envelope;
 } SurfaceLayout;
 
 SurfaceLayout surface_layout(int height);
 int surface_page(void);
+void envelope_points(SDL_Rect box,const Patch *patch,SDL_Point points[5]);
 int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
                   int x, int y, const SurfaceLayout *layout, int page);
 void surface_cancel(void);

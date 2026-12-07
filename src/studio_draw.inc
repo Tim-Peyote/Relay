@@ -426,7 +426,7 @@ static void instrument_preview(int engine,int preset,int row,int count,int bank)
     }
     txt(409,453,0,MUTED,personal?"USER PRESET     %02d / %02d":bank?"FACTORY PRESET     %02d / %02d":"PRESETS     %02d / %02d    <  >",row+1,count);
     if(bank && !personal) txt(838,453,0,MUTED,"%s",role_names[preset_role(preset)]);
-    label(405,483,personal?2:3,TEXT,personal?user_name(row):preset_name(preset));
+    label_raw(405,483,personal?2:3,TEXT,personal?user_name(row):preset_name(preset));
     int elapsed=(int32_t)(SDL_GetTicks()-ui.cue_started);
     int playing=ui.cue_started && elapsed>=0 && elapsed<1536;
     rect(405,557,586,83,CELL);
@@ -455,7 +455,7 @@ static void engine_picker(void) {
         int loaded=personal?!strcmp(user_name(i),song.user_sound[id]):bank?patch_preset(&song,id)==ids[i]:song.patch[id].type==engine_order[i];
         rect(26,y,342,50,focus?CELL:PANEL);
         if(focus) rect(26,y,5,50,CORAL);
-        label(43,y+8,personal && strlen(user_name(i))>16?1:2,focus?TEXT:MUTED,personal?user_name(i):bank?preset_name(ids[i]):engines[engine_order[i]]);
+        label_raw(43,y+8,personal && strlen(user_name(i))>16?1:2,focus?TEXT:MUTED,personal?user_name(i):bank?preset_name(ids[i]):engines[engine_order[i]]);
         if(bank && !personal && preset_pinned(ids[i])) {
             rect(325,y+18,9,11,CORAL);rect(328,y+29,3,7,CORAL);
         }

@@ -8,6 +8,7 @@ static HandheldPad pad={.id=-1};
 static int hat_key=-1, shift_fx, shift_used, shift_key=-1, jog;
 static int held=-1, selectdown, selectused, axisengaged[6], trigger_down[2];
 static Uint32 last_jog, repeat_at;
+static int had_jog;
 static int digital_axes[2];
 
 static int key(SDL_Keycode k) {
@@ -223,10 +224,12 @@ int controls_event(SDL_Event e) {
     }
     if (k >= 0) {
         dispatch(k);
-        SDL_LockAudioDevice(device);
-        if(modal!=ui.modal || fx_tab!=ui.fx_tab || xy!=ui.xy || punch!=ui.punch || !surface_available()) surface_cancel();
-        else surface_validate();
-        SDL_UnlockAudioDevice(device);
+        if(surface_has_contacts()) {
+            SDL_LockAudioDevice(device);
+            if(modal!=ui.modal || fx_tab!=ui.fx_tab || xy!=ui.xy || punch!=ui.punch || !surface_available()) surface_cancel();
+            else surface_validate();
+            SDL_UnlockAudioDevice(device);
+        }
         redraw = 1;
     }
     return redraw;
@@ -234,12 +237,15 @@ int controls_event(SDL_Event e) {
 int controls_tick(Uint32 now) {
     int redraw=0;
     if(ui.modal!=PERFORM || !ui.fx_tab || shift_fx) jog=0;
-    SDL_LockAudioDevice(device);
-    if(surface_has_contacts()) {
-        if(surface_available()) surface_validate();else surface_cancel();
+    int moving=abs(jog)>=5500;
+    int contacts=surface_has_contacts();
+    if(contacts || moving || had_jog) {
+        SDL_LockAudioDevice(device);
+        if(contacts){if(surface_available()) surface_validate();else surface_cancel();}
+        if(moving || had_jog) deck_stick(jog,(int)(now-last_jog));
+        SDL_UnlockAudioDevice(device);
     }
-    deck_stick(jog,(int)(now-last_jog));
-    SDL_UnlockAudioDevice(device);
+    had_jog=moving;
     last_jog=now;
     if (ui.modal != PADS && held >= 0 && (int32_t)(now - repeat_at) >= 0) {
         dispatch(held);

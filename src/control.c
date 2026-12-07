@@ -1,3 +1,4 @@
+#include "settings.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -392,11 +393,17 @@ int fields(Field *fs) {
         F("Save as template", NULL, 0, 0, ACT);
         F("Rename project", NULL, 0, 0, ACT);
         F("Display theme", NULL, 0, 2, NUM);
+        F("Language",NULL,0,1,NUM);
+        F("Auto-check updates",NULL,0,1,NUM);
+        F("Check for updates",NULL,0,0,ACT);
     }
 #undef F
     return n;
 }
 void value_text(char *buf, int cap, Field f) {
+    if(!strcmp(f.label,"Language")) {snprintf(buf,cap,"%s",relay_language?"Русский":"English");return;}
+    if(!strcmp(f.label,"Auto-check updates")) {snprintf(buf,cap,"%s",automatic_updates?"On":"Off");return;}
+    if(!strcmp(f.label,"Check for updates")) {snprintf(buf,cap,"%s",update_status());return;}
     if (!strcmp(f.label, "Display theme")) {
         snprintf(buf, cap, "%s", (const char *[]){"Phosphor", "Studio / Ivory", "Midnight"}[ui_skin]);
         return;
@@ -887,6 +894,19 @@ void inspector_action(int k) {
         return;
     }
     Field v = f[ui.field];
+    if(ui.page==PROJECT && (!strcmp(v.label,"Language") || !strcmp(v.label,"Auto-check updates"))) {
+        int id=!strcmp(v.label,"Language")?PREF_LANGUAGE:PREF_AUTO;
+        if(k==A || k==LEFT || k==RIGHT) {
+            int old=id==PREF_LANGUAGE?relay_language:automatic_updates;
+            SDL_UnlockAudioDevice(device);int ok=settings_change(id,k==A?!old:k==RIGHT);SDL_LockAudioDevice(device);
+            if(!ok) notice("Cannot save settings");
+        }
+        return;
+    }
+    if(ui.page==PROJECT && !strcmp(v.label,"Check for updates")) {
+        if(k==A) {SDL_UnlockAudioDevice(device);settings_check(0);SDL_LockAudioDevice(device);}
+        return;
+    }
     if (v.kind == FX_TARGET) {
         if (k == A) ui.master_bus ^= 1;
         if (k == LEFT || k == RIGHT) ui.master_bus = k == RIGHT;
@@ -1074,6 +1094,10 @@ void inspector_action(int k) {
     }
 }
 void input(int k) {
+    if(ui.modal==UPDATE_PROMPT){
+        if(k==A || k==B){ui.modal=NONE;if(k==A){SDL_UnlockAudioDevice(device);settings_accept();SDL_LockAudioDevice(device);}}
+        return;
+    }
     if(cue_loading() && ui.modal==PERFORM && (k==MENU || k>=QUICK_MIX)) return;
     if(k>=QUICK_MIX && k<=NEXT_TRACK) {
         if(ui.modal!=NONE && ui.modal!=PERFORM) return;

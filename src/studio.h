@@ -14,6 +14,7 @@ int bank_cursor(const int *ids,int count);
 FxSlot *edit_slot(void);
 const char *device_label(int type,int bus);
 int studio_rows(void);
+int instrument_section(void);
 const char *studio_row(int row,char *buf,int cap);
 int studio_knobs(Knob *out);
 void knob_text(Knob k,char *buf,int cap);

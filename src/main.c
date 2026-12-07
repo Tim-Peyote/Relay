@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "handheld.h"
 #include "live_surface.h"
 #include "user_presets.h"
@@ -343,6 +344,7 @@ static int load_library(void *unused,SDL_atomic_t *phase) {
     return 1;
 }
 int main(int argc, char **argv) {
+    settings_boot_init();
     handheld_init();
     if(argc==2 && !strcmp(argv[1],"--device-info")) {
         printf("Relay " RELAY_BUILD " | %s\n",handheld_name());
@@ -366,6 +368,8 @@ int main(int argc, char **argv) {
     __asm__ volatile("msr fpcr, %0" :: "r"(fp_control));
 #endif
     frequency = SDL_GetPerformanceFrequency();
+    if(argc==2 && (!strcmp(argv[1],"--setcheck") || !strcmp(argv[1],"--stage-soak"))) {extern int setcheck(int);return setcheck(!strcmp(argv[1],"--stage-soak"))?0:2;}
+    if(argc==2 && !strcmp(argv[1],"--settingscheck")) {extern int settings_check_run(void);return settings_check_run()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--surfacecheck")) return surface_check()?0:2;
     if(argc==2 && !strcmp(argv[1],"--performancecheck")) {extern int performance_check(void);return performance_check()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--livecheck")) {extern int livecheck(void);return livecheck()?0:2;}
@@ -437,6 +441,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "%s\n", SDL_GetError());
         return 1;
     }
+    settings_load();
     FILE *prefs = fopen("theme.pref", "r");
     if (prefs) {
         int skin = 0;
@@ -489,7 +494,7 @@ int main(int argc, char **argv) {
         if (project_slots[i] == ui.slot) ui.homepos = i + 1;
     midi_init(1);
     SDL_PauseAudioDevice(device, 0);
-    int redraw=1;
+    int redraw=1,boot_ready=0;
     uint32_t next=0;
     while (!ui.quit) {
         SDL_Event e;
@@ -499,6 +504,7 @@ int main(int argc, char **argv) {
         if(poll_cue_load(0)) redraw=1;
         midi_poll();
         uint32_t now = SDL_GetTicks();
+        redraw |= settings_poll();
         redraw |= controls_tick(now);
         if (redraw || (int32_t)(now - next) >= 0) {
             Meter m;
@@ -508,6 +514,7 @@ int main(int argc, char **argv) {
             SDL_UnlockAudioDevice(device);
             draw(&m);
             draw_touch_window(&m);
+            if(!boot_ready) {boot_ready=1;settings_boot_ready();}
             int audition=ui.page==INSTRUMENT && ui.cue_started && now-ui.cue_started<1536;
             next = now + (m.running || audition ? 42 : 150);
             redraw = 0;
@@ -526,6 +533,7 @@ int main(int argc, char **argv) {
         }
         SDL_Delay(4);
     }
+    settings_stop();
     if (recording())
         record_stop();
     SDL_PauseAudioDevice(device, 1);

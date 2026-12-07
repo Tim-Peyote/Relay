@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "relay.h"
 #include "factory_cues.h"
 #include <math.h>
@@ -76,7 +77,7 @@ void cue_trace(const int16_t *pcm,CueTrace *trace) {
     for(int b=0;b<CUE_BINS;b++) trace->cycle[b]=127*pcm[start+b]/maximum;
 }
 int read_factory_cues(void) {
-    FILE *f=fopen(path,"rb");
+    char resolved[4096];FILE *f=fopen(relay_asset(path,resolved,sizeof resolved),"rb");
     if(!f) return 0;
     char header[8];uint32_t count=0;
     int ok=fread(header,1,8,f)==8 && !memcmp(header,"RELAYCU1",8) &&

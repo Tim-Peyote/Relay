@@ -8,4 +8,4 @@ for f in /tmp/stay_awake /tmp/stay_alive; do
     if [ ! -e "$f" ]; then echo 1 > "$f" && flags="$flags $f"; fi
 done
 trap 'for f in $flags; do rm -f "$f"; done' EXIT
-./relay > relay.log 2>&1
+./relay-update launch "$@" > relay.log 2>&1

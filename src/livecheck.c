@@ -158,14 +158,19 @@ int livecheck(void) {
 
 typedef struct {
     unsigned command,seen,blocks,late,edges,fading;
-    Uint64 pressed;
+    Uint64 pressed,submitted,previous_callback;
+    double lock_max,work_max,callback_max,gap_max,edge_ms[380];
     double slowest,edge_max;
     float peak;
 } PerformanceProbe;
 static void performance_audio(void *arg,Uint8 *stream,int bytes) {
     PerformanceProbe *p=arg;
     Uint64 now=SDL_GetPerformanceCounter(),hz=SDL_GetPerformanceFrequency();
+    if(p->previous_callback)p->gap_max=fmax(p->gap_max,(now-p->previous_callback)*1000./hz);
+    p->previous_callback=now;
     if(p->seen!=p->command) {
+        p->callback_max=fmax(p->callback_max,(now-p->submitted)*1000./hz);
+        if(p->edges<380)p->edge_ms[p->edges]=(now-p->pressed)*1000./hz;
         p->edge_max=fmax(p->edge_max,(now-p->pressed)*1000./hz);
         p->edges++;p->seen=p->command;
     }
@@ -183,6 +188,7 @@ static int perform_edges(PerformanceProbe *p,int edges) {
         poll_cue_load(0);finish_deck_warm(0);
         Uint64 start=SDL_GetPerformanceCounter();
         SDL_LockAudioDevice(device);
+        Uint64 acquired=SDL_GetPerformanceCounter();
         deck_sync();
         int ok=1;
         if(i%2) {quick_punch_release();ok=!live_held() && !master_y;}
@@ -190,7 +196,10 @@ static int perform_edges(PerformanceProbe *p,int edges) {
             ok=quick_punch_key(keys[(i/2)%6]) && live_held() && master_y>0;
         }
         unsigned next=++p->command;
-        p->pressed=start;
+        p->pressed=start;p->submitted=SDL_GetPerformanceCounter();
+        double ms=1000./SDL_GetPerformanceFrequency();
+        p->lock_max=fmax(p->lock_max,(acquired-start)*ms);
+        p->work_max=fmax(p->work_max,(p->submitted-acquired)*ms);
         SDL_UnlockAudioDevice(device);
         CHECK(ok);
         for(int j=0;j<150;j++) {
@@ -211,6 +220,7 @@ static int wait_cued(void) {
     }
     return 0;
 }
+static int compare_latency(const void *a,const void *b) {double x=*(const double*)a,y=*(const double*)b;return (x>y)-(x<y);}
 int performance_check(void) {
     char dir[]="/tmp/relay-performance-XXXXXX",original[512];
     CHECK(getcwd(original,sizeof original) && mkdtemp(dir) && !chdir(dir));
@@ -248,6 +258,9 @@ int performance_check(void) {
     CHECK(perform_edges(&p,36));
     SDL_PauseAudioDevice(device,1);
     CHECK(deck_state()==0 && ui.loadedslot==1 && !master_y && p.peak>.001f && p.fading>30 && p.edges==380);
+    qsort(p.edge_ms,p.edges,sizeof p.edge_ms[0],compare_latency);
+    printf("Punch ms: median %.3f, p95 %.3f, max %.3f. Max lock wait %.3f, edit %.3f, next callback %.3f, callback gap %.3f.\n",
+           p.edge_ms[p.edges/2],p.edge_ms[(p.edges*95+99)/100-1],p.edge_max,p.lock_max,p.work_max,p.callback_max,p.gap_max);
     printf("PASS hardware performance: %u punch press/release edges during background cue, auto and manual fades; command to first audio callback max %.3f ms.\n",p.edges,p.edge_max);
     printf("PASS deck handoff A to B and manual return from %d%% to B; %u mixed-deck blocks, render max %.3f ms, over deadline %u/%u.\n",target,p.fading,p.slowest,p.late,p.blocks);
     SDL_CloseAudioDevice(device);device=0;decks_close();SDL_Quit();

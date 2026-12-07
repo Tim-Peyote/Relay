@@ -5,4 +5,4 @@ cd "$(dirname "$0")"
 export RELAY_PROFILE
 : "${SDL_AUDIODRIVER:=alsa}"
 export SDL_AUDIODRIVER
-exec ./relay "$@"
+exec ./relay-update launch "$@"
