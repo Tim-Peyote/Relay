@@ -20,6 +20,8 @@ extern char library_slots[32][21];
 void library_refresh(void);
 void start_live_draft(const Project *p,int slot);
 int finish_live_draft(void);
+typedef struct { uint16_t tracks[SCENES]; int clips; } LibraryPatternMap;
+extern LibraryPatternMap library_patterns[32];
 extern int project_slots[32], project_count;
 extern int library_bpm[32], has_deleted, has_drafts;
 int available_slot(void);

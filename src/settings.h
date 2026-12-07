@@ -1,8 +1,14 @@
 #pragma once
 #include <stddef.h>
 
-enum { PREF_LANGUAGE, PREF_AUTO, PREF_CHECK };
+enum { PREF_THEME, PREF_LANGUAGE, PREF_AUTO, PREF_CHECK, PREF_COUNT };
 extern int relay_language, automatic_updates;
+extern const char *const preference_names[PREF_COUNT];
+const char *preference_option(int key,int option);
+int preference_current(int key);
+void settings_open(void);
+void preference_apply(int key,int option);
+void settings_input(int key);
 void settings_load(void);
 int settings_change(int key,int next);
 const char *offered_version(void);

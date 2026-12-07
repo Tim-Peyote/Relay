@@ -163,6 +163,8 @@ int controls_event(SDL_Event e) {
             request_exit();
             k = -1;
             redraw = 1;
+        } else if(selectdown && k==MENU) {
+            selectused=1;held=-1;k=OPEN_SETTINGS;
         } else if(handheld_model==RG_DS_PLUS && k==MENU) {
             request_exit();k=-1;redraw=1;
         } else if(selectdown && ui.modal==PERFORM && !cue_loading() && (ui.fx_tab || ui.xy) &&

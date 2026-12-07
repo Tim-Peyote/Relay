@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.4)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.5)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -18,6 +18,14 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 | Blend another project | On Decks, Y opens the project picker. Once the incoming deck is ready, use ←/→ for five-point moves or SELECT + ←/→ for single-point moves. A starts the timed fade. A mapped analog stick can ride the fader continuously. |
 | Perform by touch | Touch a pad, drag X/Y to shape the effect, or drag the fader from its handle. Punch and Toggle are available. The fader engages where you pick it up. |
 
+## Browse by touch on RG DS Plus
+
+The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. An empty library shows factory starters, with Empty Session first. Tap **My templates** for saved setups. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
+
+| Touch library | Application settings |
+| --- | --- |
+| [![Factory starters on the lower display](../preview/rg-ds-plus-project-library.png)](../preview/rg-ds-plus-project-library.png) | [![Russian interface and update controls on the two-display layout](../preview/rg-ds-plus-settings.png)](../preview/rg-ds-plus-settings.png) |
+
 ## Edit below the Session
 
 Select a clip with the D-pad. The lower display follows the clip. Touch **Live FX** to play effects and **Notes** to return. The scene-launch column gives the lower screen to Performance.
@@ -33,9 +41,13 @@ Open Mixer and select a track. The lower display follows the channel with level,
 
 ## Language and updates
 
-In a project, open **FILE** and scroll below **Display theme**. Choose **Language** for English or Russian. **Auto-check updates** controls a daily background check. **Check for updates** checks immediately on Wi-Fi. Both paths use the GitHub release for the installed package and firmware architecture. A preview accepts a newer preview or stable version. A stable build accepts stable releases.
+**SET** opens Relay’s application settings from the main tab strip. Press **Select + Menu** (on RG DS Plus, **Select + F**) inside an instrument, piano roll or mixer to open Settings directly. **B** returns to the editor and selection you left. From Projects, choose **Settings**, tap its button on the lower display, or press **Select**. A project can keep playing while Settings is open.
 
-Relay shows the available version. **A (Update)** downloads it and verifies its SHA-256 against the GitHub release asset. **B (Later)** returns to the project. During a set the automatic check only shows a notice. Open FILE to review the offer. A downloaded version starts on the next launch. If it fails before opening its interface and audio output, the next launch uses the last working version.
+**Interface** contains the display theme and language. **Updates** contains the daily automatic check and **Check for updates**. Both use the GitHub release for your installed package and architecture. A preview accepts a newer preview or stable version. A stable build accepts stable releases.
+
+Relay shows the available version. **A (Update)** downloads it and verifies its SHA-256 against the GitHub release asset. **B (Later)** returns to Settings. An automatic check during a set only shows a notice. A downloaded version starts on the next launch. If it fails before opening its interface and audio output, the next launch uses the last working version.
+
+On **021 alpha 2–4**, open **FILE → Check for updates** once to get this version.
 
 The updater stages program files, fonts, licenses and factory sounds in `.relay-updates/`. Projects, drafts, recordings, user samples, templates, presets, exported packs and settings stay in the application folder. Start Relay through its launcher for update activation. Builds up to 021 alpha 1 need a one-time manual installation of this updater. When upgrading an existing folder, copy `relay`, `relay-update`, `release.id`, `launch.sh`, `text.atlas`, `factory/` and `licenses/` from the package for that device. On BananaOS the entry lives in `store/tiles/Relay.sh`.
 
@@ -46,7 +58,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.4/Relay-021-alpha4-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.5/Relay-021-alpha5-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

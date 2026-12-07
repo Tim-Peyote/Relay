@@ -426,6 +426,7 @@ static int library_navigation_checks(void) {
     PROVE(save_slot(0, &a));
     b = a;
     b.bpm = 134;
+    b.clip[SCENES-1][TRACKS-1].length=16;
     PROVE(save_slot(1, &b));
     new_session(&b, 1);
     scene_launch(0);
@@ -433,6 +434,8 @@ static int library_navigation_checks(void) {
     render(pcm,512);
     PROVE(deck_cue(&b, 1));
     stage_home();
+    PROVE(library_patterns[0].clips==0 && library_patterns[1].clips==1 &&
+          library_patterns[1].tracks[SCENES-1]==(1u<<(TRACKS-1)));
     PROVE(ui.homepos == 2 && library_bpm[0] == 112 && library_bpm[1] == 134);
     input(X); input(B);
     PROVE(ui.modal == HOME && slot_exists(1));

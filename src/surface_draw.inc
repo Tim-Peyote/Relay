@@ -61,58 +61,7 @@ static void draw_touch_roll(const Meter *m,int h) {
     label(28,h-77,1,MUTED,"Velocity");
     control_slider(g.velocity,voice>=0?roll_display_velocity(ui.row,voice):0,127,voice>=0?CORAL:LINE);
 }
-// Physical controls and the touch dock use the same project and save dialogs.
-static int dock_page(void) {
-    return ui.modal==HOME && !ui.cue_library ? HOME :
-           ui.modal==EXIT_APP ? EXIT_APP :
-           ui.modal==RENAME && ui.rename_kind==NAME_SAVE_EXIT ? RENAME :
-           ui.modal==UPDATE_PROMPT ? UPDATE_PROMPT : 0;
-}
-static SDL_Rect dock_button(int i,int h) {
-    return (SDL_Rect){32+(i%2)*488,h-326+(i/2)*139,472,119};
-}
-static const char *dock_label(int page,int i) {
-    if(page==HOME) {
-        const char *labels[]={"Previous","Next","Open selection","Exit Relay"};
-        return labels[i];
-    }
-    if(i==0) return page==UPDATE_PROMPT?"Update":page==RENAME?"Save and exit":ui.dirty?"Save and exit":"Exit Relay";
-    if(i==1) return page==UPDATE_PROMPT?"Later":"Back";
-    return page==EXIT_APP && i==2 && ui.dirty?"Discard changes":NULL;
-}
-static void draw_dock(int page,int h) {
-    label(32,34,2,MUTED,page==HOME?"Projects":page==UPDATE_PROMPT?"Update":"Relay");
-    rect(32,114,960,2,LINE);
-    const char *title=page==HOME?home_item(ui.homepos):page==RENAME?ui.editname:page==UPDATE_PROMPT?offered_version():"Exit Relay";
-    int own=page==RENAME || (page==HOME && !ui.homecat && ui.homepos>0 && ui.homepos<=project_count);
-    label_raw(32,180,3,TEXT,own?title:tr(title));
-    for(int i=0;i<4;i++) {
-        const char *name=dock_label(page,i);
-        if(!name)continue;
-        SDL_Rect r=dock_button(i,h);
-        box(r,CELL);rect(r.x,r.y,5,r.h,(page==HOME?i==2:i==0)?LIME:LINE);
-        label(r.x+18,r.y+39,2,TEXT,name);
-    }
-}
-static int dock_touch(const SDL_TouchFingerEvent *f,int x,int y,int h,int page) {
-    static SDL_FingerID owner;
-    static int held=-1,original;
-    int hit=-1;
-    SDL_Point point={x,y};
-    for(int i=0;i<4;i++) {
-        SDL_Rect r=dock_button(i,h);
-        if(dock_label(page,i) && SDL_PointInRect(&point,&r)) hit=i;
-    }
-    if(f->type==SDL_FINGERDOWN) {owner=f->fingerId;held=hit;original=page;return 1;}
-    if(f->type!=SDL_FINGERUP || owner!=f->fingerId) return 1;
-    int fire=hit>=0 && hit==held && page==original;held=-1;
-    if(!fire) return 1;
-    if(page==HOME) {
-        if(hit==3) request_exit(); else stage_input(hit==0?UP:hit==1?DOWN:A);
-    } else if(page==UPDATE_PROMPT) input(hit==0?A:B);
-    else stage_input(hit==1?B:hit==2?X:page==RENAME?START:A);
-    return 1;
-}
+#include "library_touch.inc"
 static void draw_surface(const Meter *m,int h,int page) {
     SurfaceLayout l=surface_layout(h);
     rect(0,0,1024,h,BG);
@@ -332,9 +281,23 @@ int surface_render_check(int width,int height,int dual) {
         if(!surface_touch(SDL_FINGERDOWN,7,24,pt[2].x,pt[2].y,&l,surface_page()) ||
            !surface_touch(SDL_FINGERMOTION,7,24,pt[2].x,l.envelope.y+16,&l,surface_page()) || song.patch[id].sustain<88)ok=layout_mismatch(__LINE__);
         surface_cancel();
-        studio_shortcut(PROJECT);ui.field=16;relay_language=1;draw(&meter);draw_touch_window(&meter);
+        ui.modal=HOME;ui.homecat=1;ui.homepos=0;ui.library_only=1;ui.message_until=0;
+        draw(&meter);draw_touch_window(&meter);
+        if(!capture_layout(top,"dual-project-library"))ok=layout_mismatch(__LINE__);
+        SDL_TouchFingerEvent tap={.type=SDL_FINGERDOWN,.touchId=7,.fingerId=27,.x=.88f,.y=.5f+.5f*700/767.f};
+        handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
+        if(ui.homepos!=DOCK_CARDS || ui.homecat!=1)ok=layout_mismatch(__LINE__);
+        tap.x=.84f;tap.y=.5f+.5f*61/767.f;tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);
+        tap.x=.64f;tap.type=SDL_FINGERMOTION;handle_surface_event(&tap);
+        tap.x=.84f;tap.type=SDL_FINGERUP;handle_surface_event(&tap);
+        if(ui.modal!=HOME)ok=layout_mismatch(__LINE__);
+        tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
+        if(ui.modal!=APP_SETTINGS)ok=layout_mismatch(__LINE__);
+        ui.preference=PREF_CHECK;relay_language=1;draw(&meter);draw_touch_window(&meter);
         if(!capture_layout(top,"russian-settings"))ok=layout_mismatch(__LINE__);
-        relay_language=0;
+        tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
+        if(ui.modal!=HOME || ui.homepos!=DOCK_CARDS)ok=layout_mismatch(__LINE__);
+        relay_language=0;ui.library_only=0;ui.modal=NONE;
         studio_shortcut(PROCESS);ui.track=3;ui.panel=1;ui.band=1;
         FxSlot *slot=edit_slot();slot->device.type=EQ_DEVICE;
         for(int i=0;i<4;i++) slot->eq[i]=(Band){15+i*24,i==1?14:18,40};

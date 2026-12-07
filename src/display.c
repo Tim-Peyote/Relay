@@ -197,6 +197,19 @@ static void label_raw(int x, int y, int face, Color c, const char *str) {
         x += g.advance;
     }
 }
+static void label_fit(int x,int y,int face,Color color,const char *name,int width) {
+    char text[256];
+    const unsigned char *start=(const unsigned char *)name,*end=start,*cursor=start;
+    while(*cursor) {
+        int g=next_glyph(&cursor);
+        width-=glyph[face][g].advance;
+        if(width<0 || (size_t)(cursor-start)>=sizeof text) break;
+        end=cursor;
+    }
+    size_t n=end-start;
+    memcpy(text,name,n);text[n]=0;
+    label_raw(x,y,face,color,text);
+}
 static void label(int x,int y,int face,Color color,const char *s) {label_raw(x,y,face,color,tr(s));}
 static void txt(int x, int y, int f, Color c, const char *fmt, ...) {
     char s[150];
@@ -368,12 +381,13 @@ static void header(const Meter *m,const char *title) {
     for (int i = 0; i < 4; i++)
         rect(908 + i * 19, 22, 13, 6, m->running && i == (int)(beat % 16) / 4 ? CORAL : LINE);
     label(25, 62, 3, TEXT, title ? title : ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE ? engines[song.patch[selected_patch()].type] : ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET ? "Presets" : pages[ui.page]);
-    const char *shortnames[] = {"LIVE","STEP","INST","FX","SEQ","MIX","SEND","MSTR","FILE"};
+    const char *shortnames[] = {"LIVE","STEP","INST","FX","SEQ","MIX","SEND","MSTR","FILE","SET"};
+    int active=ui.modal==APP_SETTINGS?PREFERENCES:ui.page;
     for (int i = 0; i < PAGES; i++) {
-        int x = 392 + i * 63 + (i>=MIXER?36:0);
-        if(i==MIXER) rect(x-22,81,1,33,LINE);
-        label(x, 86, 0, ui.page == i ? LIME : FAINT, shortnames[i]);
-        if (i == ui.page)
+        int x=392+i*57+(i>=MIXER?20:0)+(i==PREFERENCES?22:0);
+        if(i==MIXER || i==PREFERENCES) rect(x-13,81,1,33,LINE);
+        label(x, 86, 0, active == i ? LIME : FAINT, shortnames[i]);
+        if (i == active)
             rect(x, 113, 39, 3, LIME);
     }
     rect(24, 130, 976, 1, LINE);
@@ -713,12 +727,6 @@ static void inspector(const Meter *m) {
                                     : MUTED,
                 "%02d   S%02d   %2d bar", i + 1, song.order[i] + 1, song.bars[i]);
         }
-    } else if(ui.page==PROJECT && ui.field>=13) {
-        label(x,168,0,MUTED,"SETTINGS");
-        label_raw(x,211,2,TEXT,"Relay " RELAY_BUILD);
-        label(x,299,1,LIME,update_status());
-        label(x,384,0,MUTED,"Install on next launch");
-        label(x,423,0,MUTED,"Projects stay on device");
     } else {
         label(x, 168, 0, MUTED, "PROJECT STORAGE");
         txt(x, 202, 2, TEXT, "%.15s", song.name);
@@ -794,7 +802,7 @@ static void overlays(void) {
             "F1  Mixer     F2  Track sends     MENU  Project",
             "L2/R2  Track     L3  Engines     R3  Live FX",
             "SELECT+L   Decks      SELECT+R   Master FX",
-            "SELECT+START   Exit Relay"};
+            "X   Settings       SELECT+START   Exit Relay"};
         for (int i = 0; i < (int)(sizeof help/sizeof *help); i++)
             label(196, 225 + i * 33, 1, i == 0 ? LIME : MUTED, help[i]);
     }
@@ -887,8 +895,8 @@ void draw(const Meter *m) {
         hint = "Up/down  Select     Left/right  Adjust     A  Open     B  Back";
     if (ui.modal == PADS)
         hint = "D-pad / ABXY  Play     START  Transport";
-    if (ui.modal == HELP || ui.modal == CONFIRM)
-        hint = "B  Back";
+    if (ui.modal == HELP) hint="X  Settings     B  Back";
+    if (ui.modal == CONFIRM) hint="B  Back";
     label(26, primary_height-68, 1, TEXT, hint);
     label(26, primary_height-30, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+Left / Right  Mute / Solo    SELECT+R  Performance":ui.page==MIXER || ui.page==PROCESS || ui.page==SENDS?(brick_controls?"F2  Track sends     L2/R2  Track     L/R  Pages":"D-pad  Edit     L/R  Pages     SELECT  Help"):"L/R  Pages      START  Transport      SELECT  Help");
     if ((int32_t)(ui.message_until - SDL_GetTicks()) > 0)

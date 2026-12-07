@@ -442,13 +442,6 @@ int main(int argc, char **argv) {
         return 1;
     }
     settings_load();
-    FILE *prefs = fopen("theme.pref", "r");
-    if (prefs) {
-        int skin = 0;
-        if (fscanf(prefs, "%d", &skin) == 1)
-            ui_skin = bound(skin, 0, 2);
-        fclose(prefs);
-    }
     SDL_ShowCursor(SDL_DISABLE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");

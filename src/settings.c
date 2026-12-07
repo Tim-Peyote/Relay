@@ -15,6 +15,7 @@ int relay_language,automatic_updates=1;
 static int ready_fd=-1, state,manual_check;
 static char offer_tag[64],offer_digest[80];
 static pid_t worker;
+static int settings_origin=HOME;
 enum { IDLE, BUSY, CURRENT, STAGED, NETWORK, FAILED, OTHER_CHECK, ROLLED_BACK, AVAILABLE, DOWNLOADING, STALE };
 
 const char *relay_asset(const char *relative,char *out,size_t cap) {
@@ -25,6 +26,12 @@ const char *relay_asset(const char *relative,char *out,size_t cap) {
 }
 void settings_load(void) {
     relay_language=0;automatic_updates=1;
+    FILE *theme=fopen("theme.pref","r");
+    if(theme) {
+        int value;
+        if(fscanf(theme,"%d",&value)==1) ui_skin=bound(value,0,2);
+        fclose(theme);
+    }
     FILE *f=fopen("settings.pref","r");
     if(!f) return;
     char line[64];while(fgets(line,sizeof line,f)) {
@@ -34,17 +41,62 @@ void settings_load(void) {
     fclose(f);
 }
 int settings_change(int key,int next) {
-    int lang=key==PREF_LANGUAGE?!!next:relay_language;
-    int aut=key==PREF_AUTO?!!next:automatic_updates;
-    if(lang==relay_language && aut==automatic_updates) return 1;
-    char tmp[]="settings.pref-XXXXXX";
-    int fd=mkstemp(tmp);if(fd<0) return 0;
+    int theme=key==PREF_THEME;
+    if(key<PREF_THEME || key>PREF_AUTO) return 0;
+    int value=bound(next,0,theme?2:1);
+    if(preference_current(key)==value) return 1;
+    const char *path=theme?"theme.pref":"settings.pref";
+    char tmp[40];
+    snprintf(tmp,sizeof tmp,"%s-XXXXXX",path);
+    int fd=mkstemp(tmp);
+    if(fd<0) return 0;
     FILE *f=fdopen(fd,"w");if(!f) {close(fd);unlink(tmp);return 0;}
-    int ok=fprintf(f,"language=%s\nauto=%d\n",lang?"ru":"en",aut)>0 && fflush(f)==0 && fsync(fd)==0;
+    int lang=key==PREF_LANGUAGE?value:relay_language;
+    int aut=key==PREF_AUTO?value:automatic_updates;
+    int wrote=theme?fprintf(f,"%d\n",value):fprintf(f,"language=%s\nauto=%d\n",lang?"ru":"en",aut);
+    int ok=wrote>0 && fflush(f)==0 && fsync(fd)==0;
     if(fclose(f)) ok=0;
-    if(ok) ok=rename(tmp,"settings.pref")==0;
+    if(ok) ok=rename(tmp,path)==0;
     if(!ok) {unlink(tmp);return 0;}
+    if(theme) ui_skin=value;
     relay_language=lang;automatic_updates=aut;return 1;
+}
+const char *const preference_names[PREF_COUNT]={"Display theme","Language","Auto-check updates","Check for updates"};
+int preference_current(int key) {
+    if(key==PREF_THEME) return ui_skin;
+    if(key==PREF_LANGUAGE) return relay_language;
+    return key==PREF_AUTO && automatic_updates;
+}
+const char *preference_option(int key,int option) {
+    static const char *const themes[]={"Phosphor","Studio / Ivory","Midnight"};
+    if(key==PREF_THEME) return themes[bound(option,0,2)];
+    if(key==PREF_LANGUAGE) return option?"Русский":"English";
+    if(key==PREF_AUTO) return option?"On":"Off";
+    return update_status();
+}
+void settings_open(void) {
+    settings_origin=ui.modal==HELP?NONE:ui.modal;
+    ui.preference=PREF_THEME;
+    ui.modal=APP_SETTINGS;
+}
+void preference_apply(int key,int option) {
+    ui.preference=key;
+    SDL_UnlockAudioDevice(device);
+    if(key==PREF_CHECK) settings_check(0);
+    else if(!settings_change(key,option)) notice("Cannot save settings");
+    SDL_LockAudioDevice(device);
+}
+void settings_input(int k) {
+    if(k==B) {ui.modal=settings_origin;return;}
+    if((k==L || k==R) && settings_origin==NONE && !ui.library_only) {
+        studio_shortcut(k==L?PROJECT:SESSION);
+        return;
+    }
+    if(k==UP || k==DOWN) {ui.preference=bound(ui.preference+(k==DOWN?1:-1),0,PREF_COUNT-1);return;}
+    if(k!=A && k!=LEFT && k!=RIGHT) return;
+    if(ui.preference==PREF_CHECK) {if(k==A) preference_apply(PREF_CHECK,0);return;}
+    int max=ui.preference==PREF_THEME?2:1, old=preference_current(ui.preference);
+    preference_apply(ui.preference,k==A?(old+1)%(max+1):bound(old+(k==RIGHT?1:-1),0,max));
 }
 void settings_boot_init(void) {
     const char *fd=getenv("RELAY_READY_FD");
@@ -64,7 +116,8 @@ static void start_worker(const char *verb,char *arg,char *extra,int busy_state) 
     worker=pid;state=busy_state;
 }
 void settings_check(int automatic) {
-    if(worker>0 || state==STAGED) return;
+    if(worker>0) {if(!automatic && state==BUSY) manual_check=1;return;}
+    if(state==STAGED) return;
     if(!automatic && state==AVAILABLE) {ui.modal=UPDATE_PROMPT;return;}
     manual_check=!automatic;
     start_worker("check",automatic?"auto":"manual",NULL,BUSY);
@@ -86,12 +139,17 @@ int settings_poll(void) {
         FILE *f=fopen(".relay-updates/offer","r");char platform[24];
         int ok=f && fscanf(f,"%63s %79s %23s",offer_tag,offer_digest,platform)==3;
         if(f) fclose(f);state=ok?AVAILABLE:FAILED;
-        if(ok && manual_check && ui.page==PROJECT && ui.modal==NONE && ui.field==16) ui.modal=UPDATE_PROMPT;
-        if(ok && !manual_check) notice("Update available in File");
+        if(ok && manual_check && ui.modal==APP_SETTINGS && ui.preference==PREF_CHECK) ui.modal=UPDATE_PROMPT;
+        else if(ok) notice("Update available in Settings");
         break;
     }
     case 17:state=STALE;break;
-    case 13:state=OTHER_CHECK;break;case 14:state=CURRENT;break;case 15:state=ROLLED_BACK;break;
+    case 13:state=OTHER_CHECK;break;
+    case 14:
+        if(manual_check) settings_check(0);
+        else state=CURRENT;
+        break;
+    case 15:state=ROLLED_BACK;break;
     default:state=FAILED;break;
     }
     return 1;

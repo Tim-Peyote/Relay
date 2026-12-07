@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 Ui ui = {.scene_col = 1, .octave = 4, .padlast = -1, .loadedslot = -1, .fadebars = 4, .rollnote = 60};
-const char *const pages[] = {"Session","Pattern","Instruments","Track FX","Chain","Mixer","Sends","Master","Project"};
+const char *const pages[] = {"Session","Pattern","Instruments","Track FX","Chain","Mixer","Sends","Master","Project","Settings"};
 const char *const clipactions[CLIP_ACTIONS] = {
     [CLIP_STOP] = "Stop playing clip",
     [CLIP_MUTE]="Mute clip", [CLIP_SOLO]="Solo clip", [CLIP_LIVE]="Performance pads / FX",
@@ -148,6 +148,8 @@ void notice(const char *msg) {
     snprintf(ui.message, sizeof ui.message, "%s", msg);
     ui.message_until = SDL_GetTicks() + 1700;
 }
+enum { PROJECT_SAVE=3, PROJECT_OPEN, PROJECT_NEW, PROJECT_IMPORT, PROJECT_RECORD, PROJECT_SAVE_AS,
+       PROJECT_EXPORT, PROJECT_TEMPLATE, PROJECT_RENAME };
 int fields(Field *fs) {
     int n = 0;
     Track *a = &song.track[ui.track];
@@ -386,28 +388,16 @@ int fields(Field *fs) {
         F("Open project", NULL, 0, 0, ACT);
         F("New project", NULL, 0, 0, ACT);
         F("Import project pack", NULL, 0, 0, ACT);
-        F("Exit Relay", NULL, 0, 0, ACT);
         F(recording() ? "Finish WAV take" : "Record master WAV", NULL, 0, 0, ACT);
         F("Save project as", NULL, 0, 0, ACT);
         F("Export project pack", NULL, 0, 0, ACT);
         F("Save as template", NULL, 0, 0, ACT);
         F("Rename project", NULL, 0, 0, ACT);
-        F("Display theme", NULL, 0, 2, NUM);
-        F("Language",NULL,0,1,NUM);
-        F("Auto-check updates",NULL,0,1,NUM);
-        F("Check for updates",NULL,0,0,ACT);
     }
 #undef F
     return n;
 }
 void value_text(char *buf, int cap, Field f) {
-    if(!strcmp(f.label,"Language")) {snprintf(buf,cap,"%s",relay_language?"Русский":"English");return;}
-    if(!strcmp(f.label,"Auto-check updates")) {snprintf(buf,cap,"%s",automatic_updates?"On":"Off");return;}
-    if(!strcmp(f.label,"Check for updates")) {snprintf(buf,cap,"%s",update_status());return;}
-    if (!strcmp(f.label, "Display theme")) {
-        snprintf(buf, cap, "%s", (const char *[]){"Phosphor", "Studio / Ivory", "Midnight"}[ui_skin]);
-        return;
-    }
     int v = f.value                          ? *f.value
             : !strcmp(f.label, "Operator")   ? ui.op
             : !strcmp(f.label, "Bank voice") ? dx_voice + 1
@@ -564,7 +554,9 @@ static void open_pattern(void) {
     ui.scene_col = 0;
 }
 static void switchpage(int page) {
-    ui.page = (page + PAGES) % PAGES;
+    page=(page+PAGES)%PAGES;
+    if(page==PREFERENCES) {settings_open();return;}
+    ui.page=page;
     ui.sends_from_track=0; ui.instrument_open=PICK_ENGINE; ui.engine_cursor=ui.preset=-1;
     ui.rack = ui.panel = ui.param = 0;
     ui.patch_focus = 0;
@@ -894,19 +886,6 @@ void inspector_action(int k) {
         return;
     }
     Field v = f[ui.field];
-    if(ui.page==PROJECT && (!strcmp(v.label,"Language") || !strcmp(v.label,"Auto-check updates"))) {
-        int id=!strcmp(v.label,"Language")?PREF_LANGUAGE:PREF_AUTO;
-        if(k==A || k==LEFT || k==RIGHT) {
-            int old=id==PREF_LANGUAGE?relay_language:automatic_updates;
-            SDL_UnlockAudioDevice(device);int ok=settings_change(id,k==A?!old:k==RIGHT);SDL_LockAudioDevice(device);
-            if(!ok) notice("Cannot save settings");
-        }
-        return;
-    }
-    if(ui.page==PROJECT && !strcmp(v.label,"Check for updates")) {
-        if(k==A) {SDL_UnlockAudioDevice(device);settings_check(0);SDL_LockAudioDevice(device);}
-        return;
-    }
     if (v.kind == FX_TARGET) {
         if (k == A) ui.master_bus ^= 1;
         if (k == LEFT || k == RIGHT) ui.master_bus = k == RIGHT;
@@ -960,8 +939,8 @@ void inspector_action(int k) {
             changed();
             return;
         }
-        if (ui.page == PROJECT && ui.field >= 9) {
-            if (ui.field == 10) {
+        if (ui.page == PROJECT && ui.field >= PROJECT_SAVE_AS) {
+            if (ui.field == PROJECT_EXPORT) {
                 Project *snapshot = malloc(sizeof *snapshot);
                 if (!snapshot) return;
                 *snapshot = song;
@@ -972,12 +951,12 @@ void inspector_action(int k) {
             } else {
                 snprintf(ui.editname, sizeof ui.editname, "%s", song.name);
                 ui.namechar = 0;
-                ui.rename_kind = ui.field == 9 ? NAME_SAVE_AS : ui.field == 11 ? NAME_TEMPLATE : NAME_PROJECT;
+                ui.rename_kind = ui.field == PROJECT_SAVE_AS ? NAME_SAVE_AS : ui.field == PROJECT_TEMPLATE ? NAME_TEMPLATE : NAME_PROJECT;
                 ui.modal = RENAME;
             }
             return;
         }
-        if (ui.page == PROJECT && ui.field == 8) {
+        if (ui.page == PROJECT && ui.field == PROJECT_RECORD) {
             SDL_UnlockAudioDevice(device);
             if (recording())
                 notice(record_stop());
@@ -988,7 +967,7 @@ void inspector_action(int k) {
         }
         if (ui.page == PROJECT) {
             int op = ui.field;
-            if (op == 3) {
+            if (op == PROJECT_SAVE) {
                 if (ui.loadedslot >= 0) {
                     ui.slot = ui.loadedslot;
                     execute(3);
@@ -998,13 +977,13 @@ void inspector_action(int k) {
                     ui.rename_kind = NAME_SAVE_AS;
                     ui.modal = RENAME;
                 }
-            } else if (op == 4 || op == 5) {
+            } else if (op == PROJECT_OPEN || op == PROJECT_NEW) {
                 stage_home();
-                ui.homecat = op == 5;
+                ui.homecat = op == PROJECT_NEW;
                 if (ui.homecat) ui.homepos = 0;
-            } else if (op == 6) {
+            } else if (op == PROJECT_IMPORT) {
                 open_files(BROWSE_PROJECT);
-            } else if (op == 7) request_exit();
+            }
         } else {
             Insert *chain = ui.master_bus ? song.master_ins : song.track[ui.track].ins;
             Insert tmp = chain[0];
@@ -1032,22 +1011,6 @@ void inspector_action(int k) {
     if (k != LEFT && k != RIGHT)
         return;
     int d = k == LEFT ? -1 : 1;
-    if (!strcmp(v.label, "Display theme")) {
-        int skin=bound(ui_skin+d,0,2);
-        if(skin==ui_skin) return;
-        SDL_UnlockAudioDevice(device);
-        FILE *f=fopen("theme.pref.tmp","w");
-        int ok=0;
-        if(f) {
-            ok=fprintf(f,"%d\n",skin)>0 && !fflush(f) && !fsync(fileno(f));
-            if(fclose(f)) ok=0;
-            if(ok) ok=rename("theme.pref.tmp","theme.pref")==0;
-            if(!ok) unlink("theme.pref.tmp");
-        }
-        SDL_LockAudioDevice(device);
-        if(ok) ui_skin=skin;else notice("Could not save display theme");
-        return;
-    }
     if(!strcmp(v.label,"Sample zone")) {ui.zone=bound(ui.zone+d,0,SAMPLE_ZONES-1);return;}
     if(!strcmp(v.label,"Velocity layer")) {ui.layer=bound(ui.layer+d,0,1);return;}
     if(!strcmp(v.label,"Record from")) {ui.capture_source=bound(ui.capture_source+d,0,TRACKS+4);return;}
@@ -1094,8 +1057,15 @@ void inspector_action(int k) {
     }
 }
 void input(int k) {
+    if(k==OPEN_SETTINGS) {
+        if(ui.modal==APP_SETTINGS) settings_input(B);
+        else if(ui.modal!=UPDATE_PROMPT && ui.modal!=EXIT_APP && ui.modal!=RENAME &&
+                ui.modal!=RESAMPLE_TAKE && ui.modal!=SAMPLE_TAKE && ui.modal!=PADS) settings_open();
+        return;
+    }
+    if(ui.modal==APP_SETTINGS){settings_input(k);return;}
     if(ui.modal==UPDATE_PROMPT){
-        if(k==A || k==B){ui.modal=NONE;if(k==A){SDL_UnlockAudioDevice(device);settings_accept();SDL_LockAudioDevice(device);}}
+        if(k==A || k==B){ui.modal=APP_SETTINGS;if(k==A){SDL_UnlockAudioDevice(device);settings_accept();SDL_LockAudioDevice(device);}}
         return;
     }
     if(cue_loading() && ui.modal==PERFORM && (k==MENU || k>=QUICK_MIX)) return;
@@ -1170,6 +1140,7 @@ void input(int k) {
         return;
     }
     if (ui.modal == HELP) {
+        if(k==X) {settings_open();return;}
         if (k == B || k == SELECT || k == A)
             ui.modal = NONE;
         return;

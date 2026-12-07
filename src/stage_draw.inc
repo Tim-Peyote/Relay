@@ -64,6 +64,7 @@ static const char *home_item(int index) {
     if (!index) return ui.cue_library ? "Browse project packs" : "New project";
     if (ui.cue_library && index > project_count) return "Previous live set";
     if (has_drafts && index == project_count + 1) return "Live drafts";
+    if (!ui.cue_library && index==home_settings_index()) return "Settings";
     if (index > project_count) return has_deleted && index == project_count + 1 + has_drafts ? "Deleted projects" : "Exit Relay";
     return library_slots[project_slots[index-1]];
 }
@@ -71,7 +72,7 @@ static void home_draw(const Meter *m) {
     int creating = ui.homecat == 1;
     label(29, 76, 3, TEXT, ui.cue_library ? "Load deck B" : creating ? "New project" : "Projects");
     if (creating) label(29, 158, 1, MUTED, "Start empty or choose a template");
-    int count = creating ? NTEMPLATES + 1 : project_count + 1 + (ui.cue_library ? !!deck_previous() : 1 + has_deleted + has_drafts);
+    int count = home_count();
     int first = visible(ui.homepos, count, 7);
     for (int i = first; i < first + 7 && i < count; i++) {
         int y = 220 + (i - first) * 60;
@@ -92,7 +93,15 @@ static void home_draw(const Meter *m) {
     }
     int idx = ui.homepos;
     Color accent = CORAL;
-    cover(544, 153, 455, 267, idx, accent);
+    if(!creating && idx>0 && idx<=project_count) {
+        const LibraryPatternMap *map=&library_patterns[project_slots[idx-1]];
+        rect(544,153,455,267,PANEL);
+        txt(562,165,1,TEXT,"Clips: %d",map->clips);
+        for(int scene=0;scene<SCENES;scene++) for(int track=0;track<TRACKS;track++) {
+            int occupied=map->tracks[scene]&(1u<<track);
+            rect(562+track*35,214+scene*8,32,6,occupied?CORAL:CELL);
+        }
+    } else cover(544, 153, 455, 267, idx, accent);
     rect(544, 428, 455, 209, PANEL);
     const char *title = home_item(idx);
     label_raw(561,438,2,TEXT,!creating && idx>0 && idx<=project_count?title:tr(title));
@@ -104,10 +113,13 @@ static void home_draw(const Meter *m) {
     } else if (ui.cue_library && idx > project_count) {
         txt(561, 501, 1, MUTED, "%.20s", deck_previous());
         label(561, 550, 0, CORAL, "Includes live edits");
+    } else if (idx==home_settings_index() && !ui.cue_library) {
+        label(561,501,0,MUTED,"Theme, language and updates");
+        label_raw(561,550,1,accent,"Relay " RELAY_BUILD);
     } else if (idx > project_count) {
         label(561, 501, 0, MUTED, has_drafts && idx == project_count + 1 ? "Recover edits from a live transition" :
               has_deleted && idx == project_count + 1 + has_drafts ?
-              "Restore or permanently delete a project" : "Return to the TRIMUI launcher");
+              "Restore or permanently delete a project" : "Return to the device menu");
     } else if (idx) {
         int slot = project_slots[idx - 1];
         txt(561, 501, 1, TEXT, "%d BPM   /   Project %02d", library_bpm[slot], slot + 1);
@@ -121,7 +133,7 @@ static void home_draw(const Meter *m) {
                        : idx && idx <= project_count ? "A  Open     X  Delete     Y  Cue     B  Back"
                        : "A  Select     B  Back     MENU  Project",
               creating ? "New projects start with empty clips"
-                       : ui.library_only ? "L/R  Page" : m->running ? "Current set is playing" : "L/R  Page     START  Transport");
+                       : ui.library_only && !ui.cue_library ? "L/R  Page     SELECT  Settings" : m->running ? "Current set is playing" : "L/R  Page     START  Transport");
 
 }
 static void browser_draw(void) {
@@ -333,7 +345,27 @@ static void perform_draw(const Meter *m) {
                   "D-pad  X-Y     SELECT + direction  Fine     SELECT + R  Master FX");
     }
 }
+static void app_settings_draw(const Meter *m) {
+    if(ui.library_only) {
+        rect(0,0,1024,768,BG);rect(0,0,1024,50,PANEL);
+        label(26,7,2,LIME,"Relay");label(29,76,3,TEXT,"Settings");rect(24,130,976,1,LINE);
+    }
+    else header(m,"Settings");
+    label(30,158,1,MUTED,"Interface");
+    label(30,379,1,MUTED,"Updates");
+    for(int i=0;i<PREF_COUNT;i++) {
+        int y=201+(i%2)*77+(i>=PREF_AUTO?221:0),active=i==ui.preference;
+        rect(24,y,976,69,active?CELL:PANEL);
+        if(active) rect(24,y,5,69,CORAL);
+        label(46,y+19,2,TEXT,preference_names[i]);
+        label(574,y+21,1,active?CORAL:MUTED,preference_option(i,preference_current(i)));
+    }
+    label_raw(31,611,1,MUTED,handheld_name());
+    label_raw(736,611,1,MUTED,"Relay " RELAY_BUILD);
+    stagefoot("Up/down  Select     Left/right  Change     A  Choose     B  Back","");
+}
 void stage_draw(const Meter *m) {
+    if(ui.modal==APP_SETTINGS) {app_settings_draw(m);return;}
     rect(0, 0, 1024, 768, BG);
     rect(0, 0, 1024, 50, PANEL);
     label(26, 7, 2, LIME, "Relay");
@@ -439,7 +471,7 @@ void stage_draw(const Meter *m) {
     } else if (ui.modal == EXIT_APP) {
         label(29, 73, 3, TEXT, "Exit Relay?");
         if(!ui.library_only) txt(31, 209, 2, TEXT, "%s", song.name);
-        label(32, 279, 1, MUTED, ui.dirty ? "This session has unsaved edits." : "Return to the TRIMUI launcher.");
+        label(32, 279, 1, MUTED, ui.dirty ? "This session has unsaved edits." : "Return to the device menu.");
         if (recording()) label(32, 347, 1, CORAL, "The master recording will be finalized.");
         stagefoot(ui.dirty ? "A  Save and exit     X  Discard and exit     B  Stay" : "A  Exit     B  Stay", "");
     } else if(ui.modal==REPLACE_SOUND || ui.modal==REMOVE_SOUND) {

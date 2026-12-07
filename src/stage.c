@@ -1,4 +1,5 @@
 #include "touch_roll.h"
+#include "settings.h"
 #include "interface.h"
 #include "live_surface.h"
 #include "library.h"
@@ -152,6 +153,18 @@ static void open_primary(int source,int index,const char *path,const char *title
         SDL_UnlockAudioDevice(device);remember_slot(index);SDL_LockAudioDevice(device);
     }
 }
+int home_settings_index(void) {return 1+project_count+has_drafts+has_deleted;}
+int home_count(void) {
+    if(ui.homecat) return NTEMPLATES+1;
+    if(ui.cue_library) return 1+project_count+!!deck_previous();
+    return home_settings_index()+2;
+}
+void home_pick(int category,int position,int open_selection) {
+    if(ui.homecat!=category || ui.homepos!=position) overwrite_guard=0;
+    ui.homecat=category;
+    ui.homepos=bound(position,0,home_count()-1);
+    if(open_selection) stage_input(A);
+}
 static void choose(int k) {
     if (ui.cue_library) {
         if (ui.homepos > project_count) {
@@ -165,6 +178,7 @@ static void choose(int k) {
         if (k == A) {
             if (has_drafts && ui.homepos == project_count + 1) open_files(BROWSE_DRAFT);
             else if (has_deleted && ui.homepos == project_count + 1 + has_drafts) open_files(BROWSE_DELETED);
+            else if(ui.homepos==home_settings_index()) settings_open();
             else request_exit();
         }
         return;
@@ -201,8 +215,8 @@ static void choose(int k) {
 static void home_input(int k) {
     if (k != A)
         overwrite_guard = 0;
-    int last = ui.homecat ? NTEMPLATES : project_count +
-        (ui.cue_library ? !!deck_previous() : 1 + has_deleted + has_drafts);
+    int last=home_count()-1;
+    if(k==SELECT && !ui.cue_library) {settings_open();return;}
     if (k == UP || k == DOWN || k == L || k == R) {
         int delta = k == L ? -7 : k == R ? 7 : k == DOWN ? 1 : -1;
         ui.homepos = bound(ui.homepos + delta, 0, last);
@@ -254,6 +268,11 @@ static int track_sample_slot(void) {
     for (int i = PATCHES - 1; i >= 0; i--)
         if (!used[i]) return i;
     return -1;
+}
+void stage_select_file(int index,int open_selection) {
+    if(entry_index!=index) overwrite_guard=0;
+    entry_index=bound(index,0,nentries?nentries-1:0);
+    if(open_selection) stage_input(A);
 }
 static void file_input(int k) {
     if (k != A) overwrite_guard = 0;

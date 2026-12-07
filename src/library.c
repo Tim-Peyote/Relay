@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <SDL.h>
 char library_slots[32][21];
+LibraryPatternMap library_patterns[32];
 int project_slots[32], project_count, library_bpm[32], has_deleted, has_drafts;
 static const char draft_dir[] = "projects/drafts";
 static struct {
@@ -103,6 +104,13 @@ void library_refresh(void) {
             library_slots[i][0]=0;
             if(index_cache[i].readable) {
                 library_bpm[i]=p.bpm;
+                LibraryPatternMap *map=&library_patterns[i];
+                *map=(LibraryPatternMap){0};
+                for(int scene=0;scene<SCENES;scene++) for(int track=0;track<TRACKS;track++) {
+                    if(!p.clip[scene][track].length) continue;
+                    map->tracks[scene]|=(uint16_t)(1u<<track);
+                    map->clips++;
+                }
                 snprintf(library_slots[i],21,"%s",p.name[0]?p.name:"Untitled");
             }
         }

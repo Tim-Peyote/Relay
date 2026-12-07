@@ -2,10 +2,10 @@
 #define RELAY_INTERFACE_H
 #include "relay.h"
 #include <SDL.h>
-#define RELAY_BUILD "021-alpha.4"
-enum { SESSION, PATTERN, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PAGES };
-enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK };
-enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT };
+#define RELAY_BUILD "021-alpha.5"
+enum { SESSION, PATTERN, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
+enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK, OPEN_SETTINGS };
+enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS };
 enum { CLIP_OPEN, CLIP_STOP, CLIP_MUTE, CLIP_SOLO, CLIP_LIVE, CLIP_SAMPLE, CLIP_LENGTH, TRACK_NAME, PATCH_COLOR, CLIP_TRACK_PATCH, CLIP_MODE, CLIP_PATCH,
        TRACK_COLOR, CLIP_COPY, CLIP_PASTE, CLIP_CLEAR, CLIP_PADS, CLIP_ACTIONS };
 enum { PICK_ENGINE, EDIT_ENGINE, PICK_PRESET };
@@ -15,7 +15,7 @@ typedef struct {
         confirm, dirty, quit, padrec, octave, padlast, loadedslot, homecat, homepos, rollnote,
         rolllength, fx_tab, fadebars, manualfade, op, fxbank, kit_page, patch_focus, namechar, rename_kind,
         exit_return, purge, browser_return, cue_library, length_return, length_draft, step_field, tool_field, tool_amount;
-    int library_only;
+    int library_only, preference;
     int rack, panel, param, mix_lane, drum, osc, preset, xy, device_choice, instrument_open, engine_cursor, bank_back, band, sends_from_track, user_bank, user_row, role;
     uint8_t zone, layer, capture_source, master_bus,curve_point,slice_marker,punch;
     char editname[21];
@@ -75,8 +75,12 @@ int cue_loading(void);
 int poll_cue_load(int wait);
 void inspector_action(int key);
 void stage_input(int k);
+void stage_select_file(int index,int open_selection);
 void stage_draw(const Meter *m);
 void stage_home(void);
+int home_settings_index(void);
+int home_count(void);
+void home_pick(int category, int position, int open_selection);
 void request_exit(void);
 void open_roll(void);
 void open_length(void);

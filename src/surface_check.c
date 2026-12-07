@@ -81,6 +81,13 @@ int surface_check(void) {
     brick_controls=0;
     engine_init();make_template(&song,SETUP_EMPTY);reset_transport();
     studio_shortcut(SESSION);ui.library_only=0;
+    ui.modal=ROLL;ui.track=4;ui.row=7;
+    key_event(SDL_KEYDOWN,SDLK_TAB);key_event(SDL_KEYDOWN,SDLK_F1);
+    key_event(SDL_KEYUP,SDLK_F1);key_event(SDL_KEYUP,SDLK_TAB);
+    CHECK(ui.modal==APP_SETTINGS);
+    key_event(SDL_KEYDOWN,SDLK_ESCAPE);key_event(SDL_KEYUP,SDLK_ESCAPE);
+    CHECK(ui.modal==ROLL && ui.track==4 && ui.row==7);
+    ui.modal=NONE;ui.track=ui.row=0;
     CHECK(mapped_button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)==RIGHT && mapped_button(SDL_CONTROLLER_BUTTON_B)==A);
     CHECK(mapped_axis(SDL_CONTROLLER_AXIS_RIGHTX)==3 && mapped_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT)==2);
     int original_track=ui.track;
