@@ -119,7 +119,7 @@ void open_files(int kind) {
 }
 /* All foreground project sources share the same read, sample preparation and
    commit path. A failed read leaves the current session and deck intact. */
-enum { LOAD_SLOT, LOAD_FACTORY, LOAD_TEMPLATE, LOAD_DRAFT, LOAD_PACK };
+enum { LOAD_SLOT, LOAD_EMPTY, LOAD_DEMO, LOAD_TEMPLATE, LOAD_DRAFT, LOAD_PACK };
 typedef struct {int source,index;const char *path;char error[104];} ProjectLoad;
 static const char *const project_steps[]={"Reading project","Loading samples","Preparing instruments"};
 static int read_primary(void *arg,SDL_atomic_t *phase) {
@@ -127,7 +127,8 @@ static int read_primary(void *arg,SDL_atomic_t *phase) {
     int ok=0;
     switch(load->source) {
     case LOAD_SLOT: ok=read_slot(load->index,&prepared);break;
-    case LOAD_FACTORY: ok=make_template(&prepared,load->index);break;
+    case LOAD_EMPTY: new_empty_project(&prepared);ok=1;break;
+    case LOAD_DEMO: ok=make_demo(&prepared,load->index);break;
     case LOAD_PACK: ok=read_pack(load->path,&prepared);break;
     default: ok=read_file(load->path,&prepared);break;
     }
@@ -148,14 +149,16 @@ static void open_primary(int source,int index,const char *path,const char *title
     SDL_LockAudioDevice(device);
     if(!ready) {notice(load.error);return;}
     enter_prepared_session(&prepared,source==LOAD_SLOT?index:-1);
-    if(source==LOAD_FACTORY || source==LOAD_TEMPLATE) ui.dirty=0;
+    if(source==LOAD_EMPTY || source==LOAD_DEMO || source==LOAD_TEMPLATE) ui.dirty=0;
     if(source==LOAD_SLOT) {
         SDL_UnlockAudioDevice(device);remember_slot(index);SDL_LockAudioDevice(device);
     }
 }
-int home_settings_index(void) {return 1+project_count+has_drafts+has_deleted;}
+int home_demo_index(void) {return 1+project_count+has_drafts+has_deleted;}
+int home_settings_index(void) {return home_demo_index()+1;}
 int home_count(void) {
-    if(ui.homecat) return NTEMPLATES+1;
+    if(ui.homecat==HOME_DEMOS) return DEMO_COUNT;
+    if(ui.homecat==HOME_NEW) return 2;
     if(ui.cue_library) return 1+project_count+!!deck_previous();
     return home_settings_index()+2;
 }
@@ -178,12 +181,13 @@ static void choose(int k) {
         if (k == A) {
             if (has_drafts && ui.homepos == project_count + 1) open_files(BROWSE_DRAFT);
             else if (has_deleted && ui.homepos == project_count + 1 + has_drafts) open_files(BROWSE_DELETED);
+            else if(ui.homepos==home_demo_index()) home_pick(HOME_DEMOS,0,0);
             else if(ui.homepos==home_settings_index()) settings_open();
             else request_exit();
         }
         return;
     }
-    if (ui.homecat == 1 && ui.homepos == NTEMPLATES) {
+    if (ui.homecat == HOME_NEW && ui.homepos == 1) {
         open_files(BROWSE_TEMPLATE);
         return;
     }
@@ -194,7 +198,7 @@ static void choose(int k) {
         }
         return;
     }
-    if (ui.homecat == 1 && k != A) return;
+    if (ui.homecat && k != A) return;
     if (k == A && ui.dirty && !overwrite_guard) {
         notice("Unsaved edits: A again to replace");
         overwrite_guard = 1;
@@ -203,8 +207,9 @@ static void choose(int k) {
     overwrite_guard = 0;
     int slot = ui.homecat == 0 ? project_slots[ui.homepos - 1] : -1;
     if(k==A) {
-        open_primary(slot>=0?LOAD_SLOT:LOAD_FACTORY,slot>=0?slot:ui.homepos,NULL,
-                     slot>=0?library_slots[slot]:templates[ui.homepos].name);
+        if(ui.homecat==HOME_DEMOS) open_primary(LOAD_DEMO,ui.homepos,NULL,demos[ui.homepos].name);
+        else if(slot>=0) open_primary(LOAD_SLOT,slot,NULL,library_slots[slot]);
+        else open_primary(LOAD_EMPTY,0,NULL,"Empty Session");
     } else if(!ui.library_only && slot>=0) {
         if(device) {start_cue_load(slot,NULL);return;}
         if(read_slot(slot,&prepared) && deck_cue(&prepared,slot)) {
@@ -227,7 +232,7 @@ static void home_input(int k) {
     if (k == B) {
         if (ui.cue_library) { ui.cue_library = 0; ui.modal = PERFORM; return; }
         if (ui.homecat) {
-            ui.homecat = ui.homepos = 0;
+            home_pick(HOME_PROJECTS,ui.homecat==HOME_DEMOS?home_demo_index():0,0);
             return;
         }
         if(ui.library_only) {request_exit();return;}
@@ -414,7 +419,7 @@ static void file_input(int k) {
             song.sample_opts[id].loop = song.sample_opts[id].reverse = 0;
             song.sample_opts[id].end = 100;
         }
-        if (track_import) {song.preset_ref[id]=song.factory_id[id]=0;song.user_sound[id][0]=0;}
+        if (track_import) {song.preset_ref[id]=song.factory_id_high[id]=song.factory_id[id]=0;song.user_sound[id][0]=0;}
         if (track_import || song.patch[id].type != GRANULAR) song.patch[id].type = SAMPLE;
         snprintf(song.patch[id].sample, 100, "%s", samples[asset].name);
         patch_samples();
@@ -425,7 +430,7 @@ static void file_input(int k) {
     }
     ui.dirty = 1;
     ui.modal = NONE;
-    if (browse_kind == BROWSE_DX) {song.preset_ref[id]=song.factory_id[id]=0;song.user_sound[id][0]=0;}
+    if (browse_kind == BROWSE_DX) {song.preset_ref[id]=song.factory_id_high[id]=song.factory_id[id]=0;song.user_sound[id][0]=0;}
     else mark_preset_edit(&song,id);
     notice("Instrument updated");
 }

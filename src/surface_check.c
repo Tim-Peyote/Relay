@@ -81,7 +81,7 @@ int surface_check(void) {
     CHECK(identify_handheld("rockchip,rk3568 anbernic,rg-ds-plus")==RG_DS_PLUS && identify_handheld("Anbernic RG DS")==GENERIC_HANDHELD);
     CHECK(identify_handheld("RG35XX+")==RG35XX_PLUS && identify_handheld("RG DS+")==RG_DS_PLUS);
     brick_controls=0;
-    engine_init();make_template(&song,SETUP_EMPTY);reset_transport();
+    engine_init();new_empty_project(&song);reset_transport();
     studio_shortcut(SESSION);ui.library_only=0;
     ui.modal=ROLL;ui.track=4;ui.row=7;
     key_event(SDL_KEYDOWN,SDLK_TAB);key_event(SDL_KEYDOWN,SDLK_F1);
@@ -127,7 +127,7 @@ int surface_check(void) {
     controls_event(lost);CHECK(!surface_pad_held() && !live_held() && master_y==0);
     CHECK(!touch(SDL_FINGERMOTION,2,l.xy,85,80,&l));
     CHECK(!touch(SDL_FINGERDOWN,4,l.fader,70,50,&l));
-    static Project incoming;make_template(&incoming,SETUP_EMPTY);
+    static Project incoming;new_empty_project(&incoming);
     CHECK(deck_cue(&incoming,-1));
     finish_deck_warm(1);
     CHECK(deck_state()==1 && !touch(SDL_FINGERDOWN,4,l.fader,70,50,&l));

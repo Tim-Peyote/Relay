@@ -812,8 +812,8 @@ static int articulation_checks(void) {
         double expected=band_amplitude(window,3072,frequencies[step]);
         if(expected<.0001 || expected<4*band_amplitude(window,3072,frequencies[(step+1)%3])) return 0;
     }
-    if(!make_template(&song,SETUP_PSYTRANCE) || song.patch[4].type!=LADDER ||
-       song.articulation[4].acid_wave!=1 || !song.play[4].legato) return 0;
+    if(!make_demo(&song,0) || song.patch[2].type!=LADDER ||
+       song.articulation[2].acid_wave!=1 || !song.play[2].legato) return 0;
     for(int change=0;change<=1;change++) {
         blank(&song);load_preset(&song,0,preset_by_name("Dry acid"));
         song.articulation[0].acid_accent=change?100:0;
@@ -956,12 +956,11 @@ static float template_output_peak(void) {
 /* Exercise New project and both ways of playing its instruments. All test
    notes exist only in the diagnostic process. */
 static int template_auditions(void) {
-    for(int genre=0;genre<NTEMPLATES;genre++) {
+    {
         stage_home();ui.homepos=0;input(A);
-        for(int i=0;i<genre;i++) input(DOWN);
         input(A);
         if(ui.modal!=NONE || ui.library_only || ui.loadedslot!=-1 || ui.dirty ||
-           song.bpm!=templates[genre].bpm || strcmp(song.name,"Untitled")) return 0;
+           song.bpm!=112 || strcmp(song.name,"Untitled")) return 0;
         if(!valid(&song) || song.arrange) return 0;
         reset_master_history();
         scene_launch(0);
@@ -975,7 +974,7 @@ static int template_auditions(void) {
             if(type==SAMPLE || type==GRANULAR) {
                 int asset=sample_by_name(song.patch[id].sample);
                 if(asset<0 || !samples[asset].pcm) {
-                    fprintf(stderr,"Missing sample in %s / %s\n",templates[genre].name,track_name(&song,t));
+                    fprintf(stderr,"Missing sample in %s / %s\n","Empty Session",track_name(&song,t));
                     return 0;
                 }
             }
@@ -991,29 +990,64 @@ static int template_auditions(void) {
             *c=original;
             if(live<.0005f || pattern<.0005f) {
                 fprintf(stderr,"Template %s / %s / %s: live %.6f, sequenced %.6f\n",
-                        templates[genre].name,track_name(&song,t),engines[type],live,pattern);
+                        "Empty Session",track_name(&song,t),engines[type],live,pattern);
                 return 0;
             }
             quietest_live=fminf(quietest_live,live);
             quietest_clip=fminf(quietest_clip,pattern);
         }
-        if(genre>=SETUP_DNB) {
-            int id=song.track[0].patch;
-            if(song.sample_edit[id].mode!=SAMPLE_SLICES || song.sample_edit[id].slices!=3) return 0;
-            for(int i=0;i<16;i++) {
-                reset_transport();reset_master_history();
-                midi_note(0,song.sample_opts[id].root+i,106);
-                if(template_output_peak()<.0005f) {
-                    fprintf(stderr,"Silent slice %d in %s\n",i+1,templates[genre].name);
-                    return 0;
-                }
-            }
-        }
-        printf("PASS template %s, %d BPM: empty, 12 live + 12 sequenced tracks, minimum peaks %.5f / %.5f%s.\n",
-               templates[genre].name,song.bpm,quietest_live,quietest_clip,genre>=SETUP_DNB?", 16 audible break slices":"");
+        printf("PASS empty session, 12 live and 12 sequenced tracks, minimum peaks %.5f / %.5f.\n",quietest_live,quietest_clip);
     }
     return 1;
 }
+/* Play the full arrangements through the same project loader and transport as
+   the handheld. Record four bars from each final section for the release reel. */
+int demo_check(void) {
+    blank(&song);engine_init();
+    if(!record_start()) return 0;
+    int ok=1;
+    for(int id=0;ok && id<DEMO_COUNT;id++) {
+        stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);
+        if(ui.homecat!=HOME_DEMOS || home_count()!=DEMO_COUNT) {ok=0;break;}
+        home_pick(HOME_DEMOS,id,1);
+        if(ui.modal!=NONE || ui.loadedslot!=-1 || ui.dirty ||
+           strcmp(song.name,demos[id].name) || !song.arrange) {ok=0;break;}
+        static Project copy;
+        if(!write_file("demo-check.rly",&song) || !read_file("demo-check.rly",&copy) ||
+           memcmp(&song,&copy,sizeof copy)) {ok=0;break;}
+        int total=0,before=0;
+        for(int i=0;i<song.order_length;i++) {total+=song.bars[i];if(i<4) before+=song.bars[i];}
+        double bar=(double)SR*240/song.bpm;
+        int first=lround(bar*before),last=lround(bar*(before+4)),end=lround(bar*total);
+        int sections=0;double peak=0,energy[6]={0};
+        transport();
+        for(int frame=0;ok && frame<end;) {
+            int n=bound(end-frame,1,512);render(block,n);
+            Meter m;meters(&m);
+            if(m.order_pos<0 || m.order_pos>=6) {ok=0;break;}
+            sections|=1<<m.order_pos;
+            for(int j=0;j<2*n;j++) {
+                double x=block[j];if(!isfinite(x)) {ok=0;break;}
+                energy[m.order_pos]+=x*x;peak=fmax(peak,fabs(x));
+            }
+            int from=bound(first-frame,0,n),to=bound(last-frame,0,n);
+            for(int j=from;j<to;j++) {
+                float gain=fminf(1.f,fminf((frame+j-first)/480.f,(last-frame-j-1)/1440.f));
+                block[2*j]*=gain;block[2*j+1]*=gain;
+            }
+            if(to>from) capture_block(block+2*from,to-from);
+            frame+=n;
+        }
+        for(int i=0;i<6;i++) if(energy[i]<.0001*bar*song.bars[i]) ok=0;
+        if(sections!=63 || peak>.999 || peak<.08) ok=0;
+        printf("DEMO %s / %d BPM / %d bars / scenes %02x / peak %.2f dBFS / %s\n",
+               song.name,song.bpm,total,sections,20*log10(fmax(peak,.00001)),ok?"PASS":"FAIL");
+        reset_transport();
+    }
+    unlink("demo-check.rly");if(strncmp(record_stop(),"recordings/",11)) ok=0;decks_close();free_samples();return ok;
+}
+
+
 /* Identical performance through the project mixer, before preview normalization. */
 int level_check(void) {
     if(!load_factory_sources()) return 0;
@@ -1211,7 +1245,7 @@ int soundcheck(void) {
     strcpy(song.patch[0].sample,"Audition");song.sample_opts[0].root=47;
     load_preset(&song,0,ids[0]);
     if(strcmp(song.patch[0].sample,"Audition") || song.sample_opts[0].root!=47) return 0;
-    puts("PASS factory sample assignment across 36 patches and preservation of user sample and root.");
+    printf("PASS factory sample assignment across %d patches and preservation of user sample and root.\n",engine_presets(SAMPLE,NULL)+engine_presets(GRANULAR,NULL));
     if(access("factory/cues-v2.pcm",R_OK)==0) {
         if(!read_factory_cues()) return 0;
         for(int i=0;i<preset_count();i++) {

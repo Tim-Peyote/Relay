@@ -2,7 +2,7 @@
 #define RELAY_H
 #include <stdint.h>
 #include <stddef.h>
-enum { TRACKS = 12, SCENES = 24, STEPS = 128, PATCHES = 32, SR = 48000, POLY = 4, FACTORY_SOURCES = 5, BANK = 8192 };
+enum { TRACKS = 12, SCENES = 24, STEPS = 128, PATCHES = 32, SR = 48000, POLY = 4, FACTORY_SOURCES = 8, BANK = 8192 };
 enum { ANALOG, FM, WAVE, PLUCK, KICK, SNARE, HAT, SAMPLE, DX, VECTOR, KIT, GRANULAR, CHIP, LADDER, ENGINES };
 enum { BYPASS, DRIVE, CRUSH, LOWPASS, HIGHPASS, CHORUS, COMP, ECHO, FLANGE, PHASER, TREMOLO, FOLD, RINGMOD, GATEFX, DIFFUSER, FXCOUNT };
 enum { MONO, STEREO, PING, TAPE, MULTI, REVERSE, DUB, DUAL, DUCK, DIFFUSE, GRAINS, SHIMMER, DELAYS };
@@ -146,6 +146,7 @@ typedef struct {
     ExpressionMap expression[PATCHES];
     uint8_t output_trim[PATCHES]; /* Half-dB steps, 48 is unity. */
     Articulation articulation[PATCHES];
+    uint8_t factory_id_high[PATCHES]; /* Upper byte of the one-based factory ID, since RELAY020. */
 } Project;
 /* Stable ordering keeps media-00..31 in older project packs valid. */
 static inline const char *project_media(const Project *p,int index) {
@@ -226,10 +227,11 @@ extern Sample samples[BANK];
 extern int nsamples;
 extern const char *const divisions[];
 extern const float beats[];
-enum { ROLE_ALL, ROLE_BASS, ROLE_KEYS, ROLE_LEAD, ROLE_PAD, ROLE_PLUCK, ROLE_BELL, ROLE_TEXTURE, ROLE_TIGHT, ROLE_LONG, ROLE_SOFT, ROLE_HARD, ROLE_606, ROLE_707, ROLE_808, ROLE_909, ROLE_LINN, ROLE_RELAY, ROLE_COUNT };
+enum { ROLE_ALL, ROLE_CLASSICS, ROLE_BASS, ROLE_KEYS, ROLE_LEAD, ROLE_PAD, ROLE_PLUCK, ROLE_BELL, ROLE_TEXTURE, ROLE_TIGHT, ROLE_LONG, ROLE_SOFT, ROLE_HARD, ROLE_606, ROLE_707, ROLE_808, ROLE_909, ROLE_LINN, ROLE_RELAY, ROLE_COUNT };
 extern const char *const role_names[];
 int preset_role(int i);
 int preset_count(void);
+int preset_is_classic(int id);
 int preset_trim(int id);
 Patch preset_patch(int i);
 int preset_kit(int i);
@@ -242,11 +244,12 @@ void load_preset(Project *p, int patch, int preset);
 void studio_defaults(Project *p);
 void sound_defaults(Project *p);
 int sounds_ok(const Project *p);
-int make_template(Project *p, int index);
-typedef struct { const char *name, *description; int bpm, swing, delay, division, feedback, room; } TemplateInfo;
-extern const TemplateInfo templates[];
+void new_empty_project(Project *p);
 void clear_performance(Project *p);
-enum { SETUP_EMPTY, SETUP_TECHNO, SETUP_TRANCE, SETUP_PSYTRANCE, SETUP_DEEP_HOUSE, SETUP_DNB, SETUP_LIQUID, SETUP_BIG_BEAT, NTEMPLATES };
+enum { DEMO_COUNT=4 };
+typedef struct {const char *name,*genre;int bpm;} DemoInfo;
+extern const DemoInfo demos[DEMO_COUNT];
+int make_demo(Project *p,int index);
 void dx_init(void);
 void dx_trigger(int id,const unsigned char *p,int n,int vel,uint64_t frame);
 void dx_refresh(int id,const unsigned char *p);

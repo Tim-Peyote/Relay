@@ -47,7 +47,7 @@ void deck_forget_slot(int slot) {
         ui.library_only=1;
         previous_valid=0;
         SDL_UnlockAudioDevice(device);
-        make_template(&song,SETUP_EMPTY);
+        new_empty_project(&song);
         reset_transport();
         SDL_LockAudioDevice(device);
         discard_undo();

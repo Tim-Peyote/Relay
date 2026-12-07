@@ -332,7 +332,7 @@ SDL_AudioDeviceID open_relay_output(const SDL_AudioSpec *want,SDL_AudioSpec *got
 static const char *const boot_steps[]={"Reading sound banks","Indexing samples","Preparing instruments","Reading projects","Opening audio and MIDI"};
 static int load_library(void *unused,SDL_atomic_t *phase) {
     (void)unused;
-    make_template(&song,SETUP_EMPTY);
+    new_empty_project(&song);
     read_pins();
     if(!read_factory_cues()) fprintf(stderr,"Factory audition bank unavailable\n");
     SDL_AtomicSet(phase,1);
@@ -369,6 +369,7 @@ int main(int argc, char **argv) {
 #endif
     frequency = SDL_GetPerformanceFrequency();
     if(argc==2 && (!strcmp(argv[1],"--setcheck") || !strcmp(argv[1],"--stage-soak"))) {extern int setcheck(int);return setcheck(!strcmp(argv[1],"--stage-soak"))?0:2;}
+    if(argc==2 && !strcmp(argv[1],"--demo-check")) {extern int demo_check(void);return demo_check()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--voice-demo")) {extern int voice_demo(void);return voice_demo()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--levels")) {extern int level_check(void);return level_check()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--settingscheck")) {extern int settings_check_run(void);return settings_check_run()?0:2;}

@@ -282,12 +282,19 @@ int surface_render_check(int width,int height,int dual) {
         if(!surface_touch(SDL_FINGERDOWN,7,24,pt[2].x,pt[2].y,&l,surface_page()) ||
            !surface_touch(SDL_FINGERMOTION,7,24,pt[2].x,l.envelope.y+16,&l,surface_page()) || song.patch[id].sustain<88)ok=layout_mismatch(__LINE__);
         surface_cancel();
-        ui.modal=HOME;ui.homecat=1;ui.homepos=0;ui.library_only=1;ui.message_until=0;
+        ui.modal=HOME;home_pick(HOME_PROJECTS,home_demo_index(),0);ui.library_only=1;ui.message_until=0;
+        Dock library;make_dock(&library,768,HOME);
+        const DockControl *demos_button=NULL;
+        for(int i=0;i<library.count;i++) if(library.controls[i].action==DOCK_PROJECT &&
+            library.controls[i].index==home_demo_index()) demos_button=&library.controls[i];
+        if(!demos_button) goto done;
+        SDL_Rect target=demos_button->rect;
+        SDL_TouchFingerEvent tap={.type=SDL_FINGERDOWN,.touchId=7,.fingerId=27,
+            .x=(target.x+target.w*.5f)/1024.f,.y=.5f+.5f*(target.y+target.h*.5f)/768.f};
+        handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
+        if(ui.homecat!=HOME_DEMOS || home_count()!=DEMO_COUNT)ok=layout_mismatch(__LINE__);
         draw(&meter);draw_touch_window(&meter);
         if(!capture_layout(top,"dual-project-library"))ok=layout_mismatch(__LINE__);
-        SDL_TouchFingerEvent tap={.type=SDL_FINGERDOWN,.touchId=7,.fingerId=27,.x=.88f,.y=.5f+.5f*700/767.f};
-        handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
-        if(ui.homepos!=DOCK_CARDS || ui.homecat!=1)ok=layout_mismatch(__LINE__);
         tap.x=.84f;tap.y=.5f+.5f*61/767.f;tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);
         tap.x=.64f;tap.type=SDL_FINGERMOTION;handle_surface_event(&tap);
         tap.x=.84f;tap.type=SDL_FINGERUP;handle_surface_event(&tap);
@@ -338,7 +345,7 @@ int surface_render_check(int width,int height,int dual) {
         ui.preference=PREF_CHECK;relay_language=1;draw(&meter);draw_touch_window(&meter);
         if(!capture_layout(top,"russian-settings"))ok=layout_mismatch(__LINE__);
         tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
-        if(ui.modal!=HOME || ui.homepos!=DOCK_CARDS)ok=layout_mismatch(__LINE__);
+        if(ui.modal!=HOME || ui.homecat!=HOME_DEMOS || ui.homepos!=0)ok=layout_mismatch(__LINE__);
         relay_language=0;ui.library_only=0;ui.modal=NONE;
         studio_shortcut(PROCESS);ui.track=3;ui.panel=1;ui.band=1;
         FxSlot *slot=edit_slot();slot->device.type=EQ_DEVICE;

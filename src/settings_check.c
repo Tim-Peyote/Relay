@@ -49,7 +49,7 @@ int settings_check_run(void) {
     f=fopen("throttle","w");if(!f)goto done;fclose(f);
     settings_check(1);settings_check(0);
     if(!wait_check() || !wait_check() || ui.modal!=HOME || !access("accepted",F_OK))goto done;
-    ui.library_only=0;ui.dirty=1;ui.homecat=1;ui.homepos=2;
+    ui.library_only=0;ui.dirty=1;ui.homecat=HOME_NEW;ui.homepos=1;
     input(SELECT);input(DOWN);input(DOWN);input(DOWN);
     input(A);if(ui.modal!=UPDATE_PROMPT)goto done;
     input(B);if(ui.modal!=APP_SETTINGS || !access("accepted",F_OK))goto done;
@@ -58,7 +58,7 @@ int settings_check_run(void) {
     for(int i=0;i<500 && transfer.phase!=TRANSFER_READY;i++){settings_poll();SDL_Delay(10);}
     if(transfer.phase!=TRANSFER_READY || transfer.total!=256 || access("accepted",F_OK) || strcmp(update_status(),"Ready on next start"))goto done;
     input(B);if(ui.modal!=APP_SETTINGS)goto done;
-    input(B);if(ui.modal!=HOME || ui.homecat!=1 || ui.homepos!=2 || !ui.dirty || ui.page!=SESSION)goto done;
+    input(B);if(ui.modal!=HOME || ui.homecat!=HOME_NEW || ui.homepos!=1 || !ui.dirty || ui.page!=SESSION)goto done;
     ui.page=PROJECT;Field project_fields[FIELD_CAPACITY];int count=fields(project_fields);
     for(int i=0;i<count;i++) for(int pref=0;pref<PREF_COUNT;pref++)
         if(!strcmp(project_fields[i].label,preference_names[pref])) goto done;

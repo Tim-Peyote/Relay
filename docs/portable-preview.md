@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.8)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.9)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -18,11 +18,24 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 | Blend another project | On Decks, Y opens the project picker. Once the incoming deck is ready, use ←/→ for five-point moves or SELECT + ←/→ for single-point moves. A starts the timed fade. A mapped analog stick can ride the fader continuously. |
 | Perform by touch | Touch a pad, drag X/Y to shape the effect, or drag the fader from its handle. Punch and Toggle are available. The fader engages where you pick it up. |
 
+## Play the demo projects
+
+Open **Projects → Demos**, choose a title and press START. Each set has seven editable tracks and six chained scenes. Save a copy from Project to keep your changes. **New project → Empty Session** opens a blank set. **My templates** holds your saved setups. [Listen to four bars from each demo](../preview/demo-reel.wav)
+
+| Project | Tempo | Inside the session |
+| --- | ---: | --- |
+| Redline Ritual | 142 | A sliding acid line, 909 kick and clap, organ stabs and a frozen orchestral hit. |
+| Afterimage FM | 94 | Electric piano, a pulsing bass and a square lead against wide PWM strings and Linn drums. |
+| Iron Matinee | 126 | An octave-stack lead, pedal bass, short orchestral accents and a fast picked ostinato. |
+| Glass Canopy | 168 | A 16-slice original break, rearranged ghost notes, Reese bass and suspended ninths. |
+
 ## Hear the synths
 
-Open **INST**, choose **Ladder Mono → Round ladder bass**, **Six / FM → Porcelain keys** or **Vector WT → Orbit pad**. X auditions a patch. The Deep House starter loads Suitcase tine and Orbit pad. Trance opens with Polar choir on the wide pad track.
+Open **INST**, choose **Ladder Mono → Round ladder bass**, **Six / FM → Porcelain keys** or **Vector WT → Orbit pad**. X auditions a patch. Press SELECT once in a factory bank to hear its four **Classics**. Filter by role with subsequent presses. Use MENU to pin a favorite.
 
-In **SID Trio → Counter melody**, one held key cycles through three pitches at 50 Hz. The three oscillators have independent pulse widths and share the PWM LFO. **Psytrance → Acid** uses Dry acid, a single saw with resonant filtering. Choose Rubber sequence for the square wave. In the step editor, **Accent** raises velocity above the accent threshold (104) and **Slide to next** extends the gate into the following note when legato is enabled. Accents open the filter and increase the level, and the filter envelope carries across a slide.
+The 56 Classics are original Relay programs. Studio Tines uses three FM pairs with separate attack and velocity responses. Three VCO Solo detunes two saws against an octave pulse. Poly Brass 1-1 uses the Analog saw/pulse mix and a short brass swell. The drum kits have individual tune, decay and level settings for all nine pads. Design references include the [Yamaha DX7 retrospective](https://yamahasynth.com/learn/behind-the-synth/dx7-retrospective/), [Prophet-5 factory patch sheets](https://sequential.com/wp-content/uploads/2020/10/Original-Prophet-5-Patch-Sheets-1.1.pdf), [Minimoog Model D manual](https://api.moogmusic.com/sites/default/files/2022-11/Minimoog_Model_D_Manual.pdf) and [Roland TR-909 history](https://www.roland.com/uk/promos/roland_tr-909/).
+
+In **SID Trio → Counter melody**, one held key cycles through three pitches at 50 Hz. The three oscillators have independent pulse widths and share the PWM LFO. **Redline Ritual → Acid line** uses Psy Saw 303, a single saw with resonant filtering. Choose Rubber sequence for the square wave. In the step editor, **Accent** raises velocity above the accent threshold (104) and **Slide to next** extends the gate into the following note when legato is enabled. Accents open the filter and increase the level, and the filter envelope carries across a slide.
 
 [Hear the 12-second dry recording](../preview/chip-acid-sampler.wav). The three four-second sections are level-matched for listening. Counter melody plays first. Dry acid starts at 0:04, with accents and slides at 0:06. The sampler plays a stereo WAV imported at 44.1 kHz from 0:08 and reverses individual slices at 0:10. External WAVs are copied to the sample library. The source view shows the filename, waveform and active region. Gate loops support optional zero-crossing alignment. Tune, loop endpoints, crossfade and stereo can be adjusted while a note is held.
 
@@ -30,11 +43,11 @@ In the [24-second dry comparison](../preview/voice-comparison.wav), the bass sta
 
 ## Browse by touch on RG DS Plus
 
-The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. An empty library shows factory starters, with Empty Session first. Tap **My templates** for saved setups. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
+The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. Tap **Demos** for the four scores or **New project** for Empty Session and your own templates. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
 
 | Touch library | Application settings |
 | --- | --- |
-| [![Factory starters on the lower display](../preview/rg-ds-plus-project-library.png)](../preview/rg-ds-plus-project-library.png) | [![Japanese settings and the native language picker](../preview/rg-ds-plus-settings.png)](../preview/rg-ds-plus-settings.png) |
+| [![Four demo scores on the lower display](../preview/rg-ds-plus-project-library.png)](../preview/rg-ds-plus-project-library.png) | [![Japanese settings and the native language picker](../preview/rg-ds-plus-settings.png)](../preview/rg-ds-plus-settings.png) |
 
 ## Edit below the Session
 
@@ -49,7 +62,7 @@ Select a clip with the D-pad. The lower display follows the clip. Touch **Live F
 
 Open Mixer and select a track. The lower display follows the channel with level, pan, four named send destinations, mute and solo. Pick a fader up at its current position. Moving to another channel releases the old gesture. The instrument envelope editor has three handles for attack, decay/sustain and release. SID Trio and Ladder Mono show the oscillator bank beside the parameter controls. [Mixer on both panels](../preview/touch-mixer.png)
 
-Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Alpha 8 writes RELAY019 projects and RELAYPS6 user presets. It reads RELAY001–018 projects and RELAYPS1–5 presets. Reopening a newly saved file requires alpha 8 or later.
+Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Alpha 9 reads earlier projects and user sounds. Projects that use a Classics sound save as RELAY020 and need alpha 9 or later. Sessions using only the earlier bank still save as RELAY019. User presets retain the RELAYPS6 format.
 
 ## Language and updates
 
@@ -70,7 +83,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.8/Relay-021-alpha8-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.9/Relay-021-alpha9-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

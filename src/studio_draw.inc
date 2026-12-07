@@ -473,7 +473,7 @@ static void engine_picker(void) {
     if(size>8) {
         rect(376,206,2,435,LINE);rect(375,206+first*435/size,4,8*435/size,MUTED);
     }
-    if(bank && !personal) txt(28,646,0,MUTED,"SELECT   Type / %s",role_names[ui.role]);
+    if(bank && !personal) txt(28,646,0,MUTED,"SELECT   Type / %s",tr(role_names[ui.role]));
     if(personal && n) label(28,646,0,MUTED,"MENU  Delete preset");
     instrument_preview(engine,personal?-1:ids[row],row,n,bank);
 }

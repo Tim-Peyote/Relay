@@ -2,7 +2,7 @@
 #define RELAY_INTERFACE_H
 #include "relay.h"
 #include <SDL.h>
-#define RELAY_BUILD "021-alpha.8"
+#define RELAY_BUILD "021-alpha.9"
 enum { SESSION, PATTERN, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
 enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK, OPEN_SETTINGS };
 enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS, UPDATE_TRANSFER };
@@ -78,6 +78,8 @@ void stage_input(int k);
 void stage_select_file(int index,int open_selection);
 void stage_draw(const Meter *m);
 void stage_home(void);
+enum { HOME_PROJECTS, HOME_NEW, HOME_DEMOS };
+int home_demo_index(void);
 int home_settings_index(void);
 int home_count(void);
 void home_pick(int category, int position, int open_selection);

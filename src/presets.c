@@ -280,14 +280,107 @@ static const Preset library[]={
     {"Triangle sub",CHIP,64,50,1,22,90,9,94,4,CHIP_TRIANGLE,ROLE_BASS},
     {"Carrier bell",CHIP,70,50,0,37,6,30,86,12,CHIP_BELL,ROLE_BELL},
 };
-_Static_assert(sizeof library/sizeof *library <= UINT8_MAX,"factory IDs must fit in saved projects");
-const char *const role_names[]={"All","Bass","Keys","Lead","Pad","Pluck","Bell","Texture","Tight","Long","Soft","Hard","606","707","808","909","Linn","Relay"};
-int preset_role(int i) {return library[i].role;}
-int preset_count(void) { return sizeof library/sizeof *library; }
+enum { ORIGINAL_COUNT=sizeof library/sizeof *library, CLASSICS_PER_ENGINE=4 };
+static const Preset classics[ENGINES][CLASSICS_PER_ENGINE]={
+    [ANALOG]={
+        {"PWM Ensemble",ANALOG,47,93,23,62,91,45,68,19,0,ROLE_PAD},
+        {"101 Rubber Bass",ANALOG,51,63,0,27,38,8,44,31,0,ROLE_BASS},
+        {"Poly Brass 1-1",ANALOG,69,17,7,39,68,22,65,21,0,ROLE_KEYS},
+        {"Square Whistle",ANALOG,50,99,2,45,93,14,57,13,0,ROLE_LEAD}
+    },
+    [FM]={
+        {"Solid Body Bass",FM,16,79,0,29,69,11,72,8,0,ROLE_BASS},
+        {"Kalimba Gourd",FM,31,55,0,32,10,29,84,11,0,ROLE_PLUCK},
+        {"Radio Log Drum",FM,2,93,0,35,6,22,71,16,0,ROLE_BASS},
+        {"Chowning Chime",FM,86,63,0,86,13,61,96,4,0,ROLE_BELL}
+    },
+    [WAVE]={
+        {"Palm Scan",WAVE,64,24,11,57,81,37,81,18,0,ROLE_PAD},
+        {"Phase Clavinet",WAVE,84,12,0,23,15,13,86,29,0,ROLE_KEYS},
+        {"Vox Humana",WAVE,39,47,17,56,89,34,62,26,0,ROLE_PAD},
+        {"Hollow Digi Bass",WAVE,20,78,0,32,65,11,59,20,0,ROLE_BASS}
+    },
+    [PLUCK]={
+        {"Bridge Sitar",PLUCK,88,91,0,65,90,43,84,18,0,ROLE_PLUCK},
+        {"Concert Koto",PLUCK,71,86,0,52,75,29,76,11,0,ROLE_PLUCK},
+        {"Palm Fretless",PLUCK,26,65,0,43,73,19,52,15,0,ROLE_BASS},
+        {"Double Harpsi",PLUCK,94,64,0,40,66,8,86,12,0,ROLE_KEYS}
+    },
+    [KICK]={
+        {"Miami Sine Tail",KICK,97,12,0,0,100,0,80,7,0,ROLE_LONG},
+        {"Warehouse 909",KICK,48,85,0,0,100,0,92,14,0,ROLE_HARD},
+        {"Disco Felt",KICK,28,25,0,0,100,0,55,8,0,ROLE_SOFT},
+        {"Electro Knock",KICK,16,64,0,0,100,0,95,26,0,ROLE_TIGHT}
+    },
+    [SNARE]={
+        {"Drum Machine Rim",SNARE,11,4,0,0,100,0,86,32,0,ROLE_TIGHT},
+        {"Gated Arena",SNARE,63,84,0,0,100,0,92,11,0,ROLE_HARD},
+        {"Dub Rim Shell",SNARE,48,14,0,0,100,0,59,30,0,ROLE_LONG},
+        {"Break Ghost",SNARE,22,63,0,0,100,0,65,12,0,ROLE_SOFT}
+    },
+    [HAT]={
+        {"Motorik Pedal",HAT,10,30,0,0,100,0,81,13,0,ROLE_TIGHT},
+        {"Detroit Ride",HAT,87,96,0,0,100,0,90,18,0,ROLE_LONG},
+        {"Bossa Shaker",HAT,49,3,0,0,100,0,73,6,0,ROLE_SOFT},
+        {"Acid Open Hat",HAT,72,72,0,0,100,0,98,21,0,ROLE_HARD}
+    },
+    [SAMPLE]={
+        {"Rave Orchestra",SAMPLE,83,40,0,43,100,16,93,8,0,ROLE_KEYS},
+        {"House Drawbars",SAMPLE,59,52,0,47,94,13,85,11,0,ROLE_KEYS},
+        {"Tape Flute Trio",SAMPLE,64,38,7,51,84,26,72,12,0,ROLE_PAD},
+        {"Reverse Fanfare",SAMPLE,69,41,3,55,94,31,78,17,2,ROLE_TEXTURE}
+    },
+    [DX]={
+        {"Studio Tines",DX,54,38,0,74,92,43,95,5,0,ROLE_KEYS},
+        {"Wire Slap 81",DX,67,68,0,44,81,13,94,7,0,ROLE_BASS},
+        {"Tubular Tower",DX,75,52,0,94,76,73,97,4,0,ROLE_BELL},
+        {"Tonewheel 888",DX,45,30,0,42,100,8,94,5,0,ROLE_KEYS}
+    },
+    [VECTOR]={
+        {"Reese Pair",VECTOR,83,15,0,54,88,16,53,24,1,ROLE_BASS},
+        {"Blue Choir",VECTOR,42,28,24,65,95,48,78,16,0,ROLE_PAD},
+        {"Rave Octaves",VECTOR,78,65,0,48,80,20,85,21,1,ROLE_LEAD},
+        {"Crystal Index",VECTOR,62,36,0,55,27,44,89,12,0,ROLE_BELL}
+    },
+    [KIT]={
+        {"707 Jack House",KIT,83,47,0,0,100,0,98,3,2,ROLE_707},
+        {"808 Planet Rock",KIT,91,51,0,0,100,0,96,5,3,ROLE_808},
+        {"909 Motor City",KIT,88,63,0,0,100,0,99,4,4,ROLE_909},
+        {"Linn Night Drive",KIT,81,42,0,0,100,0,91,7,5,ROLE_LINN}
+    },
+    [GRANULAR]={
+        {"Flute Constellation",GRANULAR,83,20,15,68,88,47,84,9,0,ROLE_PAD},
+        {"Orchestra Freeze",GRANULAR,66,15,6,65,86,41,80,19,0,ROLE_TEXTURE},
+        {"Tape Backspin",GRANULAR,44,58,4,57,79,36,69,16,4,ROLE_TEXTURE},
+        {"Glass Pointillist",GRANULAR,7,81,0,42,31,32,93,11,3,ROLE_BELL}
+    },
+    [CHIP]={
+        {"Raster Minor",CHIP,65,43,0,27,80,8,86,12,0,ROLE_LEAD},
+        {"Ocean Loader PWM",CHIP,60,76,3,45,87,18,79,15,0,ROLE_LEAD},
+        {"SID Ring Anvil",CHIP,75,27,0,52,15,32,94,16,1,ROLE_BELL},
+        {"Triangle Runner",CHIP,39,12,0,26,72,9,61,19,0,ROLE_BASS}
+    },
+    [LADDER]={
+        {"Three VCO Solo",LADDER,78,59,3,47,88,17,66,33,0,ROLE_LEAD},
+        {"Psy Saw 303",LADDER,88,74,0,31,87,7,35,83,0,ROLE_BASS},
+        {"Square Acid Dub",LADDER,61,84,0,48,79,17,45,64,0,ROLE_BASS},
+        {"Taurus Pedal",LADDER,48,41,5,64,91,32,42,23,0,ROLE_BASS}
+    },
+};
+_Static_assert(ORIGINAL_COUNT==255,"preserve the append-only factory ID order");
+int preset_is_classic(int i) {return i>=ORIGINAL_COUNT && i<ORIGINAL_COUNT+ENGINES*CLASSICS_PER_ENGINE;}
+static const Preset *record_for(int id) {
+    if(id<ORIGINAL_COUNT) return &library[id];
+    int row=id-ORIGINAL_COUNT;
+    return &classics[row/CLASSICS_PER_ENGINE][row%CLASSICS_PER_ENGINE];
+}
+const char *const role_names[]={"All","Classics","Bass","Keys","Lead","Pad","Pluck","Bell","Texture","Tight","Long","Soft","Hard","606","707","808","909","Linn","Relay"};
+int preset_role(int i) {return record_for(i)->role;}
+int preset_count(void) { return ORIGINAL_COUNT+ENGINES*CLASSICS_PER_ENGINE; }
 int engine_presets(int engine, int *ids) {
     int n = 0;
     for (int i=0; i<preset_count(); i++) {
-        if (library[i].engine != engine) continue;
+        if (record_for(i)->engine != engine) continue;
         if (ids) ids[n] = i;
         n++;
     }
@@ -314,24 +407,45 @@ static const uint8_t factory_trim[]={
     70,71,68,76,60,66,73,58,75,70,67,70,55,62,64,
 };
 _Static_assert(sizeof factory_trim==sizeof library/sizeof *library,"calibrate new presets");
-int preset_trim(int id){return factory_trim[id];}
+static const uint8_t classic_trim[ENGINES][CLASSICS_PER_ENGINE]={
+    [ANALOG]={45,59,62,42},
+    [FM]={47,52,56,54},
+    [WAVE]={58,65,51,50},
+    [PLUCK]={53,52,69,51},
+    [KICK]={49,50,48,53},
+    [SNARE]={55,61,57,76},
+    [HAT]={77,56,72,58},
+    [SAMPLE]={63,57,53,64},
+    [DX]={46,47,44,33},
+    [VECTOR]={61,62,63,63},
+    [KIT]={48,43,53,48},
+    [GRANULAR]={56,76,53,65},
+    [CHIP]={56,52,65,63},
+    [LADDER]={52,56,49,54},
+};
+int preset_trim(int id) {
+    if(id<ORIGINAL_COUNT) return factory_trim[id];
+    int row=id-ORIGINAL_COUNT;
+    return classic_trim[row/CLASSICS_PER_ENGINE][row%CLASSICS_PER_ENGINE];
+}
 Patch preset_patch(int i) {
-    const Preset *q=&library[i];
+    const Preset *q=record_for(i);
     return (Patch){.type=q->engine,.tone=q->tone,.shape=q->shape,.attack=q->atk,.decay=q->dec,.sustain=q->sus,.release=q->rel,.cutoff=q->cut,.resonance=q->res};
 }
-int preset_kit(int i) {return library[i].engine==KIT?library[i].variant:0;}
+int preset_kit(int i) {return record_for(i)->engine==KIT?record_for(i)->variant:0;}
 int patch_preset(const Project *p, int id) {
-    int i = p->factory_id[id] ? p->factory_id[id]-1 : (p->preset_ref[id] & 127)-1;
-    return i >= 0 && i < preset_count() && library[i].engine == p->patch[id].type ? i : -1;
+    int number=(p->factory_id_high[id]<<8)|p->factory_id[id];
+    int i = number ? number-1 : (p->preset_ref[id] & 127)-1;
+    return i >= 0 && i < preset_count() && record_for(i)->engine == p->patch[id].type ? i : -1;
 }
 void mark_preset_edit(Project *p, int id) {
     if (p->user_sound[id][0] || patch_preset(p,id) >= 0) p->preset_ref[id] |= 128;
     else p->preset_ref[id] = 0;
 }
-const char *preset_name(int i) { return library[i].name; }
+const char *preset_name(int i) { return record_for(i)->name; }
 int preset_by_name(const char *name) {
     for(int id=0;id<preset_count();id++)
-        if(!strcmp(library[id].name,name)) return id;
+        if(!strcmp(record_for(id)->name,name)) return id;
     return -1;
 }
 static const char *preset_source(const char *name) {
@@ -341,6 +455,8 @@ static const char *preset_source(const char *name) {
         {"Rain dots",2},{"Needle dust",2},{"Still water",2},{"Broken splice",2},
         {"Tape swell",3},{"Soft loop",3},{"Grain drift",3},{"Frosted bow",3},{"Slow ribbon",3},
         {"Cloud string",3},{"Vapor comb",3},{"Hazy loop",3},{"Backscatter",3},
+        {"Rave Orchestra",5},{"Reverse Fanfare",5},{"Orchestra Freeze",5},{"House Drawbars",6},
+        {"Tape Flute Trio",7},{"Flute Constellation",7},{"Tape Backspin",7},{"Glass Pointillist",2},
         {"Ghost choir",4},{"Frozen vowel",4},{"Rewind choir",4},{"Rewind mist",4}
     };
     for(size_t i=0;i<sizeof assignments/sizeof *assignments;i++)
@@ -361,7 +477,11 @@ static const VoiceTable voice_tables[]={
     {"Open vowel",{{72,56,22,6,5,12,23,10,3},{60,49,47,19,5,5,13,23,12,4},
                    {69,16,42,53,24,7,2,6,17,17,5},{81,9,18,38,47,21,5,2,4,11,13,5}}},
     {"Air column",{{90,6,29,2,8,1,3},{83,3,34,3,26,1,11,1,4},
-                   {70,5,49,5,19,3,24,1,11,1,4},{77,3,34,2,33,1,12,1,16,1,9}}}
+                   {70,5,49,5,19,3,24,1,11,1,4},{77,3,34,2,33,1,12,1,16,1,9}}},
+    {"Saw stack",{{96,46,29,23,17,14,12,10,9,7,6,5},{99,49,32,24,19,16,13,12,10,9,8,7},
+                  {92,53,35,27,22,18,16,14,12,11,10,9},{86,50,37,29,23,21,17,16,14,13,11,10}}},
+    {"Octave glass",{{0,87,0,28,0,17,0,10,0,6,0,4},{0,76,0,17,0,40,0,6,0,16,0,3},
+                    {0,70,0,36,0,11,0,28,0,4,0,17},{0,83,0,41,0,24,0,15,0,9,0,6}}}
 };
 static void set_voice_table(WaveBank *bank,int index) {
     const VoiceTable *design=&voice_tables[index];
@@ -391,6 +511,8 @@ static void set_voice_table(WaveBank *bank,int index) {
 typedef struct {
     uint8_t coarse,fine,detune,level,velocity,rates[4],levels[3];
 } KeyOperator;
+#include "classic_voices.inc"
+
 static void program_tines(Sound *s,int suitcase) {
     static const KeyOperator keys[2][6]={
         {{7,14,7,83,7,{99,81,66,79},{99,41,0}},   {2,1,8,83,3,{99,74,51,75},{99,59,12}},
@@ -412,14 +534,14 @@ static void program_tines(Sound *s,int suitcase) {
 }
 
 void load_preset(Project *p,int id,int i) {
-    const Preset *q=&library[i];
+    const Preset *q=record_for(i);
     p->articulation[id]=ARTICULATION_DEFAULT;
     play_defaults(&p->play[id]);p->expression[id]=EXPRESSION_DEFAULT;
     if(q->engine==VECTOR) p->expression[id].wheel_target=EXPR_POSITION;
     if(q->engine==VECTOR) p->play[id].width=60;
-    p->factory_id[id]=i+1;
+    p->factory_id[id]=(uint8_t)(i+1);p->factory_id_high[id]=(i+1)>>8;
     Patch *a=&p->patch[id];
-    p->output_trim[id]=factory_trim[i];
+    p->output_trim[id]=preset_trim(i);
     if((q->engine==SAMPLE || q->engine==GRANULAR) && a->sample[0] && strncmp(a->sample,"Factory/",8))
         p->output_trim[id]=48;
     p->preset_ref[id]=i<127?i+1:0;
@@ -510,7 +632,7 @@ void load_preset(Project *p,int id,int i) {
         a->sample_start=variant==3?12:0;p->sample_opts[id].end=variant==3?62:100;
         if(q->engine==GRANULAR) s->lfo_rate=(int[]){0,28,13,85,36,59}[variant];
     }
-    if(i>=84 && !(q->engine==CHIP && variant>=CHIP_NARROW)) {
+    if(i>=84 && i<ORIGINAL_COUNT && !(q->engine==CHIP && variant>=CHIP_NARROW)) {
         int design=(i-84)%12;
         static const VoiceMod motion[12]={
             {26,0,17,0,61},{42,1,0,12,74},{19,0,32,0,29},{36,1,53,12,41},
@@ -619,5 +741,6 @@ void load_preset(Project *p,int id,int i) {
         art->sid_pulse[0]=fifth?19:31;art->sid_pulse[2]=48;p->pwm_depth[id]=17;
     }
     if(q->engine==KIT && q->variant==3) p->pad[id][0].decay=q->dec;
+    if(preset_is_classic(i)) program_classic(p,id,(i-ORIGINAL_COUNT)%CLASSICS_PER_ENGINE);
 
 }

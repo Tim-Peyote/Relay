@@ -12,7 +12,7 @@ repo=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 # An explicit asset list excludes users' live projects, samples and recordings.
-git -C "$repo" archive -o "$stage/factory.tar" HEAD app/factory app/samples app/presets app/licenses app/text.atlas app/icon.png
+git -C "$repo" archive -o "$stage/factory.tar" HEAD app/factory app/samples app/licenses app/text.atlas app/icon.png
 tar -xf "$stage/factory.tar" -C "$stage"
 mv "$stage/app" "$stage/Relay"
 cp "$binary" "$stage/Relay/relay"
@@ -20,7 +20,7 @@ platform=${RELAY_PLATFORM:-}
 if [ -z "$platform" ]; then
     case "${3:-linux}" in banana|banana-update) platform=banana ;; *) case "$(file -b "$binary")" in *64-bit*) platform=arm64 ;; *32-bit*) platform=armhf ;; *) exit 2 ;; esac ;; esac
 fi
-"$repo/tools/build-updater.sh" "$platform" "${RELAY_TAG:-portable-021-alpha.8}" "$stage/Relay"
+"$repo/tools/build-updater.sh" "$platform" "${RELAY_TAG:-portable-021-alpha.9}" "$stage/Relay"
 cp "$repo/app/launch.sh" "$stage/Relay/launch.sh"
 chmod +x "$stage/Relay/relay" "$stage/Relay/launch.sh"
 case "${3:-linux}" in

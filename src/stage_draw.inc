@@ -60,17 +60,19 @@ static void cover(int x, int y, int w, int h, int seed, Color accent) {
 
 }
 static const char *home_item(int index) {
-    if (ui.homecat) return index < NTEMPLATES ? templates[index].name : "My templates";
+    if(ui.homecat==HOME_DEMOS) return demos[index].name;
+    if(ui.homecat==HOME_NEW) return index==0?"Empty Session":"My templates";
     if (!index) return ui.cue_library ? "Browse project packs" : "New project";
     if (ui.cue_library && index > project_count) return "Previous live set";
     if (has_drafts && index == project_count + 1) return "Live drafts";
+    if (!ui.cue_library && index==home_demo_index()) return "Demos";
     if (!ui.cue_library && index==home_settings_index()) return "Settings";
     if (index > project_count) return has_deleted && index == project_count + 1 + has_drafts ? "Deleted projects" : "Exit Relay";
     return library_slots[project_slots[index-1]];
 }
 static void home_draw(const Meter *m) {
-    int creating = ui.homecat == 1;
-    label(29, 76, 3, TEXT, ui.cue_library ? "Load deck B" : creating ? "New project" : "Projects");
+    int creating=ui.homecat==HOME_NEW,show_demos=ui.homecat==HOME_DEMOS;
+    label(29, 76, 3, TEXT, ui.cue_library ? "Load deck B" : creating ? "New project" : show_demos ? "Demos" : "Projects");
     if(!ui.cue_library) {
         rect(718,75,279,55,CELL);
         label(731,91,0,MUTED,"SELECT");
@@ -92,13 +94,13 @@ static void home_draw(const Meter *m) {
             rect(24, y, 490, 53, sel ? LIME : PANEL);
 
         const char *name = home_item(i);
-        label_raw(42,y+9,2,sel?INK:TEXT,!creating && i>0 && i<=project_count?name:tr(name));
+        label_raw(42,y+9,2,sel?INK:TEXT,!ui.homecat && i>0 && i<=project_count?name:tr(name));
         if (sel)
             label(473, y + 11, 1, INK, ">");
     }
     int idx = ui.homepos;
     Color accent = CORAL;
-    if(!creating && idx>0 && idx<=project_count) {
+    if(!ui.homecat && idx>0 && idx<=project_count) {
         const LibraryPatternMap *map=&library_patterns[project_slots[idx-1]];
         rect(544,153,455,267,PANEL);
         txt(562,165,1,TEXT,"Clips: %d",map->clips);
@@ -109,15 +111,19 @@ static void home_draw(const Meter *m) {
     } else cover(544, 153, 455, 267, idx, accent);
     rect(544, 428, 455, 209, PANEL);
     const char *title = home_item(idx);
-    label_raw(561,438,2,TEXT,!creating && idx>0 && idx<=project_count?title:tr(title));
-    if (creating && idx < NTEMPLATES) {
-        label(561, 501, 0, MUTED, templates[idx].description);
-        txt(561, 550, 2, accent, "%d BPM", templates[idx].bpm);
+    label_raw(561,438,2,TEXT,!ui.homecat && idx>0 && idx<=project_count?title:tr(title));
+    if(show_demos) {
+        label_raw(561,501,1,MUTED,demos[idx].genre);
+        txt(561,550,2,accent,"%d BPM",demos[idx].bpm);
+    } else if (creating && !idx) {
+        label(561,501,0,MUTED,"Start from scratch");
     } else if (creating) {
         label(561, 501, 0, MUTED, "Your saved instruments and sends");
     } else if (ui.cue_library && idx > project_count) {
         txt(561, 501, 1, MUTED, "%.20s", deck_previous());
         label(561, 550, 0, CORAL, "Includes live edits");
+    } else if (idx==home_demo_index() && !ui.cue_library) {
+        label(561,501,0,MUTED,"Four playable projects");
     } else if (idx==home_settings_index() && !ui.cue_library) {
         label(561,501,0,MUTED,"Theme, language and updates");
         label_raw(561,550,1,accent,"Relay " RELAY_BUILD);
@@ -133,11 +139,11 @@ static void home_draw(const Meter *m) {
         label(561, 501, 0, MUTED, ui.cue_library ? "Internal storage or SD" : "Start with instruments and sends");
         txt(561, 550, 1, accent, "%d saved project%s", project_count, relay_language || project_count==1 ? "" : "s");
     }
-    stagefoot(ui.cue_library ? "A  Load deck B     B  Transition" : creating ? "A  Select     B  Projects"
+    stagefoot(show_demos ? "A  Open     B  Projects" : ui.cue_library ? "A  Load deck B     B  Transition" : creating ? "A  Select     B  Projects"
                        : ui.library_only ? (idx && idx <= project_count ? "A  Open     X  Delete     B  Exit" : "A  Select     B  Exit")
                        : idx && idx <= project_count ? "A  Open     X  Delete     Y  Cue     B  Back"
                        : "A  Select     B  Back     MENU  Project",
-              creating ? "New projects start with empty clips"
+              show_demos ? "START  Play after opening" : creating ? "New projects start with empty clips"
                        : ui.library_only && !ui.cue_library ? "L/R  Page     SELECT  Settings" : m->running ? "Current set is playing" : "L/R  Page     START  Transport");
 
 }

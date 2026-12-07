@@ -64,7 +64,7 @@ static int check_projects(void) {
     scan_samples();
     int id=sample_by_name("49.wav");
     CHECK(id>=0 && !samples[id].pcm);
-    make_template(&first,SETUP_EMPTY);
+    new_empty_project(&first);
     strcpy(first.name,"A");
     first.patch[0]=(Patch){.type=SAMPLE,.tone=100,.sustain=100,.cutoff=82};
     first.sample_opts[0].root=60;first.sample_opts[0].end=100;
@@ -113,7 +113,7 @@ static int check_projects(void) {
     CHECK(trash_project(1));library_refresh();CHECK(project_count==31 && !library_slots[1][0]);
     CHECK(browser_start(BROWSE_DELETED,0) && restore_selected_project()==1);library_refresh();
     CHECK(project_count==32 && library_bpm[1]==159);
-    make_template(&first,SETUP_EMPTY);first.track[0].patch=0;first.patch[0].type=KIT;first.kit[0]=3;
+    new_empty_project(&first);first.track[0].patch=0;first.patch[0].type=KIT;first.kit[0]=3;
     first.clip[0][0].length=16;
     CHECK(overdub_note(&first,0,0,0,(Step){36,110,90,100,2,0}));
     CHECK(overdub_note(&first,0,0,0,(Step){42,25,90,100,2,0}));

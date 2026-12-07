@@ -1,5 +1,5 @@
 // The same controls supply labels, hit targets and actions on the lower display.
-enum DockAction { DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_TEMPLATE, DOCK_FILE,
+enum DockAction { DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_DEMO, DOCK_TEMPLATE, DOCK_FILE,
                   DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION };
 typedef struct {
     SDL_Rect rect;
@@ -25,37 +25,35 @@ static DockControl *dock_add(Dock *d,SDL_Rect r,enum DockAction action,int index
 }
 static void library_dock(Dock *d,int h,int page) {
     int files=page==FILES;
-    int setups=!files && (ui.homecat || !(project_count+has_drafts+has_deleted));
-    int offset=files || setups ? 0 : 1;
+    int category=files?HOME_PROJECTS:ui.homecat;
+    int offset=files || category!=HOME_PROJECTS ? 0 : 1;
     int cursor=files?entry_index:ui.homepos-offset;
-    if(setups && !ui.homecat) cursor=0;
-    int total=files?nentries:setups?NTEMPLATES:home_settings_index()-1;
+    int total=files?nentries:category==HOME_PROJECTS?home_settings_index()-1:home_count();
     int first=bound(cursor,0,total?total-1:0)/DOCK_CARDS*DOCK_CARDS;
     d->title=files?(browse_kind==BROWSE_TEMPLATE?"My templates":browse_kind==BROWSE_DRAFT?"Live drafts":"Deleted projects"):
-             setups?"New project":"Open project";
+             category==HOME_NEW?"New project":category==HOME_DEMOS?"Demos":"Open project";
     d->first=first;d->total=total;
     if(!files) dock_add(d,(SDL_Rect){750,24,246,74},DOCK_SETTINGS,0,tr("Settings"));
     for(int i=first;i<first+DOCK_CARDS && i<total;i++) {
         int position=i+offset,cell=i-first;
         int height=(h-282)/3;
         SDL_Rect r={28+(cell%2)*490,133+(cell/2)*height,478,height-12};
-        const char *name=files?entries[i].name:setups?tr(templates[i].name):
-                         position<=project_count?library_slots[project_slots[i]]:tr(home_item(position));
-        DockControl *card=dock_add(d,r,files?DOCK_FILE:setups?DOCK_TEMPLATE:DOCK_PROJECT,position,name);
-        card->selected=files?i==entry_index:ui.homecat==setups && position==ui.homepos;
-        if(!files && setups && i<NTEMPLATES && i!=SETUP_EMPTY)
-            snprintf(card->detail,sizeof card->detail,"%d BPM",templates[i].bpm);
-        else if(!files && !setups && position<=project_count)
-            snprintf(card->detail,sizeof card->detail,tr("%d BPM  /  Clips: %d"),
-                     library_bpm[project_slots[i-1]],library_patterns[project_slots[i-1]].clips);
-        else if(!files && setups && i==SETUP_EMPTY)
+        const char *name=files?entries[i].name:home_item(position);
+        enum DockAction action=files?DOCK_FILE:category==HOME_DEMOS?DOCK_DEMO:category==HOME_NEW?DOCK_TEMPLATE:DOCK_PROJECT;
+        int saved=!files && category==HOME_PROJECTS && position<=project_count;
+        DockControl *card=dock_add(d,r,action,position,saved||files||category==HOME_DEMOS?name:tr(name));
+        card->selected=files?i==entry_index:position==ui.homepos;
+        if(!files && category==HOME_DEMOS)
+            snprintf(card->detail,sizeof card->detail,"%s / %d BPM",demos[i].genre,demos[i].bpm);
+        else if(saved) snprintf(card->detail,sizeof card->detail,tr("%d BPM  /  Clips: %d"),
+                     library_bpm[project_slots[i]],library_patterns[project_slots[i]].clips);
+        else if(!files && category==HOME_NEW && !i)
             snprintf(card->detail,sizeof card->detail,"%s",tr("Blank session"));
     }
     SDL_Rect left={28,h-105,250,78},back={290,h-105,218,78};
     if(files) dock_add(d,left,DOCK_KEY,B,tr("Back"));
     else {
-        if(setups) dock_add(d,left,DOCK_TEMPLATE,NTEMPLATES,tr("My templates"));
-        else dock_add(d,left,DOCK_LIBRARY,1,tr("New project"));
+        if(category==HOME_PROJECTS) dock_add(d,left,DOCK_LIBRARY,HOME_NEW,tr("New project"));
         if(ui.homecat) dock_add(d,back,DOCK_LIBRARY,0,tr("Projects"));
         else dock_add(d,back,ui.library_only?DOCK_EXIT:DOCK_KEY,B,tr(ui.library_only?"Exit Relay":"Back"));
     }
@@ -226,13 +224,13 @@ static void activate_dock(const DockControl *c,int page) {
     case DOCK_SETTINGS: settings_open();break;
     case DOCK_PREF: preference_apply(c->index,c->option);break;
     case DOCK_LIBRARY: home_pick(c->index,0,0);break;
+    case DOCK_DEMO: home_pick(HOME_DEMOS,c->index,1);break;
     case DOCK_PROJECT: case DOCK_TEMPLATE: home_pick(c->action==DOCK_TEMPLATE,c->index,1);break;
     case DOCK_FILE: stage_select_file(c->index,1);break;
     case DOCK_PAGE:
         if(page==FILES) stage_select_file(c->index,0);
         else {
-            int templates_view=ui.homecat || !(project_count+has_drafts+has_deleted);
-            home_pick(templates_view,c->index+!templates_view,0);
+            home_pick(ui.homecat,c->index+(ui.homecat==HOME_PROJECTS),0);
         }
         break;
     }

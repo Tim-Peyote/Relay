@@ -17,7 +17,7 @@
     } while (0)
 static Project a, b;
 static int editor_checks(void) {
-    make_template(&a, SETUP_EMPTY);
+    new_empty_project(&a);
     new_session(&a, -1);
     for (int t = 0; t < TRACKS; t++)
         PROVE(!song.lane_name[t][0] && !strncmp(track_name(&song, t), "Track ", 6));
@@ -107,7 +107,7 @@ static int editor_checks(void) {
         PROVE(m.position[0]==(int)((m.tick-1)%127) && m.position[1]==(int)((m.tick-1)%128));
     }
     PROVE(m.tick>128);
-    make_template(&a,SETUP_EMPTY);
+    new_empty_project(&a);
     new_session(&a,-1);
     int prog=selected_patch();
     song.patch[prog].type=KIT;
@@ -209,7 +209,7 @@ static int legacy_fixture(Project *p,size_t end,const char *tag) {
     free(data);return ok;
 }
 static int studio_checks(void) {
-    make_template(&a,SETUP_EMPTY);new_session(&a,-1);ui.track=3;
+    new_empty_project(&a);new_session(&a,-1);ui.track=3;
     /* 008 stored a fixed EQ after both inserts. Preserve that order on upgrade. */
     size_t legacy_size=offsetof(Project,preset_ref);
     a.track[3].ins[1]=(Insert){ECHO,32,45};a.track[3].eq[2].gain=24;
@@ -302,8 +302,12 @@ static int studio_checks(void) {
             input(SELECT);
             if(ui.role) {
                 int amount=shown_presets(engine,filtered);PROVE(amount>0 && amount<count);
-                for(int j=0;j<amount;j++) PROVE(preset_role(filtered[j])==ui.role && preset_patch(filtered[j]).type==engine);
-                total_types++;total_sounds+=amount;
+                for(int j=0;j<amount;j++) {
+                    PROVE(preset_patch(filtered[j]).type==engine);
+                    PROVE(ui.role==ROLE_CLASSICS ? preset_is_classic(filtered[j]) : preset_role(filtered[j])==ui.role);
+                }
+                if(ui.role==ROLE_CLASSICS) {PROVE(amount==4);}
+                else {total_types++;total_sounds+=amount;}
             }
             PROVE(total_types<ROLE_COUNT);
         } while(ui.role);
@@ -335,10 +339,20 @@ static int studio_checks(void) {
     input(MENU);input(B);PROVE(user_count()==1);input(MENU);input(A);PROVE(!user_count());
     PROVE(song.sound[sound_id].osc[0].frames==1);
     rmdir("presets/09");
-    input(LEFT);ui.preset=17;int order[128];engine_presets(VECTOR,order);
-    int favorite=order[17];input(MENU);read_pins();browser_presets(VECTOR,order);
-    PROVE(order[0]==favorite && preset_pinned(favorite) && ui.preset==0);
-    input(MENU);PROVE(!preset_pinned(favorite));unlink("presets/favorites.bin");rmdir("presets");
+    uint8_t legacy_pins[256]={[0]=1};
+    FILE *old_pins=fopen("presets/favorites.bin","wb");
+    PROVE(old_pins && fwrite(legacy_pins,1,sizeof legacy_pins,old_pins)==sizeof legacy_pins);
+    PROVE(!fclose(old_pins));read_pins();PROVE(preset_pinned(0));
+    input(LEFT);int order[128];int bank_size=engine_presets(VECTOR,order);ui.preset=bank_size-1;
+    int favorite=order[bank_size-1];PROVE(favorite>255);input(MENU);read_pins();browser_presets(VECTOR,order);
+    PROVE(order[0]==favorite && preset_pinned(favorite) && preset_pinned(0) && ui.preset==0);
+    input(MENU);PROVE(!preset_pinned(favorite));unlink("presets/favorites.bin");read_pins();rmdir("presets");
+    load_preset(&song,0,254);load_preset(&song,1,255);load_preset(&song,2,favorite);
+    mark_preset_edit(&song,2);
+    PROVE(write_file("factory-id.rly",&song) && read_file("factory-id.rly",&b) &&
+          patch_preset(&b,0)==254 && patch_preset(&b,1)==255 && patch_preset(&b,2)==favorite &&
+          (b.preset_ref[2]&128));
+    unlink("factory-id.rly");
     puts("PASS user preset save, indexed load, audible preview path, overwrite, cancel, delete and embedded wavetable.");
     studio_shortcut(INSTRUMENT);ui.engine_cursor=1;input(A);input(A);
     PROVE(song.patch[selected_patch()].type==LADDER && song.mono[selected_patch()]);
@@ -363,7 +377,7 @@ static int studio_checks(void) {
     return 1;
 }
 static int micro_checks(void) {
-    make_template(&a, SETUP_EMPTY);
+    new_empty_project(&a);
     a.bpm = 120; a.swing = 0;
     a.patch[0].type = ANALOG;
     new_session(&a,-1); ui.dirty = 0;
@@ -425,7 +439,7 @@ static int micro_checks(void) {
     return 1;
 }
 static int library_navigation_checks(void) {
-    make_template(&a, SETUP_EMPTY);
+    new_empty_project(&a);
     strcpy(a.name, "Duplicate");
     a.bpm = 112;
     PROVE(save_slot(0, &a));
@@ -464,7 +478,7 @@ static int library_navigation_checks(void) {
     PROVE(!project_count && has_drafts && ui.library_only && !ui.dirty && !slot_exists(1));
     PROVE(available_slot()==0);
     input(B);input(A);PROVE(ui.quit && !slot_exists(0));ui.quit=0;ui.modal=HOME;
-    input(A);PROVE(ui.homecat==1 && ui.homepos==SETUP_EMPTY);input(B);
+    input(A);PROVE(ui.homecat==1 && ui.homepos==0);input(B);
     input(DOWN);input(A);PROVE(ui.modal==FILES && browse_kind==BROWSE_DRAFT);
     int saved=-1;
     for(int i=0;i<nentries;i++) if(strstr(entries[i].name,"Duplicate")) saved=i;
@@ -495,7 +509,7 @@ static int library_navigation_checks(void) {
     return 1;
 }
 static int midi_transport_checks(void) {
-    make_template(&a, SETUP_EMPTY);
+    new_empty_project(&a);
     a.clip[0][0].length = 17; a.midi_sync = 1;
     new_session(&a,-1);
     float pcm[1024];
@@ -537,7 +551,7 @@ static int midi_transport_checks(void) {
     return 1;
 }
 static int midi_live_checks(void) {
-    make_template(&a,SETUP_EMPTY);
+    new_empty_project(&a);
     a.bpm=120;a.quant=0;a.track[0].free_mode=1;
     for(int scene=0;scene<2;scene++) {
         a.clip[scene][0].length=16;a.clip[scene][0].patch=3+scene;
@@ -674,7 +688,7 @@ static int expression_checks(snd_seq_t *peer,snd_seq_event_t *event) {
 }
 
 int midi_loopback_check(void) {
-    make_template(&a,SETUP_EMPTY);
+    new_empty_project(&a);
     a.patch[0].type=ANALOG;a.patch[0].attack=a.patch[0].release=0;
     a.patch[0].sustain=100;
     engine_init();new_session(&a,-1);
@@ -777,9 +791,9 @@ int midi_loopback_check(void) {
 }
 
 static int live_transition_checks(void) {
-    make_template(&a,SETUP_EMPTY);strcpy(a.name,"Outgoing");
+    new_empty_project(&a);strcpy(a.name,"Outgoing");
     a.bpm=120;a.quant=0;a.clip[0][0].length=16;
-    make_template(&b,SETUP_EMPTY);strcpy(b.name,"Incoming");b.bpm=168;b.clip[0][0].length=16;
+    new_empty_project(&b);strcpy(b.name,"Incoming");b.bpm=168;b.clip[0][0].length=16;
     new_session(&a,12);scene_launch(0);run_frames(6000);
     PROVE(deck_cue(&b,13));deck_go(1);
     song.bpm=80;
@@ -807,7 +821,7 @@ static int live_transition_checks(void) {
 }
 
 static int live_tail_checks(void) {
-    make_template(&a,SETUP_EMPTY);a.bpm=120;a.quant=0;
+    new_empty_project(&a);a.bpm=120;a.quant=0;
     a.clip[0][0].length=16;a.clip[1][0].length=16;
     a.track[0].patch=0;a.patch[0].type=ANALOG;a.patch[0].attack=a.patch[0].release=0;
     a.patch[0].sustain=100;a.patch[0].cutoff=90;
@@ -828,7 +842,7 @@ static int live_tail_checks(void) {
 }
 
 static int sampler_project_recall(int sample) {
-    make_template(&a,SETUP_EMPTY);
+    new_empty_project(&a);
     new_session(&a,-1);
     studio_shortcut(INSTRUMENT);
     for(int i=0;i<ENGINES;i++) if(engine_order[i]==SAMPLE) ui.engine_cursor=i;
@@ -891,7 +905,7 @@ static int stereo_sampler_checks(void) {
           !strcmp(library_key+strlen(library_key)-4,".wav"));
     PROVE(!unlink(card));drop_samples_after(keep);
     asset=resolve_sample(library_key);PROVE(asset>=keep && samples[asset].side && samples[asset].count==2*half);
-    make_template(&a,SETUP_EMPTY);
+    new_empty_project(&a);
     a.patch[0]=(Patch){.type=SAMPLE,.tone=100,.sustain=100,.cutoff=100};
     snprintf(a.patch[0].sample,sizeof a.patch[0].sample,"%s",samples[asset].name);
     a.track[0].patch=0;a.track[0].level=100;a.sample_opts[0].root=60;
@@ -947,7 +961,7 @@ static int stereo_sampler_checks(void) {
     a.sample_edit[0].fine=62;
     PROVE(user_store(&a,0,"Stereo slices",0));user_index(SAMPLE);
     PROVE(user_select(SAMPLE,user_find("Stereo slices")));
-    make_template(&b,SETUP_EMPTY);user_apply(&b,2);
+    new_empty_project(&b);user_apply(&b,2);
     PROVE(!memcmp(&a.sample_edit[0],&b.sample_edit[2],sizeof(SampleEdit)));
     PROVE(write_file("slices.rly",&b) && read_file("slices.rly",&a) && a.sample_edit[2].offset[0]==-40);
     unlink("slices.rly");PROVE(user_remove(SAMPLE,"Stereo slices"));
@@ -957,7 +971,7 @@ static int stereo_sampler_checks(void) {
 }
 
 static int dynamics_studio_checks(void) {
-    make_template(&a,SETUP_EMPTY);new_session(&a,-1);ui.track=3;
+    new_empty_project(&a);new_session(&a,-1);ui.track=3;
     Knob knobs[64];
     for(int bus=-1;bus<4;bus++) {
         studio_shortcut(bus<0?PROCESS:SENDS);ui.rack=bus<0?0:bus;
@@ -990,7 +1004,7 @@ static int dynamics_studio_checks(void) {
     return 1;
 }
 static int crossfade_recording_check(void) {
-    make_template(&a,SETUP_EMPTY);a.bpm=120;a.quant=0;
+    new_empty_project(&a);a.bpm=120;a.quant=0;
     a.track[0].patch=0;a.track[0].level=100;
     a.patch[0].type=ANALOG;a.patch[0].attack=0;a.patch[0].sustain=100;a.patch[0].cutoff=100;
     a.output_limiter=(PeakSettings){96,200,0};
@@ -1027,7 +1041,7 @@ static int crossfade_recording_check(void) {
 }
 
 static int mixer_meter_checks(void) {
-    make_template(&a,SETUP_EMPTY);
+    new_empty_project(&a);
     a.bpm=120;a.track[0].pan=0;a.track[0].patch=0;
     a.patch[0].type=ANALOG;a.patch[0].attack=0;a.patch[0].sustain=100;
     memset(a.returns,0,sizeof a.returns);
@@ -1096,20 +1110,9 @@ int integration_test(void) {
     int id = ingest_wav("tone.wav");
     PROVE(id >= 0);
     PROVE(sampler_project_recall(id));
-    for (int g = 0; g < NTEMPLATES; g++) {
-        PROVE(make_template(&a, g));
-        PROVE(valid(&a) && a.bpm == templates[g].bpm);
-        for (int t = 0; t < TRACKS; t++)
-            for (int sc = 0; sc < SCENES; sc++) {
-                PROVE(a.clip[sc][t].length == 0);
-                for (int j = 0; j < STEPS; j++)
-                    PROVE(a.clip[sc][t].steps[j].note == 0);
-            }
-        if(g>=SETUP_DNB) PROVE(a.patch[0].type==SAMPLE && a.patch[0].sample[0] && a.track[7].aux[1]);
-        else if (g != SETUP_EMPTY)
-            PROVE(!a.track[0].aux[0] && !a.track[3].aux[1] && a.track[4].aux[0]);
-    }
-    make_template(&a, SETUP_DEEP_HOUSE);
+    new_empty_project(&a);
+    PROVE(valid(&a) && !a.arrange);
+    for(int t=0;t<TRACKS;t++) for(int sc=0;sc<SCENES;sc++) PROVE(!a.clip[sc][t].length);
     a.clip[0][1].length = 16;
     a.clip[0][1].steps[4] = (Step){48, 90, 80, 100, 1, 0};
     a.chord[0][1][4][0] = 52;
@@ -1159,9 +1162,9 @@ int integration_test(void) {
     PROVE(read_pack("exchange/Pack-Test-001.relay", &b) && b.instrument_color[3] == 2 && b.track_color[5] == 4);
     PROVE(!memcmp(a.sound, b.sound, sizeof a.sound) && !memcmp(a.clip, b.clip, sizeof a.clip) &&
           !memcmp(a.chord, b.chord, sizeof a.chord));
-    make_template(&a, SETUP_TRANCE);
-    make_template(&b, SETUP_PSYTRANCE);
-    // Seed test-only performances on two independent blank genre setups.
+    new_empty_project(&a);
+    new_empty_project(&b);a.bpm=138;b.bpm=146;
+    // Seed test performances on two independent sessions.
     for (int t = 0; t < TRACKS; t++) {
         a.clip[0][t].length = b.clip[0][t].length = 16;
         a.clip[0][t].steps[t] = b.clip[0][t].steps[t] = (Step){48 + t, 90, 80, 100, 1, 0};
@@ -1220,7 +1223,7 @@ int integration_test(void) {
     deck_cancel();
     unlink("projects/session-01.rly");
     printf("Trance to Psytrance transition: %d overlapping blocks; mean %.2f ms, max %.2f "
-           "ms, late %d. WAV, DX, project packs, empty genre setups and template save/delete passed.\n",
+           "ms, late %d. WAV, DX, project packs, empty sessions and user template save/delete passed.\n",
            blocks, summs / blocks, max, over);
     // The caller created this private temporary test directory.
     for (int i = 0; i < nsamples; i++)

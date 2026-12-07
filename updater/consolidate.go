@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"io/fs"
@@ -88,6 +89,9 @@ func consolidate() error {
 	if err != nil {
 		return err
 	}
+	if err := removeRetiredTemplates(); err != nil {
+		return err
+	}
 	for _, n := range []string{"release.id", "relay-update"} {
 		if err := installFile(n); err != nil {
 			return err
@@ -103,6 +107,47 @@ func consolidate() error {
 	_ = os.RemoveAll(tmp)
 	cleanup("")
 	return nil
+}
+
+// These three files were distributed under factory/templates through alpha 8.
+// Keep any edited copy, and leave the separate user templates directory alone.
+func removeRetiredTemplates() error {
+	dir := filepath.Join("factory", "templates")
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) || (err == nil && !info.IsDir()) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	expected := map[string]string{
+		"Big Beat.rlt":      "c784288534254d3a37a40b51cb123d2dcd64847ef1226500b805b20877df50e4",
+		"Drum and Bass.rlt": "e1269c12ed9b28b8d1de0eff0b5ede85c8ceacd952645026639007c8ce98f901",
+		"Liquid DnB.rlt":    "aad9e59c52219d0d3a5c70a52c5bed7d3d74153f457cf3785fb77fdad4732e29",
+	}
+	for name, digest := range expected {
+		path := filepath.Join(dir, name)
+		file, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !file.Mode().IsRegular() || file.Size() != 856467 {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(data)) == digest {
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+		}
+	}
+	return syncDir(dir)
 }
 
 func copyRuntimeFile(src, dst string) error {

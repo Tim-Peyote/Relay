@@ -334,7 +334,7 @@ int shown_presets(int engine,int *ids) {
     int n=browser_presets(engine,ids);
     if(ui.instrument_open!=PICK_PRESET || ui.user_bank || !ui.role) return n;
     int kept=0;
-    for(int i=0;i<n;i++) if(preset_role(ids[i])==ui.role) ids[kept++]=ids[i];
+    for(int i=0;i<n;i++) if(ui.role==ROLE_CLASSICS ? preset_is_classic(ids[i]) : preset_role(ids[i])==ui.role) ids[kept++]=ids[i];
     if(!kept) {ui.role=0;return n;}
     return kept;
 }
@@ -399,7 +399,7 @@ void sound_store(int replace) {
         ui.modal=NONE;studio_shortcut(INSTRUMENT);notice("Preset saved from previous patch");return;
     }
     snprintf(song.user_sound[id],sizeof song.user_sound[id],"%s",ui.editname);
-    song.factory_id[id]=song.preset_ref[id]=0;
+    song.factory_id_high[id]=song.factory_id[id]=song.preset_ref[id]=0;
     ui.dirty=1;ui.modal=NONE;ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;
     sound_bank_switch(1);notice("Saved to User");
 }
@@ -417,7 +417,7 @@ static void browse_instrument(int k) {
     int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
     if(ui.instrument_open==PICK_PRESET) {
         if(k==SELECT && !ui.user_bank) {
-            int available[ROLE_COUNT]={1};
+            int available[ROLE_COUNT]={[ROLE_ALL]=1,[ROLE_CLASSICS]=1};
             int total=engine_presets(engine,ids);
             for(int i=0;i<total;i++) available[preset_role(ids[i])]=1;
             do {ui.role=(ui.role+1)%ROLE_COUNT;} while(!available[ui.role]);

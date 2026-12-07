@@ -14,7 +14,8 @@ int nsamples;
 static int usedframes;
 const char *const factory_sources[FACTORY_SOURCES]={
     "Factory/Relay reed.wav","Factory/Felt tine.wav","Factory/Glass strike.wav",
-    "Factory/Bowed wire.wav","Factory/Vowel ensemble.wav"
+    "Factory/Bowed wire.wav","Factory/Vowel ensemble.wav","Factory/Orchestra stab.wav",
+    "Factory/House organ.wav","Factory/Tape flute.wav"
 };
 const char *sample_title(const char *path) {
     const char *base=strrchr(path,'/');

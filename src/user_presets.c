@@ -48,7 +48,7 @@ static void unpack(Project *p,int i,const StoredPatch *s) {
     memcpy(&p->sample_opts[i],s->region,sizeof s->region);memcpy(&p->timbre[i],s->timbre,sizeof s->timbre);
     p->mono[i]=s->mono;p->kit[i]=s->kit;p->filter_mode[i]=s->filter;
     p->pwm_rate[i]=s->pwm_rate;p->pwm_depth[i]=s->pwm_depth;p->keytrack[i]=s->keytrack;
-    p->factory_id[i]=p->preset_ref[i]=0;
+    p->factory_id_high[i]=p->factory_id[i]=p->preset_ref[i]=0;
 }
 static uint32_t digest(const void *data,size_t size) {
     const uint8_t *bytes=data;uint32_t hash=2166136261u;
@@ -192,24 +192,33 @@ int user_remove(int engine,const char *name) {
 
 /* Factory IDs are append-only. Pinned sounds retain their order within the
    instrument and use a separate preference file from songs and user patches. */
-static uint8_t pinned[256];
-int preset_pinned(int id) {return id>=0 && id<256 && pinned[id];}
+static uint8_t *pinned;
+static int prepare_pins(void) {
+    if(!pinned) pinned=calloc(preset_count(),1);
+    return pinned!=NULL;
+}
+int preset_pinned(int id) {return pinned && id>=0 && id<preset_count() && pinned[id];}
 void read_pins(void) {
-    uint8_t data[sizeof pinned];
+    if(!prepare_pins()) return;
+    size_t bytes=preset_count();
+    memset(pinned,0,bytes);
     FILE *f=fopen("presets/favorites.bin","rb");
     if(!f) return;
-    if(fread(data,sizeof data,1,f)==1 && fgetc(f)==EOF) memcpy(pinned,data,sizeof data);
+    /* Previous builds stored one byte per favorite, padded to 256 bytes. */
+    size_t got=fread(pinned,1,bytes,f);
+    if(ferror(f) || !got) memset(pinned,0,bytes);
     fclose(f);
 }
 int toggle_pin(int id) {
-    if(id<0 || id>=preset_count() || id>=256) return 0;
+    if(id<0 || id>=preset_count() || !prepare_pins()) return 0;
     if(mkdir("presets",0755) && errno!=EEXIST) return 0;
     char tmp[]="presets/.pins-XXXXXX";int fd=mkstemp(tmp);if(fd<0) return 0;
-    uint8_t next[sizeof pinned];memcpy(next,pinned,sizeof next);next[id]=!next[id];
-    int ok=write(fd,next,sizeof next)==sizeof next && fsync(fd)==0;
+    size_t bytes=preset_count();
+    pinned[id]=!pinned[id];
+    int ok=write(fd,pinned,bytes)==(ssize_t)bytes && fsync(fd)==0;
     if(close(fd)) ok=0;
     if(ok) ok=rename(tmp,"presets/favorites.bin")==0;
-    if(ok) memcpy(pinned,next,sizeof next);else unlink(tmp);
+    if(!ok) {pinned[id]=!pinned[id];unlink(tmp);}
     return ok;
 }
 int browser_presets(int engine,int *ids) {

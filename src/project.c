@@ -327,7 +327,8 @@ int read_file(const char *name, Project *out) {
         if (!memcmp(tag, "RELAY017", 8))
             size = offsetof(Project,output_trim);
         if (!memcmp(tag,"RELAY018",8)) {size=offsetof(Project,articulation);legacy=0;}
-        if (!memcmp(tag,"RELAY019",8)) {size=sizeof(Project);legacy=0;}
+        if (!memcmp(tag,"RELAY019",8)) {size=offsetof(Project,factory_id_high);legacy=0;}
+        if (!memcmp(tag,"RELAY020",8)) {size=sizeof(Project);legacy=0;}
     }
     Project *tmp = calloc(1, sizeof *tmp);
     if (tmp)
@@ -388,9 +389,11 @@ int write_file(const char *dest, const Project *p) {
     if(fd<0) return 0;
     FILE *f=fdopen(fd,"wb");
     if(!f) {close(fd);unlink(temp);return 0;}
-    uint32_t hash = checksum(p, sizeof *p);
-    int ok = fwrite("RELAY019", 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
-             fwrite(p, sizeof *p, 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    size_t size=offsetof(Project,factory_id_high);
+    for(int k=0;k<PATCHES;k++) if(p->factory_id_high[k]) {size=sizeof *p;break;}
+    uint32_t hash = checksum(p,size);
+    int ok = fwrite(size==sizeof *p?"RELAY020":"RELAY019", 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
+             fwrite(p, size, 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (fclose(f))
         ok = 0;
     if (ok)
