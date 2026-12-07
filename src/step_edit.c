@@ -74,7 +74,7 @@ static void apply_tool(Clip *clip) {
     Event events[STEPS];
     for (int i=0; i<n; i++) events[i] = read_event(i);
     if (ui.tool_field == 2) {
-        if (n > STEPS/2) { notice("Maximum length is 64 steps"); return; }
+        if (n > STEPS/2) { notice("Maximum length is 128 steps"); return; }
         for (int i=n; i<2*n; i++) {
             if (clip->steps[i].note) { notice("Extend length to reveal existing notes first"); return; }
         }
@@ -118,7 +118,7 @@ void step_input(int k) {
     if (ui.modal == PATTERN_TOOLS) {
         if (k == X) ui.modal = PATTERN_LENGTH;
         if (k == UP || k == DOWN) ui.tool_field = bound(ui.tool_field + (k == UP ? -1 : 1),0,2);
-        if (delta && ui.tool_field != 2) ui.tool_amount = bound(ui.tool_amount + delta,-63,63);
+        if (delta && ui.tool_field != 2) ui.tool_amount = bound(ui.tool_amount + delta,1-STEPS,STEPS-1);
         if (k == A) apply_tool(clip);
         return;
     }

@@ -211,6 +211,26 @@ func extract(archive, dest, tag, platform string) error {
 		return e
 	})
 }
+
+// A datagram is a complete snapshot. Only the Relay UI subscribes to this stream.
+type transferMeter struct {
+	done, total int64
+	last        time.Time
+}
+
+func (m *transferMeter) send(phase int) {
+	if os.Getenv("RELAY_PROGRESS") == "1" {
+		fmt.Fprintf(os.Stdout, "%d %d %d\n", phase, m.done, m.total)
+	}
+	m.last = time.Now()
+}
+func (m *transferMeter) Write(chunk []byte) (int, error) {
+	m.done += int64(len(chunk))
+	if m.done == m.total || time.Since(m.last) >= 200*time.Millisecond {
+		m.send(1)
+	}
+	return len(chunk), nil
+}
 func stage(ctx context.Context, c *http.Client, o offer, platform string) error {
 	tmp, e := os.MkdirTemp(store, "work-")
 	if e != nil {
@@ -228,7 +248,9 @@ func stage(ctx context.Context, c *http.Client, o offer, platform string) error 
 		return e
 	}
 	hash := sha256.New()
-	size, e := io.Copy(io.MultiWriter(f, hash), io.LimitReader(body, o.asset.Size+1))
+	meter := transferMeter{total: o.asset.Size}
+	meter.send(1)
+	size, e := io.Copy(io.MultiWriter(f, hash, &meter), io.LimitReader(body, o.asset.Size+1))
 	ce := f.Close()
 	if e != nil {
 		return e
@@ -236,6 +258,7 @@ func stage(ctx context.Context, c *http.Client, o offer, platform string) error 
 	if ce != nil {
 		return ce
 	}
+	meter.send(2)
 	if size != o.asset.Size || fmt.Sprintf("sha256:%x", hash.Sum(nil)) != o.asset.Digest {
 		return errors.New("release checksum failed")
 	}
@@ -243,9 +266,11 @@ func stage(ctx context.Context, c *http.Client, o offer, platform string) error 
 	if e = os.Mkdir(runtime, 0755); e != nil {
 		return e
 	}
+	meter.send(3)
 	if e = extract(archive, runtime, o.tag, platform); e != nil {
 		return e
 	}
+	meter.send(4)
 	// A complete directory can already exist after power loss before writing pending.
 	dst := filepath.Join(store, o.tag)
 	if _, e = os.Stat(dst); e == nil {

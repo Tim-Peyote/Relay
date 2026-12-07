@@ -13,7 +13,7 @@ int settings_check_run(void) {
     if(!mkdtemp(dir)||chdir(dir))return 0;
     unsetenv("RELAY_RUNTIME");
     FILE *f=fopen("relay-update","w");if(!f)return 0;
-    fputs("#!/bin/sh\ncase \"$1\" in\ncheck) if [ \"$2\" = auto ] && [ -f throttle ]; then exit 14; fi; exit 16;;\ninstall) echo accepted > accepted;exit 10;;\nesac\n",f);fclose(f);
+    fputs("#!/bin/sh\ncase \"$1\" in\ncheck) if [ \"$2\" = auto ] && [ -f throttle ]; then exit 14; fi; exit 16;;\ninstall) printf '1 128 256'; echo accepted > accepted;exit 10;;\nesac\n",f);fclose(f);
     chmod("relay-update",0700);mkdir(".relay-updates",0700);
     f=fopen(".relay-updates/offer","w");if(!f)return 0;fputs("portable-021-alpha.3 sha256:test banana\n",f);fclose(f);
     int ok=0;
@@ -22,6 +22,16 @@ int settings_check_run(void) {
     relay_language=0;automatic_updates=1;settings_load();
     if(!relay_language||automatic_updates||strcmp(tr("Projects"),"Проекты"))goto done;
     const unsigned char *glyph=(const unsigned char *)"Ёя";if(next_glyph(&glyph)!=159 || next_glyph(&glyph)!=158 || *glyph)goto done;
+    for(int language=0;language<LANGUAGE_COUNT;language++) {
+        if(!settings_change(PREF_LANGUAGE,language))goto done;
+        relay_language=-1;settings_load();if(relay_language!=language)goto done;
+        if(language && !strcmp(tr("Projects"),"Projects"))goto done;
+        for(int i=0;i<LANGUAGE_COUNT;i++) {
+            const unsigned char *name=(const unsigned char*)language_names[i];
+            while(*name) if(next_glyph(&name)=='?'-32)goto done;
+        }
+    }
+    if(!settings_change(PREF_LANGUAGE,1))goto done;
     ui.modal=HOME;ui.page=SESSION;ui.library_only=1;
     input(SELECT);if(ui.modal!=APP_SETTINGS || ui.preference!=PREF_THEME)goto done;
     input(RIGHT);int skin=ui_skin;ui_skin=0;settings_load();if(skin!=ui_skin || !skin)goto done;
@@ -37,7 +47,10 @@ int settings_check_run(void) {
     input(A);if(ui.modal!=UPDATE_PROMPT)goto done;
     input(B);if(ui.modal!=APP_SETTINGS || !access("accepted",F_OK))goto done;
     input(A);if(ui.modal!=UPDATE_PROMPT)goto done;
-    input(A);if(!wait_check() || ui.modal!=APP_SETTINGS || access("accepted",F_OK) || strcmp(update_status(),"Ready on next start"))goto done;
+    input(A);if(ui.modal!=UPDATE_TRANSFER)goto done;
+    for(int i=0;i<500 && transfer.phase!=TRANSFER_READY;i++){settings_poll();SDL_Delay(10);}
+    if(transfer.phase!=TRANSFER_READY || transfer.total!=256 || access("accepted",F_OK) || strcmp(update_status(),"Ready on next start"))goto done;
+    input(B);if(ui.modal!=APP_SETTINGS)goto done;
     input(B);if(ui.modal!=HOME || ui.homecat!=1 || ui.homepos!=2 || !ui.dirty || ui.page!=SESSION)goto done;
     ui.page=PROJECT;Field project_fields[FIELD_CAPACITY];int count=fields(project_fields);
     for(int i=0;i<count;i++) for(int pref=0;pref<PREF_COUNT;pref++)

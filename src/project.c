@@ -187,6 +187,7 @@ int valid(const Project *p) {
         const VoiceMod *m=&p->modulation[k];
         if(m->rate>100 || m->shape>3 || m->cutoff>100 || m->amplitude>100 || m->velocity>100 ||
            !memchr(p->user_sound[k],0,sizeof p->user_sound[k])) return 0;
+        if(p->output_trim[k]>96) return 0;
         if(p->pwm_rate[k]>100 || p->pwm_depth[k]>100 || p->keytrack[k]>100) return 0;
         if(p->timbre[k].feedback>100 || p->timbre[k].fine>100 || p->timbre[k].decay>100 || p->timbre[k].sub>100 || p->timbre[k].bend>100) return 0;
         const OscBank *o = &p->bank[k];
@@ -246,7 +247,7 @@ int valid(const Project *p) {
 void slot_path(char *p, int slot) {
     snprintf(p, 64, "projects/session-%02d.rly", slot + 1);
 }
-static uint32_t checksum(const Project *p, size_t len) {
+static uint32_t checksum(const void *p, size_t len) {
     const unsigned char *b = (const unsigned char *)p;
     uint32_t h = 2166136261u;
     for (size_t i = 0; i < len; i++)
@@ -258,13 +259,44 @@ int slot_exists(int slot) {
     slot_path(p, slot);
     return access(p, F_OK) == 0;
 }
+/* Earlier files stored 64 steps per clip. The other fields are byte-packed
+   and retain their relative order. Process only fields present in that version. */
+typedef struct {size_t start, stride, old_stride;} LegacyRows;
+#define OLD_ROWS(member, extra) {offsetof(Project,member),sizeof(((Project*)0)->member[0][0]),(extra)}
+static const LegacyRows old_rows[]={
+    OLD_ROWS(clip,2+64*sizeof(Step)),OLD_ROWS(chord,64*3),OLD_ROWS(lengths,64*4),
+    OLD_ROWS(timing,64),OLD_ROWS(chord_velocity,64*3)
+};
+size_t legacy_layout(Project *project,unsigned char *wire,size_t end,int encode) {
+    unsigned char *data=(unsigned char *)project;
+    size_t cursor=0,offset=0;
+    for(size_t i=0;i<=sizeof old_rows/sizeof *old_rows;i++) {
+        const LegacyRows *r=i<sizeof old_rows/sizeof *old_rows?&old_rows[i]:NULL;
+        size_t stop=r && r->start<end?r->start:end;
+        size_t n=stop-cursor;
+        if(wire) {
+            if(encode) memcpy(wire+offset,data+cursor,n);
+            else memcpy(data+cursor,wire+offset,n);
+        }
+        offset+=n;cursor=stop;
+        if(stop==end) break;
+        for(int clip=0;clip<SCENES*TRACKS;clip++) {
+            if(wire) {
+                if(encode) memcpy(wire+offset,data+cursor,r->old_stride);
+                else memcpy(data+cursor,wire+offset,r->old_stride);
+            }
+            offset+=r->old_stride;cursor+=r->stride;
+        }
+    }
+    return offset;
+}
 int read_file(const char *name, Project *out) {
     FILE *f = fopen(name, "rb");
     if (!f)
         return 0;
     char tag[8];
     uint32_t hash;
-    size_t size = 0;
+    size_t size = 0;int legacy=1;
     if (fread(tag, 1, 8, f) == 8) {
         if (!memcmp(tag, "RELAY001", 8))
             size = offsetof(Project, sound);
@@ -289,14 +321,20 @@ int read_file(const char *name, Project *out) {
         if (!memcmp(tag, "RELAY015", 8)) size=offsetof(Project,play);
         if (!memcmp(tag, "RELAY016", 8)) size=offsetof(Project,expression);
         if (!memcmp(tag, "RELAY017", 8))
-            size = sizeof(Project);
+            size = offsetof(Project,output_trim);
+        if (!memcmp(tag,"RELAY018",8)) {size=sizeof(Project);legacy=0;}
     }
     Project *tmp = calloc(1, sizeof *tmp);
     if (tmp)
         sound_defaults(tmp);
     if(tmp && size<=offsetof(Project,sample_edit)) for(int k=0;k<PATCHES;k++) tmp->sample_edit[k].stereo=0;
-    int ok = tmp && size && fread(&hash, 4, 1, f) == 1 && fread(tmp, size, 1, f) == 1 &&
-             fgetc(f) == EOF && checksum(tmp, size) == hash && valid(tmp);
+    size_t disk_size=legacy?legacy_layout(NULL,NULL,size,0):size;
+    unsigned char *wire=legacy && disk_size?malloc(disk_size):(unsigned char*)tmp;
+    int ok=tmp && wire && disk_size && fread(&hash,4,1,f)==1 &&
+           fread(wire,1,disk_size,f)==disk_size && fgetc(f)==EOF && checksum(wire,disk_size)==hash;
+    if(ok && legacy) legacy_layout(tmp,wire,size,0);
+    if(wire!=(unsigned char*)tmp) free(wire);
+    if(ok) ok=valid(tmp);
     fclose(f);
     if(ok && size<=offsetof(Project,play))
         for(int k=0;k<PATCHES;k++) if(tmp->patch[k].type==GRANULAR) tmp->sample_edit[k].stereo=0;
@@ -319,6 +357,14 @@ int read_file(const char *name, Project *out) {
             for(int j=0;j<3;j++) if(tmp->chord[s][t][r][j])
                 tmp->chord_velocity[s][t][r][j]=tmp->clip[s][t].steps[r].vel;
     }
+    if(ok && legacy) {
+        for(int i=0;i<PATCHES;i++) {
+            int preset=patch_preset(tmp,i);
+            if(preset>=0 && !(tmp->preset_ref[i]&128) && !tmp->user_sound[i][0] &&
+               (!tmp->patch[i].sample[0] || !strncmp(tmp->patch[i].sample,"Factory/",8)))
+                tmp->output_trim[i]=preset_trim(preset);
+        }
+    }
     if (ok)
         *out = *tmp;
     free(tmp);
@@ -338,7 +384,7 @@ int write_file(const char *dest, const Project *p) {
     FILE *f=fdopen(fd,"wb");
     if(!f) {close(fd);unlink(temp);return 0;}
     uint32_t hash = checksum(p, sizeof *p);
-    int ok = fwrite("RELAY017", 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
+    int ok = fwrite("RELAY018", 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
              fwrite(p, sizeof *p, 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (fclose(f))
         ok = 0;

@@ -1059,11 +1059,12 @@ void inspector_action(int k) {
 void input(int k) {
     if(k==OPEN_SETTINGS) {
         if(ui.modal==APP_SETTINGS) settings_input(B);
-        else if(ui.modal!=UPDATE_PROMPT && ui.modal!=EXIT_APP && ui.modal!=RENAME &&
+        else if(ui.modal!=UPDATE_PROMPT && ui.modal!=UPDATE_TRANSFER && ui.modal!=EXIT_APP && ui.modal!=RENAME &&
                 ui.modal!=RESAMPLE_TAKE && ui.modal!=SAMPLE_TAKE && ui.modal!=PADS) settings_open();
         return;
     }
     if(ui.modal==APP_SETTINGS){settings_input(k);return;}
+    if(ui.modal==UPDATE_TRANSFER) {if(k==B || (k==A && transfer.phase>=TRANSFER_READY)) ui.modal=APP_SETTINGS;return;}
     if(ui.modal==UPDATE_PROMPT){
         if(k==A || k==B){ui.modal=APP_SETTINGS;if(k==A){SDL_UnlockAudioDevice(device);settings_accept();SDL_LockAudioDevice(device);}}
         return;

@@ -9,6 +9,7 @@ void play_defaults(PlaySettings *p) {
     for(int i=0;i<SAMPLE_ZONES;i++) {p->zone[i].root=36+i*6;p->zone[i].split=96;}
 }
 void sound_defaults(Project *p) {
+    memset(p->output_trim,48,sizeof p->output_trim);
     studio_defaults(p);
     strcpy(p->name, "Untitled");
     p->mic_gain = 30;
@@ -111,7 +112,7 @@ int sounds_ok(const Project *p) {
         if (notes[i] > 120)
             return 0;
     for (size_t i = 0; i < sizeof p->lengths; i++)
-        if (lengths[i] > 64)
+        if (lengths[i] > STEPS)
             return 0;
     return 1;
 }

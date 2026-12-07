@@ -36,7 +36,7 @@ static int check_roll(void) {
     CHECK(roll_finger(SDL_FINGERDOWN,x,y) && !clip->steps[0].note);
     CHECK(roll_finger(SDL_FINGERUP,x+2*cw,y) && clip->steps[0].note==a);
     CHECK(song.lengths[ui.scene][ui.track][0][0]==3);
-    CHECK(tap_roll(x,y) && roll_voice(0,a)==0);
+    CHECK(tap_roll(x,y) && roll_voice(0,a)<0);undo_edit();CHECK(roll_voice(0,a)==0);
     CHECK(tap_roll(x,y+rh) && roll_voice(0,b)==1);
     CHECK(tap_roll(g.velocity.x+g.velocity.w-1,g.velocity.y+25));
     CHECK(roll_note_velocity(0,1)==127 && roll_note_velocity(0,0)==96);
@@ -63,8 +63,10 @@ static int check_roll(void) {
     g=roll_grid(768);CHECK(g.kit && !g.single && g.rows==9);
     int hit=roll_lane_note(&g,0);CHECK(tap_roll(g.grid.x+5*g.grid.w/16+15,y));
     CHECK(clip->steps[5].note==hit && clip->steps[5].patch==kit+1);
-    CHECK(tap_roll(g.grid.x+5*g.grid.w/16+15,y) && clip->steps[5].note==hit);
-    roll_set_note(5,hit,0,1);CHECK(!clip->steps[5].note && clip->steps[5].patch==kit+1);
+    int lower=g.grid.y+g.grid.h/g.rows*3/2, other=roll_lane_note(&g,1);
+    CHECK(tap_roll(g.grid.x+5*g.grid.w/16+15,lower) && roll_voice(5,other)>=0);
+    CHECK(tap_roll(g.grid.x+5*g.grid.w/16+15,y) && roll_voice(5,hit)<0);
+    CHECK(clip->steps[5].note==other && clip->steps[5].patch==kit+1);
     undo_edit();CHECK(clip->steps[5].note==hit);
     song.patch[kit].type=KICK;g=roll_grid(768);CHECK(g.single && g.rows==1 && roll_lane_note(&g,0)==36);
     CHECK(roll_finger(SDL_FINGERDOWN,g.zoom.x+18,g.zoom.y+18));

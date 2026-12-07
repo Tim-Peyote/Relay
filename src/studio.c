@@ -125,6 +125,7 @@ int studio_knobs(Knob *out) {
                 out[n++]=(Knob){f[j].label,NULL,5,K_FIELD,j};
         }
         for(int j=0;j<total;j++) if(group_for(f[j])==list[r]) out[n++]=(Knob){f[j].label,f[j].value,f[j].hi,K_FIELD,j};
+        if(list[r]==3) K("Output trim",&song.output_trim[selected_patch()],96,K_TRIM);
     } else if(ui.page==PROCESS && r==RACK_SLOTS) {
         for(int b=0;b<4;b++) {K(device_label(song.returns[b].type,b),send_amount(ui.track,b),100,K_SEND);}
     } else if(ui.page==SENDS || r<RACK_SLOTS) {
@@ -240,7 +241,7 @@ int studio_slider(int *value,int *low,int *high,int set,int next) {
     *value=*k.value;
     if(set && bound(next,*low,*high)!=*value) {
         *k.value=bound(next,*low,*high);
-        if(k.format==K_FIELD) mark_preset_edit(&song,selected_patch());
+        if(ui.page==INSTRUMENT) mark_preset_edit(&song,selected_patch());
         ui.dirty=1;
     }
     return *high>*low;
@@ -591,7 +592,7 @@ void studio_input(int k) {
     ui.param=bound(ui.param+dy,0,n-1);
     Knob knob=knobs[ui.param];
     if(!dx && k!=A) return;
-    if(instrument) {
+    if(instrument && knob.format==K_FIELD) {
         ui.field=knob.index;
         inspector_action(k);
         return;
@@ -621,7 +622,10 @@ void studio_input(int k) {
         SDL_LockAudioDevice(device);return;
     }
     if(k==A && (knob.format==K_BOOL || knob.format==K_ECHO_CLOCK)) *knob.value^=1;
-    else if(dx) *knob.value=bound(*knob.value+dx,0,knob.max);
+    else if(dx) {
+        *knob.value=bound(*knob.value+dx,0,knob.max);
+        if(instrument) mark_preset_edit(&song,selected_patch());
+    }
     else return;
     ui.dirty=1;
 }

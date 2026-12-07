@@ -52,6 +52,13 @@ static int editor_checks(void) {
     PROVE(clip->length == 17);
     input(MENU); input(R); input(R); input(R); input(A);
     PROVE(clip->length == 64 && clip->steps[63].note == 64);
+    input(MENU);input(R);input(R);input(RIGHT);input(A);
+    PROVE(clip->length==97);
+    clip->steps[96]=(Step){67,102,90,100,1,0};
+    song.chord[0][0][96][0]=71;song.lengths[0][0][96][1]=96;
+    PROVE(save_slot(0,&song) && read_slot(0,&b) && b.clip[0][0].length==97 &&
+          b.clip[0][0].steps[96].note==67 && b.chord[0][0][96][0]==71 && b.lengths[0][0][96][1]==96);
+    set_pattern_length(64);
     input(B);
     song.rack[TRACKS][0].device = (Insert){COMP,46,68};
     song.rack[TRACKS][2].device.type=EQ_DEVICE; song.rack[TRACKS][2].eq[2] = (Band){72,21,36};
@@ -93,6 +100,13 @@ static int editor_checks(void) {
         render(audio, 512); meters(&m);
         PROVE(m.position[0] == (int)((m.tick - 1) % 17) && m.position[1] == (int)((m.tick - 1) % 5));
     }
+    clip->length=127;song.clip[0][1].length=128;
+    reset_transport();scene_launch(0);
+    for(int block=0;block<810;block++) {
+        render(audio,512);meters(&m);
+        PROVE(m.position[0]==(int)((m.tick-1)%127) && m.position[1]==(int)((m.tick-1)%128));
+    }
+    PROVE(m.tick>128);
     make_template(&a,SETUP_EMPTY);
     new_session(&a,-1);
     int prog=selected_patch();
@@ -183,57 +197,48 @@ static int clip_stop_checks(void) {
     puts("PASS clip stop from a filled track: three launch grids, queued replacement, restart at step one, MIDI pause, and scene chain.");
     return 1;
 }
+static int legacy_fixture(Project *p,size_t end,const char *tag) {
+    extern size_t legacy_layout(Project *,unsigned char *,size_t,int);
+    unsigned char *data=malloc(end);if(!data) return 0;
+    size_t n=legacy_layout(p,data,end,1);
+    uint32_t hash=2166136261u;
+    for(size_t i=0;i<n;i++) hash=(hash^data[i])*16777619u;
+    FILE *f=fopen("legacy-check.rly","wb");
+    int ok=f && fwrite(tag,1,8,f)==8 && fwrite(&hash,4,1,f)==1 && fwrite(data,1,n,f)==n;
+    if(f && fclose(f)) ok=0;
+    free(data);return ok;
+}
 static int studio_checks(void) {
     make_template(&a,SETUP_EMPTY);new_session(&a,-1);ui.track=3;
     /* 008 stored a fixed EQ after both inserts. Preserve that order on upgrade. */
     size_t legacy_size=offsetof(Project,preset_ref);
     a.track[3].ins[1]=(Insert){ECHO,32,45};a.track[3].eq[2].gain=24;
-    uint32_t legacy_hash=2166136261u;
-    const unsigned char *bytes=(const unsigned char*)&a;
-    for(size_t i=0;i<legacy_size;i++) legacy_hash=(legacy_hash^bytes[i])*16777619u;
-    FILE *legacy=fopen("legacy-check.rly","wb");PROVE(legacy);
-    PROVE(fwrite("RELAY008",1,8,legacy)==8 && fwrite(&legacy_hash,4,1,legacy)==1 &&
-          fwrite(&a,legacy_size,1,legacy)==1 && !fclose(legacy));
+    PROVE(legacy_fixture(&a,legacy_size,"RELAY008"));
     PROVE(read_file("legacy-check.rly",&b));unlink("legacy-check.rly");
     PROVE(b.rack[3][1].device.type==ECHO && b.rack[3][2].device.type==EQ_DEVICE &&
           b.rack[3][2].eq[2].gain==24 && b.rack[0][2].device.type==BYPASS);
     /* 009 already contains the configurable rack; upgrading it must not re-run the 008 conversion. */
     a.rack[3][1].device=(Insert){FOLD,67,80};
-    legacy_size=offsetof(Project,timbre);legacy_hash=2166136261u;
-    for(size_t i=0;i<legacy_size;i++) legacy_hash=(legacy_hash^bytes[i])*16777619u;
-    legacy=fopen("legacy-check.rly","wb");PROVE(legacy);
-    PROVE(fwrite("RELAY009",1,8,legacy)==8 && fwrite(&legacy_hash,4,1,legacy)==1 &&
-          fwrite(&a,legacy_size,1,legacy)==1 && !fclose(legacy));
+    legacy_size=offsetof(Project,timbre);
+    PROVE(legacy_fixture(&a,legacy_size,"RELAY009"));
     PROVE(read_file("legacy-check.rly",&b));unlink("legacy-check.rly");
     PROVE(b.rack[3][1].device.type==FOLD && !b.timbre[3].sub);
     load_preset(&a,3,14);mark_preset_edit(&a,3);
-    a.timbre[3].fine=72;legacy_size=offsetof(Project,modulation);legacy_hash=2166136261u;
-    for(size_t i=0;i<legacy_size;i++) legacy_hash=(legacy_hash^bytes[i])*16777619u;
-    legacy=fopen("legacy-check.rly","wb");PROVE(legacy);
-    PROVE(fwrite("RELAY010",1,8,legacy)==8 && fwrite(&legacy_hash,4,1,legacy)==1 &&
-          fwrite(&a,legacy_size,1,legacy)==1 && !fclose(legacy));
+    a.timbre[3].fine=72;legacy_size=offsetof(Project,modulation);
+    PROVE(legacy_fixture(&a,legacy_size,"RELAY010"));
     PROVE(read_file("legacy-check.rly",&b));unlink("legacy-check.rly");
     PROVE(b.timbre[3].fine==72 && patch_preset(&b,3)==14 && (b.preset_ref[3]&128) && !b.modulation[3].cutoff);
-    legacy_size=offsetof(Project,rack_time);legacy_hash=2166136261u;
-    for(size_t i=0;i<legacy_size;i++) legacy_hash=(legacy_hash^bytes[i])*16777619u;
-    legacy=fopen("legacy-check.rly","wb");PROVE(legacy);
-    PROVE(fwrite("RELAY011",1,8,legacy)==8 && fwrite(&legacy_hash,4,1,legacy)==1 &&
-          fwrite(&a,legacy_size,1,legacy)==1 && !fclose(legacy));
+    legacy_size=offsetof(Project,rack_time);
+    PROVE(legacy_fixture(&a,legacy_size,"RELAY011"));
     PROVE(read_file("legacy-check.rly",&b));unlink("legacy-check.rly");
     PROVE(!memcmp(&a,&b,legacy_size) && b.rack_time[3][0].echo==CLEAN_ECHO && b.bus_time[1].space==ROOM_SPACE);
-    legacy_size=offsetof(Project,rack_dynamics);legacy_hash=2166136261u;
-    for(size_t i=0;i<legacy_size;i++) legacy_hash=(legacy_hash^bytes[i])*16777619u;
-    legacy=fopen("legacy-check.rly","wb");PROVE(legacy);
-    PROVE(fwrite("RELAY012",1,8,legacy)==8 && fwrite(&legacy_hash,4,1,legacy)==1 &&
-          fwrite(&a,legacy_size,1,legacy)==1 && !fclose(legacy));
+    legacy_size=offsetof(Project,rack_dynamics);
+    PROVE(legacy_fixture(&a,legacy_size,"RELAY012"));
     PROVE(read_file("legacy-check.rly",&b));unlink("legacy-check.rly");
     PROVE(!memcmp(&a,&b,legacy_size) && b.output_limiter.ceiling==231 && b.output_limiter.release==30 &&
           !b.output_limiter.input && !b.rack_dynamics[3][0].key && !b.bus_dynamics[2].attack);
-    legacy_size=offsetof(Project,sample_edit);legacy_hash=2166136261u;
-    for(size_t i=0;i<legacy_size;i++) legacy_hash=(legacy_hash^bytes[i])*16777619u;
-    legacy=fopen("legacy-check.rly","wb");PROVE(legacy);
-    PROVE(fwrite("RELAY013",1,8,legacy)==8 && fwrite(&legacy_hash,4,1,legacy)==1 &&
-        fwrite(&a,legacy_size,1,legacy)==1 && !fclose(legacy));
+    legacy_size=offsetof(Project,sample_edit);
+    PROVE(legacy_fixture(&a,legacy_size,"RELAY013"));
     PROVE(read_file("legacy-check.rly",&b) && !memcmp(&a,&b,legacy_size) && !b.sample_edit[0].stereo &&
           b.sample_edit[0].tune==24 && b.sample_edit[0].loop_out==100);
     unlink("legacy-check.rly");

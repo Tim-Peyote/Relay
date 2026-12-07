@@ -11,6 +11,8 @@ static struct {
     SDL_TouchID device;
     Project *project;
     int action,track,scene,deck,length,type,kit,step,pitch,duration,value,start_x,start_y,hit_step,to,target,moved;
+    Uint32 pressed;
+    int occupied;
     RollGrid view;
 } drag;
 
@@ -117,13 +119,17 @@ int roll_touch_event(const SDL_TouchFingerEvent *f,int x,int y,int h) {
                 if(roll_same_lanes(drag.to)) roll_move_note(drag.step,drag.pitch,drag.to,drag.target);
                 else notice("Different instrument on destination step");
             }
-            else roll_set_note(drag.step,drag.pitch,drag.moved?drag.duration:0,0);
+            else {
+                int erase=drag.occupied && !drag.moved && f->timestamp-drag.pressed<420;
+                roll_set_note(drag.step,drag.pitch,drag.moved?drag.duration:0,erase);
+            }
             roll_cancel_gesture();
         }
         return 1;
     }
     if(f->type!=SDL_FINGERDOWN) return 0;
     RollGrid g=roll_grid(h);
+    if(x>=24 && x<460 && y>=16 && y<103) {open_length();return 1;}
     if(inside(g.zoom,x,y)) {columns=columns==8?16:8;return 1;}
     if(inside(g.live,x,y)) {
         surface_show_notes(0);
@@ -171,6 +177,7 @@ int roll_touch_event(const SDL_TouchFingerEvent *f,int x,int y,int h) {
     drag.action=action;drag.track=ui.track;drag.scene=ui.scene;drag.length=song.clip[ui.scene][ui.track].length;
     drag.type=song.patch[selected_patch()].type;drag.kit=g.model;drag.step=step;drag.pitch=note;
     drag.duration=duration;drag.hit_step=hit;drag.to=step;drag.target=note;
+    drag.occupied=roll_voice(step,note)>=0;drag.pressed=f->timestamp;
     drag.start_x=x;drag.start_y=y;drag.moved=0;drag.view=g;move_drag(x,y);
     return 1;
 }

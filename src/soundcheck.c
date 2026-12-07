@@ -970,6 +970,33 @@ static int template_auditions(void) {
     }
     return 1;
 }
+/* Identical performance through the project mixer, before preview normalization. */
+int level_check(void) {
+    if(!load_factory_sources()) return 0;
+    blank(&song);engine_init();
+    for(int id=0;id<preset_count();id++) {
+        blank(&song);load_preset(&song,0,id);reset_transport();reset_master_history();
+        int type=song.patch[0].type;
+        int note=type==KIT || type==KICK?36:type==HAT?74:preset_role(id)==ROLE_BASS?43:60;
+        midi_note(0,note,105);
+        double peak=0,loudest=0,energy=0;int window=0;
+        for(int frame=0;frame<SR*2;frame+=256) {
+            if(frame==49152) midi_note(0,note,0);
+            float pcm[512];render(pcm,256);
+            for(int j=0;j<512;j+=2) {
+                double l=pcm[j],r=pcm[j+1];
+                if(!isfinite(l) || !isfinite(r)) return 0;
+                peak=fmax(peak,fmax(fabs(l),fabs(r)));
+                energy+=(l*l+r*r)*.5;
+                if(++window==2400) {loudest=fmax(loudest,energy/window);energy=0;window=0;}
+            }
+        }
+        printf("LEVEL %d|%s|%s|%.2f|%.2f\n",id,engines[type],preset_name(id),
+               20*log10(fmax(peak,1e-10)),10*log10(fmax(loudest,1e-20)));
+        if(peak<.00001 || peak>1.001) return 0;
+    }
+    decks_close();free_samples();return 1;
+}
 int soundcheck(void) {
     for (int i=0;i<SR;i++)
         source[i]=.55f*sinf(i*.025f + 2*sinf(i*.053f))*(.6f+.4f*sinf(i*.00027f));

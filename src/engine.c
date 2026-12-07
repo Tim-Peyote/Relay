@@ -11,6 +11,8 @@ typedef struct {
     float mod_phase, mod_increment, mod_cutoff, mod_amp, mod_gain, mod_pole, target_gain, target_pole, velocity;
     float fm_previous, fm_envelope, fm_fall, fm_feedback, fm_offset, sub_mix, wave_bend;
     float tone_step,shape_step,pwm_phase, pwm_inc, tracking, osc_phase[3], osc_inc[3], ladder[4], contour, contour_decay;
+    float trim_gain, trim_target, transient, transient_fall, shell_phase, body;
+    int trim_setting;
     unsigned sid_noise[3];
     uint8_t noise_dac[3];
     const int16_t *drum;
@@ -378,6 +380,10 @@ static int prepare_expression(Voice *v,int onset,int cutoff) {
 static void prepare_voice(Voice *v, int onset) {
     int id = v->program;
     const Patch *p = &song.patch[id];
+    if(onset || v->trim_setting!=song.output_trim[id]) {
+        v->trim_setting=song.output_trim[id];v->trim_target=exp2f((v->trim_setting-48)/12.0412f);
+        if(onset) v->trim_gain=v->trim_target;
+    }
     int cutoff=prepare_expression(v,onset,p->cutoff);
     if(!onset && p->type==v->type &&
        (v->type==ANALOG || v->type==FM || v->type==WAVE || v->type==VECTOR || v->type==LADDER ||
@@ -671,6 +677,8 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         }
     }
     if (v->type >= KICK && v->type <= HAT) {
+        v->transient=v->velocity;
+        v->transient_fall=expf(-1.f/(SR*(v->type==KICK?.0035f:v->type==SNARE?.038f:.012f)));
         v->env = 1;
         v->stage = 2;
         v->held = 0;
@@ -768,13 +776,18 @@ static float trio(Voice *v) {
     if(v->type==CHIP) return mix;
     v->contour-=v->contour*v->contour_decay;
     float g=fminf(.73f,.02f+v->tracking*v->freq*(.50f+v->contour*o->contour*.025f));
-    float z=mix*(1+v->shape*1.6f)-v->ladder[3]*(1.5f-v->damp)*2.7f;
+    float resonance=fmaxf(0,1.5f-v->damp);
+    float z=mix*(1+v->shape*1.6f+.42f*resonance)-v->ladder[3]*resonance*2.7f;
     z=z/(1+.5f*fabsf(z));
     for(int j=0;j<4;j++) {v->ladder[j]+=g*(z-v->ladder[j]);z=v->ladder[j];}
     return z*1.7f;
 }
-static float pcm_at(const float *pcm,int i,int next,float frac) {
-    return pcm[i]+frac*(pcm[next]-pcm[i]);
+static float pcm_at(const float *pcm,int i,int next,float frac,int lo,int hi) {
+    float a=pcm[i],b=pcm[next];
+    if(frac==0 || i<=lo || next!=i+1 || next+1>=hi) return a+frac*(b-a);
+    float m=.5f*(b-pcm[i-1]),n=.5f*(pcm[next+1]-a),d=b-a;
+    return a+frac*(m+frac*(3*d-2*m-n+frac*(m+n-2*d)));
+
 }
 static void sampler_frame(Voice *v,float *mid,float *side) {
     Sample *s=&samples[v->sample];
@@ -804,7 +817,9 @@ static void sampler_frame(Voice *v,float *mid,float *side) {
     if(v->beat_count && next>=v->beat_right) next=i;
     if(!v->beat_count && v->loop_sample && !v->loop_fade && i==v->loop_to-1) next=v->loop_from;
     float frac=(float)(v->head-i);
-    float m=pcm_at(s->pcm,i,next,frac),d=v->stereo_sample?pcm_at(s->side,i,next,frac):0;
+    int lo=v->beat_count?v->beat_left:v->loop_sample && i>=v->loop_from?v->loop_from:v->start_sample;
+    int hi=v->beat_count?v->beat_right:v->loop_sample && i<v->loop_to?v->loop_to:v->end_sample;
+    float m=pcm_at(s->pcm,i,next,frac,lo,hi),d=v->stereo_sample?pcm_at(s->side,i,next,frac,lo,hi):0;
     if(!v->beat_count && v->loop_sample && v->loop_fade) {
         double pos=v->head;
         float weight=reverse?(float)(v->loop_from+v->loop_fade-pos)/v->loop_fade:
@@ -813,8 +828,8 @@ static void sampler_frame(Voice *v,float *mid,float *side) {
             double alt=pos+(reverse?1:-1)*(v->loop_to-v->loop_from-v->loop_fade);
             int j=bound((int)alt,v->loop_from,v->loop_to-1);
             int k=j+1<v->loop_to?j+1:j;
-            m+=weight*(pcm_at(s->pcm,j,k,(float)(alt-j))-m);
-            if(v->stereo_sample) d+=weight*(pcm_at(s->side,j,k,(float)(alt-j))-d);
+            m+=weight*(pcm_at(s->pcm,j,k,(float)(alt-j),v->loop_from,v->loop_to)-m);
+            if(v->stereo_sample) d+=weight*(pcm_at(s->side,j,k,(float)(alt-j),v->loop_from,v->loop_to)-d);
         }
     }
     if(v->beat_count) {
@@ -912,6 +927,8 @@ static float voice_sample(Voice *v) {
         if (offset < 0)
             offset++;
         float pulse = (p < pw ? 1.f : -1.f) + blep(p, inc) - blep(offset, inc);
+        /* Centre asymmetric pulses so low notes retain headroom. */
+        pulse-=2*pw-1;
         x = saw + (pulse - saw) * v->shape;
         if(v->sub_mix>0) {
             x+=(sine(v->subphase)-x)*v->sub_mix;
@@ -922,7 +939,7 @@ static float voice_sample(Voice *v) {
     case FM:
         v->fm_previous=sine(v->mod+v->fm_previous*v->fm_feedback);
         v->fm_envelope-=v->fm_envelope*v->fm_fall;
-        x=sine(p+v->shape*(.4f+v->env)*v->fm_envelope*v->fm_previous);
+        x=sine(p+v->shape*(.4f+v->env)*(.5f+.6f*v->velocity)*v->fm_envelope*v->fm_previous);
         v->mod+=inc*(1+(int)(v->tone*7)+v->fm_offset);
         v->mod -= floorf(v->mod);
         break;
@@ -952,24 +969,32 @@ static float voice_sample(Voice *v) {
         float delayed = v->string_input + v->string_coeff * (damped - v->string_output);
         v->string_input = damped; v->string_output = delayed;
         v->wire[v->index] = delayed * (.972f + .0275f * v->shape);
+        /* Body radiation follows the string without retuning its delay loop. */
+        v->body+=(.045f+.14f*v->tone)*(x-v->body);
+        x=1.6f*x+.72f*v->body;
         if(++v->index==6144) v->index=0;
         break;
     }
     case KICK:
         inc = v->hz*v->bend / SR * (1 + 5 * v->env * v->env * v->shape);
-        x = sine(p) * 1.6f;
+        v->transient*=v->transient_fall;
+        x = sine(p)*1.5f + v->transient*(.08f+.23f*v->shape)*sine(4*p);
         break;
     case SNARE:
     case HAT: {
         float n = bipolar(&v->seed);
         v->noise += .22f * (n - v->noise);
-        if (v->type == SNARE)
-            x = (n - v->noise) * (.3f + v->shape) + sine(p) * v->env * (1 - v->shape);
-        else {
-            v->mod += inc * 1.483f;
-            v->mod -= floorf(v->mod);
-            float metal = (p > .5f) ^ (v->mod > .5f) ? 1.f : -1.f;
-            x = (n - v->noise) * (.85f - .5f * v->shape) + metal * .3f * v->shape;
+        v->transient*=v->transient_fall;
+        float wires=n-v->noise;
+        if (v->type == SNARE) {
+            v->shell_phase+=inc*1.58f;v->shell_phase-=floorf(v->shell_phase);
+            float shell=sine(p)+.52f*sine(v->shell_phase);
+            x=wires*(.38f+.85f*v->shape)+shell*(.25f+.57f*(1-v->shape))*v->transient;
+        } else {
+            v->mod+=inc*2.731f;v->mod-=floorf(v->mod);
+            v->shell_phase+=inc*4.167f;v->shell_phase-=floorf(v->shell_phase);
+            float metal=sine(v->mod)*sine(p)+.58f*sine(v->shell_phase);
+            x=wires*(.72f-.32f*v->shape)+metal*(.18f+.41f*v->shape)*(.56f+v->transient);
         }
         break;
     }
@@ -984,8 +1009,8 @@ static float voice_sample(Voice *v) {
                 int ix=(int)pos, next=ix+1<v->end_sample?ix+1:v->loop_sample?v->start_sample:ix;
                 float window=.5f-.5f*waves[0][(v->grain_phase[j]*TABLE/v->grain_size+TABLE/4)&(TABLE-1)];
                 float fraction=(float)(pos-ix);
-                x+=window*pcm_at(src,ix,next,fraction);
-                if(v->stereo_sample) side+=window*pcm_at(samples[v->sample].side,ix,next,fraction);
+                x+=window*pcm_at(src,ix,next,fraction,v->start_sample,v->end_sample);
+                if(v->stereo_sample) side+=window*pcm_at(samples[v->sample].side,ix,next,fraction,v->start_sample,v->end_sample);
             }
             v->grain_read[j] = pos + v->rate;
             if (++v->grain_phase[j] >= v->grain_size) {
@@ -1043,7 +1068,8 @@ static float voice_sample(Voice *v) {
         v->band += .5f * pole * (x - v->low - v->damp * v->band);
     }
     float filtered = v->filter_mix[0]*x + v->filter_mix[1]*v->low + v->filter_mix[2]*v->damp*v->band;
-    float modulation=v->mod_gain*v->expression_gain;
+    v->trim_gain+=(v->trim_target-v->trim_gain)*.015625f;
+    float modulation=v->mod_gain*v->expression_gain*v->trim_gain;
     if(v->stereo_sample) {
         for(int i=0;i<2;i++) {
             v->side_low+=.5f*pole*v->side_band;

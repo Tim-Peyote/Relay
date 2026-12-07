@@ -508,7 +508,7 @@ static void roll_input(int k) {
         int d = k == RIGHT ? 1 : -1;
         if (ui.rolllength && index >= 0) {
             remember_edit();
-            if (ui.rolllength==1) len[index] = bound((len[index] ? len[index] : 1) + d, 1, 64);
+            if (ui.rolllength==1) len[index] = bound((len[index] ? len[index] : 1) + d, 1, STEPS);
             else if (index) vel[index-1]=bound((vel[index-1] ? vel[index-1] : st->vel)+d,1,127);
             else {
                 for(int j=0;j<3;j++) if(notes[j] && !vel[j]) vel[j]=st->vel;
@@ -843,9 +843,9 @@ void stage_input(int k) {
         if (k == LEFT || k == RIGHT)
             ui.length_draft = bound(ui.length_draft + (k == RIGHT ? 1 : -1), 1, STEPS);
         if (k == L || k == R) {
-            static const int sizes[] = {1, 4, 8, 16, 32, 48, STEPS};
+            static const int sizes[] = {1, 4, 8, 16, 32, 48, 64, 80, 96, 112, STEPS};
             int target = k == R ? STEPS : 1;
-            for (int i = 0; i < 7; i++) {
+            for (int i = 0; i < (int)SDL_arraysize(sizes); i++) {
                 if (k == R && sizes[i] > ui.length_draft) { target = sizes[i]; break; }
                 if (k == L && sizes[i] < ui.length_draft) target = sizes[i];
             }

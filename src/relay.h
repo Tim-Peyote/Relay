@@ -2,7 +2,7 @@
 #define RELAY_H
 #include <stdint.h>
 #include <stddef.h>
-enum { TRACKS = 12, SCENES = 24, STEPS = 64, PATCHES = 32, SR = 48000, POLY = 4, FACTORY_SOURCES = 5, BANK = 8192 };
+enum { TRACKS = 12, SCENES = 24, STEPS = 128, PATCHES = 32, SR = 48000, POLY = 4, FACTORY_SOURCES = 5, BANK = 8192 };
 enum { ANALOG, FM, WAVE, PLUCK, KICK, SNARE, HAT, SAMPLE, DX, VECTOR, KIT, GRANULAR, CHIP, LADDER, ENGINES };
 enum { BYPASS, DRIVE, CRUSH, LOWPASS, HIGHPASS, CHORUS, COMP, ECHO, FLANGE, PHASER, TREMOLO, FOLD, RINGMOD, GATEFX, DIFFUSER, FXCOUNT };
 enum { MONO, STEREO, PING, TAPE, MULTI, REVERSE, DUB, DUAL, DUCK, DIFFUSE, GRAINS, SHIMMER, DELAYS };
@@ -139,6 +139,7 @@ typedef struct {
     uint8_t chord_velocity[SCENES][TRACKS][STEPS][3]; /* Zero inherits the primary note. */
     PlaySettings play[PATCHES];
     ExpressionMap expression[PATCHES];
+    uint8_t output_trim[PATCHES]; /* Half-dB steps, 48 is unity. */
 } Project;
 /* Stable ordering keeps media-00..31 in older project packs valid. */
 static inline const char *project_media(const Project *p,int index) {
@@ -223,6 +224,7 @@ enum { ROLE_ALL, ROLE_BASS, ROLE_KEYS, ROLE_LEAD, ROLE_PAD, ROLE_PLUCK, ROLE_BEL
 extern const char *const role_names[];
 int preset_role(int i);
 int preset_count(void);
+int preset_trim(int id);
 Patch preset_patch(int i);
 int preset_kit(int i);
 int engine_presets(int engine, int *ids);

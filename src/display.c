@@ -8,6 +8,8 @@
 #include <math.h>
 #include <string.h>
 #include <stdarg.h>
+#include <unistd.h>
+#include <fcntl.h>
 typedef uint32_t Color;
 enum {
     BG = 0x14191a,
@@ -24,7 +26,12 @@ enum {
 typedef struct {
     uint16_t x, y, w, h, advance;
 } Glyph;
-static Glyph glyph[4][161];
+#include "glyphs.inc"
+static Glyph glyph[4][GLYPH_COUNT];
+static float glyph_scale(Glyph g,int face) {
+    static const float sizes[]={16,20,24,42};return g.h==37?sizes[face]/26.f:1.f;
+}
+static int glyph_advance(int face,int index) {Glyph g=glyph[face][index];return (int)lroundf(g.advance*glyph_scale(g,face));}
 static SDL_Renderer *ren;
 static SDL_Texture *atlas;
 static SDL_Window *primary_window, *touch_window;
@@ -50,7 +57,7 @@ static int primary_editor(void) {
     int w,h;
     panel_size(primary_window,ren,&w,&h);
     int context=surface_page();
-    if(ui.modal==ROLL && SDL_GetNumTouchDevices()>0) return 1;
+    if((ui.modal==ROLL || ui.modal==PATTERN_LENGTH) && SDL_GetNumTouchDevices()>0) return 1;
     return w<=720 && (context==SURFACE_PARAMETER || context==SURFACE_EQ);
 }
 int surface_available(void) { return companion_active() || (!brick_controls && ui.modal==PERFORM) || primary_editor(); }
@@ -182,8 +189,9 @@ static void label_raw(int x, int y, int face, Color c, const char *str) {
         int index=next_glyph(&s);
         Glyph g=glyph[face][index];
         if (index) {
-            float x1 = x + g.w, y1 = y + g.h, u = g.x / 1024.f, v = g.y / 1024.f,
-                  u1 = (g.x + g.w) / 1024.f, v1 = (g.y + g.h) / 1024.f;
+            float scale=glyph_scale(g,face);
+            float x1 = x + g.w*scale, y1 = y + g.h*scale, u = g.x / 2048.f, v = (float)g.y / ATLAS_HEIGHT,
+                  u1 = (g.x + g.w) / 2048.f, v1 = (float)(g.y + g.h) / ATLAS_HEIGHT;
             SDL_Vertex q[4] = {{{x, y}, col, {u, v}},
                                {{x1, y}, col, {u1, v}},
                                {{x1, y1}, col, {u1, v1}},
@@ -194,7 +202,7 @@ static void label_raw(int x, int y, int face, Color c, const char *str) {
             for (int j = 0; j < 6; j++)
                 verts[nv++] = q[ids[j]];
         }
-        x += g.advance;
+        x += glyph_advance(face,index);
     }
 }
 static void label_fit(int x,int y,int face,Color color,const char *name,int width) {
@@ -202,7 +210,7 @@ static void label_fit(int x,int y,int face,Color color,const char *name,int widt
     const unsigned char *start=(const unsigned char *)name,*end=start,*cursor=start;
     while(*cursor) {
         int g=next_glyph(&cursor);
-        width-=glyph[face][g].advance;
+        width-=glyph_advance(face,g);
         if(width<0 || (size_t)(cursor-start)>=sizeof text) break;
         end=cursor;
     }
@@ -225,7 +233,7 @@ static int load_atlas(void) {
     FILE *f = fopen(relay_asset("text.atlas",resolved,sizeof resolved), "rb");
     if (!f)
         return 0;
-    size_t n = 1024 * 1024;
+    size_t n = 2048 * ATLAS_HEIGHT;
     uint8_t *a = malloc(n);
     uint32_t *rgba = malloc(n * 4);
     int ok = a && rgba && fread(glyph, 1, sizeof glyph, f) == sizeof glyph && fread(a, 1, n, f) == n;
@@ -233,8 +241,8 @@ static int load_atlas(void) {
     if (ok) {
         for (size_t i = 0; i < n; i++)
             rgba[i] = 0xffffffu | ((uint32_t)a[i] << 24);
-        atlas = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, 1024, 1024);
-        ok = atlas && SDL_UpdateTexture(atlas, NULL, rgba, 4096) == 0 &&
+        atlas = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, 2048, ATLAS_HEIGHT);
+        ok = atlas && SDL_UpdateTexture(atlas, NULL, rgba, 8192) == 0 &&
              SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND) == 0;
     }
     free(a);
@@ -386,7 +394,7 @@ static void header(const Meter *m,const char *title) {
     for (int i = 0; i < PAGES; i++) {
         int x=392+i*57+(i>=MIXER?20:0)+(i==PREFERENCES?22:0);
         if(i==MIXER || i==PREFERENCES) rect(x-13,81,1,33,LINE);
-        label(x, 86, 0, active == i ? LIME : FAINT, shortnames[i]);
+        label_fit(x,86,0,active==i?LIME:FAINT,tr(shortnames[i]),55);
         if (i == active)
             rect(x, 113, 39, 3, LIME);
     }
@@ -414,7 +422,7 @@ static void session(const Meter *m) {
         for (; face > 0; face--) {
             int width = 0;
             for (const unsigned char *ch = (const unsigned char *)name; *ch; )
-                width += glyph[face][next_glyph(&ch)].advance;
+                width += glyph_advance(face,next_glyph(&ch));
             if (width <= pitch-14) break;
         }
         label_raw(x + 5, 161, face, TEXT, name);

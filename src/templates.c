@@ -83,7 +83,16 @@ static const Channel layouts[][TRACKS] = {
 
 /* These are starting patches for factory sets only. Project and user-template
    recall must preserve a musician's own width, envelope and MIDI mappings. */
+static void starter_levels(Project *p) {
+    static const uint8_t level[ENGINES]={
+        [ANALOG]=54,[FM]=54,[WAVE]=57,[PLUCK]=63,[KICK]=50,[SNARE]=64,[HAT]=70,
+        [SAMPLE]=60,[DX]=48,[VECTOR]=60,[KIT]=54,[GRANULAR]=61,[CHIP]=56,[LADDER]=55
+    };
+    for(int id=0;id<PATCHES;id++) if(patch_preset(p,id)<0)
+        p->output_trim[id]=level[p->patch[id].type];
+}
 static void setup_performance(Project *p,int genre) {
+    starter_levels(p);
     for(int t=0;t<TRACKS;t++) {
         int id=p->track[t].patch;
         const Patch *patch=&p->patch[id];
@@ -129,6 +138,7 @@ int make_template(Project *p, int id) {
         p->kit[15+k] = k;
     }
     if (id == SETUP_EMPTY) {
+        starter_levels(p);
         snprintf(p->patch[11].sample,sizeof p->patch[11].sample,"%s",factory_sources[0]);
         return 1;
     }

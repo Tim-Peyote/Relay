@@ -13,7 +13,7 @@ To verify the download on macOS, put the release's **SHA256SUMS.txt** beside the
 ## Make a loop
 
 1. Choose **New project → Deep House**. In Session, select a clip on the FM keys track and press **X**. Use the D-pad to choose a pitch and step. Press **A** to add a note. Add more pitches in that column for a chord. On a drum track the same editor opens a drum grid.
-2. Open **MENU → Pattern length** to set 1–64 steps. Press **A** to apply. In the editor, **X** switches to the numerical tracker. **SELECT + X** undoes a clip edit.
+2. Open **MENU → Pattern length** to set 1–128 steps. Press **A** to apply. In the editor, **X** switches to the numerical tracker. **SELECT + X** undoes a clip edit.
 3. Return to Session. **START** controls the transport. **A** on a filled cell launches the clip from step one, including when you press it again. **SELECT + ↓** queues a stop for that track at the next grid boundary. The **STOP** flag shows which track is waiting. **A** in the scene column launches the row.
 4. Open **Y** in Session to change the track name, instrument or color. In Track mode clips share the track instrument. Free mode lets steps select their own patch.
 

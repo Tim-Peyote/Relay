@@ -292,6 +292,28 @@ int engine_presets(int engine, int *ids) {
     }
     return n;
 }
+/* Half-dB trims from direct stereo renders at velocity 105, with separate
+   percussion targets and a -6 dBFS single-note peak budget. */
+static const uint8_t factory_trim[]={
+    54,56,59,56,56,60,50,61,59,53,56,67,62,63,32,40,
+    57,61,59,55,70,51,47,55,51,49,67,67,52,68,64,56,
+    56,55,57,52,61,53,51,53,55,52,62,47,51,50,55,57,
+    62,52,52,70,52,67,61,49,54,50,51,64,67,70,66,77,
+    60,69,59,65,69,61,56,38,46,31,37,60,65,58,62,46,
+    57,69,58,66,57,48,64,52,60,53,53,53,64,65,48,56,
+    55,53,49,52,54,50,54,56,48,59,56,53,57,56,56,57,
+    59,51,57,57,60,57,57,55,57,50,55,51,49,56,49,58,
+    48,62,58,53,60,57,51,38,36,62,55,63,38,66,55,41,
+    57,59,58,52,60,56,57,61,60,60,52,61,63,66,58,61,
+    62,54,55,68,57,70,60,59,73,65,54,67,59,57,63,58,
+    60,65,59,66,67,67,59,56,59,68,62,88,66,65,60,76,
+    61,73,64,59,65,57,63,69,58,62,60,65,76,57,49,58,
+    53,47,69,54,65,56,54,52,49,56,49,51,49,51,51,51,
+    52,53,50,55,67,74,71,73,72,66,75,71,68,70,71,76,
+    70,71,68,76,64,66,73,58,75,70,67,70,55,62,64,
+};
+_Static_assert(sizeof factory_trim==sizeof library/sizeof *library,"calibrate new presets");
+int preset_trim(int id){return factory_trim[id];}
 Patch preset_patch(int i) {
     const Preset *q=&library[i];
     return (Patch){.type=q->engine,.tone=q->tone,.shape=q->shape,.attack=q->atk,.decay=q->dec,.sustain=q->sus,.release=q->rel,.cutoff=q->cut,.resonance=q->res};
@@ -325,10 +347,13 @@ void load_preset(Project *p,int id,int i) {
     if(q->engine==VECTOR) p->expression[id].wheel_target=EXPR_POSITION;
     if(q->engine==VECTOR) p->play[id].width=60;
     p->factory_id[id]=i+1;
+    Patch *a=&p->patch[id];
+    p->output_trim[id]=factory_trim[i];
+    if((q->engine==SAMPLE || q->engine==GRANULAR) && a->sample[0] && strncmp(a->sample,"Factory/",8))
+        p->output_trim[id]=48;
     p->preset_ref[id]=i<127?i+1:0;
     p->user_sound[id][0]=0;
     p->modulation[id]=(VoiceMod){.rate=33};
-    Patch *a=&p->patch[id];
     char source[sizeof a->sample]; memcpy(source,a->sample,sizeof source);
     *a=preset_patch(i);
     memset(&p->timbre[id],0,sizeof p->timbre[id]);
@@ -449,6 +474,26 @@ void load_preset(Project *p,int id,int i) {
                 pad->level=68+(design*3+h*7)%28;
             }
         }
+    }
+    /* Percussion noise needs enough bandwidth to cut through small speakers. */
+    if(q->engine==HAT || q->engine==SNARE) {
+        int base=q->engine==HAT?68:48;
+        a->cutoff=base+(100-base)*q->cut/100;
+    }
+    if(q->engine==DX && q->role==ROLE_KEYS)
+        for(int op=0;op<6;op++) s->dx[op*21+15]=2+(op%3);
+    if(q->engine==VECTOR) {
+        p->play[id].width=q->role==ROLE_BASS?20:q->role==ROLE_PAD?85:55;
+        p->play[id].wt_env=q->role==ROLE_PLUCK?78:q->role==ROLE_PAD?34:58;
+    }
+    if(q->engine==WAVE && q->role==ROLE_PAD) {
+        p->modulation[id].rate=14;p->modulation[id].cutoff=25;
+    }
+    if(q->engine==GRANULAR && q->role==ROLE_TEXTURE)
+        s->lfo_rate=16+q->variant*7;
+    if(q->engine==SAMPLE && !strcmp(q->name,"Folded tail") && !strcmp(a->sample,factory_sources[2])) {
+        p->sample_opts[id].end=64;
+        p->output_trim[id]=80;
     }
     if(q->engine==KIT && q->variant==3) p->pad[id][0].decay=q->dec;
 

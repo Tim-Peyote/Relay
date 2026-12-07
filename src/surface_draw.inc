@@ -9,8 +9,9 @@ static void control_slider(SDL_Rect r,int value,int max,Color ink) {
 static void draw_touch_roll(const Meter *m,int h) {
     RollGrid g=roll_grid(h);SDL_Rect grid=g.grid;
     int t=ui.track,s=ui.scene;
-    label(26,18,3,TEXT,g.kit?"Drum grid":"Piano roll");
-    txt(28,74,1,MUTED,"T%02d / Clip %02d   %d steps",t+1,s+1,g.length);
+    box((SDL_Rect){24,13,436,88},PANEL);
+    label(32,18,2,TEXT,g.kit?"Drum grid":"Piano roll");
+    txt(32,63,1,LIME,"T%02d / Clip %02d   %d steps",t+1,s+1,g.length);
     box(g.zoom,CELL);txt(g.zoom.x+16,31,2,TEXT,"%d per page",g.columns);
     box(g.live,CELL);label(g.live.x+18,31,2,LIME,"Live FX");
     const char *names[]={"< Steps","Steps >",g.kit?"Pads -":"Octave -",g.kit?"Pads +":"Octave +","Delete","Undo"};
@@ -57,7 +58,7 @@ static void draw_touch_roll(const Meter *m,int h) {
     if(voice>=0 && ui.row<g.length)
         txt(28,h-140,1,TEXT,"Step %02d   %s   Length %d   Velocity %d",ui.row+1,name,
             bound(song.lengths[s][t][ui.row][voice],1,STEPS),roll_display_velocity(ui.row,voice));
-    else label(28,h-140,1,MUTED,g.kit?"Tap a lane to add a hit":"Tap to add or select. Drag right for length.");
+    else label(28,h-140,1,MUTED,g.kit?"Tap to toggle a hit. Hold to select.":"Tap to toggle. Hold to select. Drag to move or resize.");
     label(28,h-77,1,MUTED,"Velocity");
     control_slider(g.velocity,voice>=0?roll_display_velocity(ui.row,voice):0,127,voice>=0?CORAL:LINE);
 }
@@ -65,7 +66,7 @@ static void draw_touch_roll(const Meter *m,int h) {
 static void draw_surface(const Meter *m,int h,int page) {
     SurfaceLayout l=surface_layout(h);
     rect(0,0,1024,h,BG);
-    if(companion_active() && dock_page()) {draw_dock(dock_page(),h);return;}
+    if((companion_active() || ui.modal==PATTERN_LENGTH) && dock_page()) {draw_dock(dock_page(),h);return;}
     if(page==SURFACE_MIXER){
         label_raw(28,24,3,TEXT,track_name(&song,ui.track));
         txt(780,38,1,MUTED,"T%02d / MIX",ui.track+1);
@@ -147,7 +148,7 @@ static void draw_surface(const Meter *m,int h,int page) {
         return;
     }
     label(26,18,3,TEXT,"Performance");
-    if(companion_active() && (ui.modal==ROLL || (ui.modal==NONE && ui.page==SESSION && !ui.scene_col))) {
+    if(companion_active() && (ui.modal==ROLL || (ui.modal==NONE && ((ui.page==SESSION && !ui.scene_col) || ui.page==PATTERN)))) {
         box((SDL_Rect){481,17,217,66},CELL);label(501,31,2,TEXT,"Notes");
     } else txt(389,41,1,MUTED,"%.0f BPM   %s",m->bpm,m->running?"PLAY":"STOP");
     box(l.mode,CELL);label(l.mode.x+24,l.mode.y+18,2,LIME,ui.punch?"Punch":"Toggle");
@@ -201,7 +202,7 @@ int handle_surface_event(const SDL_TouchFingerEvent *f) {
         if(*axis<.5f && f->type==SDL_FINGERDOWN) return 0;
         *axis=fmaxf(0.f,*axis*2.f-1.f);
     }
-    if(companion_active() && dock_page()) return dock_touch(f,(int)lroundf(x*1023),(int)lroundf(y*(h-1)),h,dock_page());
+    if((companion_active() || ui.modal==PATTERN_LENGTH) && dock_page()) return dock_touch(f,(int)lroundf(x*1023),(int)lroundf(y*(h-1)),h,dock_page());
     SurfaceLayout layout=surface_layout(h);
     if(!companion_active() && ui.modal==PERFORM && (ui.fx_tab || ui.xy)) {
         layout=(SurfaceLayout){0};h=768;
@@ -293,6 +294,30 @@ int surface_render_check(int width,int height,int dual) {
         if(ui.modal!=HOME)ok=layout_mismatch(__LINE__);
         tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
         if(ui.modal!=APP_SETTINGS)ok=layout_mismatch(__LINE__);
+        ui.preference=PREF_LANGUAGE;
+        char pref_dir[]="/tmp/relay-lang-ui-XXXXXX";
+        int old_cwd=open(".",O_RDONLY);
+        if(old_cwd<0 || !mkdtemp(pref_dir) || chdir(pref_dir)) {if(old_cwd>=0)close(old_cwd);goto done;}
+        for(int lang=0;lang<LANGUAGE_COUNT;lang++) {
+            Dock d;make_dock(&d,768,APP_SETTINGS);DockControl *choice=NULL;
+            for(int i=0;i<d.count;i++) if(d.controls[i].action==DOCK_PREF && d.controls[i].option==lang) choice=&d.controls[i];
+            if(!choice) {ok=layout_mismatch(__LINE__);break;}
+            SDL_TouchFingerEvent pick=tap;pick.x=(choice->rect.x+20)/1023.f;
+            pick.y=.5f+.5f*(choice->rect.y+20)/767.f;
+            pick.type=SDL_FINGERDOWN;handle_surface_event(&pick);pick.type=SDL_FINGERUP;handle_surface_event(&pick);
+            if(relay_language!=lang)ok=layout_mismatch(__LINE__);
+            draw(&meter);draw_touch_window(&meter);
+
+        }
+        unlink("settings.pref");fchdir(old_cwd);close(old_cwd);rmdir(pref_dir);
+        relay_language=4;draw(&meter);draw_touch_window(&meter);
+        if(!capture_layout(top,"dual-languages"))ok=layout_mismatch(__LINE__);
+        relay_language=6;ui.preference=PREF_THEME;draw(&meter);draw_touch_window(&meter);
+        if(!capture_layout(top,"dual-theme"))ok=layout_mismatch(__LINE__);
+        ui.modal=UPDATE_TRANSFER;Transfer saved_transfer=transfer;
+        transfer=(Transfer){TRANSFER_DOWNLOAD,9175040,16777216};draw(&meter);draw_touch_window(&meter);
+        if(!capture_layout(top,"dual-update"))ok=layout_mismatch(__LINE__);
+        transfer=saved_transfer;ui.modal=APP_SETTINGS;
         ui.preference=PREF_CHECK;relay_language=1;draw(&meter);draw_touch_window(&meter);
         if(!capture_layout(top,"russian-settings"))ok=layout_mismatch(__LINE__);
         tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
@@ -309,6 +334,12 @@ int surface_render_check(int width,int height,int dual) {
         if(!surface_touch(SDL_FINGERDOWN,7,31,l.slider.x+l.slider.w-1,l.slider.y+15,&l,surface_page()) || slot->eq[1].q!=100) ok=layout_mismatch(__LINE__);
         surface_replace_slot(slot);
         if(surface_is_pinned() || surface_touch(SDL_FINGERMOTION,7,31,0,0,&l,surface_page())) ok=layout_mismatch(__LINE__);
+        studio_shortcut(SESSION);ui.scene_col=1;
+        if(dock_page()!=CONTEXT_DOCK)ok=layout_mismatch(__LINE__);
+        Dock context;make_dock(&context,768,CONTEXT_DOCK);
+        if(context.count!=TRACKS+1)ok=layout_mismatch(__LINE__);
+        activate_dock(&context.controls[2],CONTEXT_DOCK);
+        if(ui.track!=2 || ui.scene_col || surface_page()!=SURFACE_ROLL)ok=layout_mismatch(__LINE__);
         ui.track=2;ui.scene=0;ui.row=0;ui.scene_col=0;ui.rollnote=60;
         song.track[ui.track].free_mode=0;song.patch[song.track[ui.track].patch].type=ANALOG;
         snprintf(song.lane_name[ui.track],sizeof song.lane_name[ui.track],"Chords");
@@ -326,6 +357,13 @@ int surface_render_check(int width,int height,int dual) {
         if(!handle_surface_event(&finger)) ok=layout_mismatch(__LINE__);
         finger.type=SDL_FINGERUP;
         if(!handle_surface_event(&finger) || !song.clip[0][ui.track].steps[3].note) ok=layout_mismatch(__LINE__);
+        finger.x=.15f;finger.y=.53f;finger.type=SDL_FINGERDOWN;handle_surface_event(&finger);
+        if(ui.modal!=PATTERN_LENGTH)ok=layout_mismatch(__LINE__);
+        Dock length;make_dock(&length,768,PATTERN_LENGTH);
+        if(length.count!=68)ok=layout_mismatch(__LINE__);
+        activate_dock(&length.controls[65],PATTERN_LENGTH);make_dock(&length,768,PATTERN_LENGTH);
+        activate_dock(&length.controls[32],PATTERN_LENGTH);activate_dock(&length.controls[67],PATTERN_LENGTH);
+        if(song.clip[0][ui.track].length!=97)ok=layout_mismatch(__LINE__);
     }
 done:
     surface_cancel();release_graphics();

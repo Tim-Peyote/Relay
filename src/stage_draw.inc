@@ -348,7 +348,7 @@ static void perform_draw(const Meter *m) {
 static void app_settings_draw(const Meter *m) {
     if(ui.library_only) {
         rect(0,0,1024,768,BG);rect(0,0,1024,50,PANEL);
-        label(26,7,2,LIME,"Relay");label(29,76,3,TEXT,"Settings");rect(24,130,976,1,LINE);
+        label(26,7,2,LIME,"Relay");label(29,68,3,TEXT,"Settings");rect(24,130,976,1,LINE);
     }
     else header(m,"Settings");
     label(30,158,1,MUTED,"Interface");
@@ -370,6 +370,22 @@ void stage_draw(const Meter *m) {
     rect(0, 0, 1024, 50, PANEL);
     label(26, 7, 2, LIME, "Relay");
     if(!ui.library_only) txt(158, 15, 0, MUTED, "%.25s%s", song.name, ui.dirty ? " *" : "");
+    if(ui.modal==UPDATE_TRANSFER) {
+        int phase=transfer.phase;
+        label(30,81,3,TEXT,"Update");label_raw(32,168,1,MUTED,*offered_version()?offered_version():"GitHub Releases");
+        label(32,281,3,phase==TRANSFER_ERROR?CORAL:TEXT,phase==TRANSFER_ERROR?update_status():transfer_names[phase]);
+        int known=transfer.total>0;
+        int percent=known?(int)(100*transfer.bytes/transfer.total):0;
+        if(known) txt(784,279,3,LIME,"%d%%",percent);
+        int wave=(SDL_GetTicks()/80)%40;
+        for(int i=0;i<40;i++) {
+            int lit=known?i*100<percent*40:phase==TRANSFER_CONNECT && (i+40-wave)%40<4;
+            rect(32+i*24,374,19,49,lit?LIME:LINE);
+        }
+        if(known) txt(32,450,1,MUTED,"%.1f / %.1f MiB",transfer.bytes/1048576.,transfer.total/1048576.);
+        label(32,553,1,TEXT,phase==TRANSFER_READY?"Install on next launch":"Your projects and sounds stay on device.");
+        stagefoot(phase>=TRANSFER_READY?"B  Back":"B  Continue in background","");return;
+    }
     if(ui.modal==UPDATE_PROMPT){
         label(28,78,3,TEXT,"Update Relay?");
         label(29,190,1,MUTED,"Available version");
@@ -422,12 +438,12 @@ void stage_draw(const Meter *m) {
         txt(29, 211, 3, TEXT, "%d steps", ui.length_draft);
         const Clip *clip = &song.clip[ui.scene][ui.track];
         for (int i = 0; i < STEPS; i++) {
-            int x = 94 + (i % 16) * 55, y = 305 + (i / 16) * 66;
+            int x = 94 + (i % 16) * 55, y = 295 + (i / 16) * 43;
             if (!(i % 16)) txt(29, y + 10, 0, MUTED, "%02d", i + 1);
-            if (i < ui.length_draft) rect(x, y, 48, 40, CELL);
-            else edge(x, y, 48, 40, LINE);
+            if (i < ui.length_draft) rect(x, y, 48, 33, CELL);
+            else edge(x, y, 48, 33, LINE);
             if (clip->steps[i].note) rect(x + 8, y + 18, 32, 4, i < ui.length_draft ? LIME : FAINT);
-            if (i + 1 == ui.length_draft) edge(x, y, 48, 40, CORAL);
+            if (i + 1 == ui.length_draft) edge(x, y, 48, 33, CORAL);
         }
         stagefoot("A  Apply     X  Step controls     B  Back", "Left/right  One step     L/R  Common lengths");
     } else if (ui.modal == STEP_DETAIL) {

@@ -145,3 +145,44 @@ func TestVersionAndPackageSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestTransferSnapshots(t *testing.T) {
+	sandbox(t, "banana")
+	t.Setenv("RELAY_PROGRESS", "1")
+	if err := os.MkdirAll(store, 0700); err != nil {
+		t.Fatal(err)
+	}
+	archive := fixture(t, target, "program")
+	o := offer{tag: offered, asset: asset{"Relay-021-alpha3-" + suffixes[target], fmt.Sprintf("sha256:%x", sha256.Sum256(archive)), int64(len(archive))}}
+	client := &http.Client{Transport: roundtrip(func(*http.Request) (*http.Response, error) { return response(archive), nil })}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stdout
+	os.Stdout = w
+	err = stage(context.Background(), client, o, target)
+	os.Stdout = saved
+	w.Close()
+	defer r.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var phases []int
+	for {
+		var phase int
+		var done, total int64
+		if _, err = fmt.Fscan(r, &phase, &done, &total); err == io.EOF {
+			break
+		}
+		if err != nil || total != o.asset.Size || done < 0 || done > total || phase >= 2 && done != total {
+			t.Fatalf("invalid progress %d %d %d: %v", phase, done, total, err)
+		}
+		if len(phases) == 0 || phases[len(phases)-1] != phase {
+			phases = append(phases, phase)
+		}
+	}
+	if fmt.Sprint(phases) != "[1 2 3 4]" || readTag("pending") != offered {
+		t.Fatalf("phases %v, pending %q", phases, readTag("pending"))
+	}
+}
