@@ -1,3 +1,4 @@
+#include "handheld.h"
 #include "interface.h"
 #include <alsa/asoundlib.h>
 #include <math.h>
@@ -20,6 +21,7 @@ static long old[3][2];
 static unsigned char saved_control[3][2];
 static int channels[] = {1, 1, 2};
 static void mic_route(int enable) {
+    if (!brick_controls) return;
     const char *names[] = {"ADCL Input MIC1 Boost", "MIC1 gain volume", "ADC volume"};
     if (enable) {
         memset(saved_control,0,sizeof saved_control);
@@ -109,7 +111,9 @@ int mic_open(void) {
     if (micthread)
         mic_close();
     mic_route(1);
-    if (snd_pcm_open(&pcm, "hw:0,0", SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) < 0) {
+    const char *source = getenv("RELAY_CAPTURE_PCM");
+    if (!source || !*source) source = brick_controls ? "hw:0,0" : "default";
+    if (snd_pcm_open(&pcm, source, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) < 0) {
         mic_route(0);
         return 0;
     }

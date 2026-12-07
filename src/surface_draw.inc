@@ -1,0 +1,267 @@
+static void box(SDL_Rect r,Color c) { rect(r.x,r.y,r.w,r.h,c); }
+static void control_slider(SDL_Rect r,int value,int max,Color ink) {
+    box(r,PANEL);
+    int line=r.y+r.h/2;
+    rect(r.x,line,r.w,4,LINE);
+    int x=(r.w-8)*bound(value,0,max)/(max?max:1);
+    rect(r.x,line,x+4,4,ink);rect(r.x+x,line-18,8,40,ink);
+}
+static void draw_touch_roll(const Meter *m,int h) {
+    RollGrid g=roll_grid(h);SDL_Rect grid=g.grid;
+    int t=ui.track,s=ui.scene;
+    label(26,18,3,TEXT,g.kit?"Drum grid":"Piano roll");
+    txt(28,74,1,MUTED,"T%02d / Clip %02d   %d steps",t+1,s+1,g.length);
+    box(g.zoom,CELL);txt(g.zoom.x+16,31,2,TEXT,"%d per page",g.columns);
+    box(g.live,CELL);label(g.live.x+18,31,2,LIME,"Live FX");
+    const char *names[]={"< Steps","Steps >",g.kit?"Pads -":"Octave -",g.kit?"Pads +":"Octave +","Delete","Undo"};
+    for(int i=0;i<6;i++) {box(g.commands[i],PANEL);label(g.commands[i].x+12,126,1,MUTED,names[i]);}
+    for(int j=0;j<g.columns && g.first+j<g.length;j++)
+        txt(grid.x+j*grid.w/g.columns+4,174,0,(g.first+j)%4?MUTED:TEXT,"%02d",g.first+j+1);
+    for(int lane=0;lane<g.rows;lane++) {
+        int note=roll_lane_note(&g,lane),y=grid.y+lane*grid.h/g.rows;
+        int bh=grid.y+(lane+1)*grid.h/g.rows-y;char name[12];
+        note_name(note,name);
+        const char *label_text=g.single?engines[song.patch[selected_patch()].type]:
+            g.kit?kit_row_name(g.model,g.base+g.rows-1-lane):name;
+        static const int black_keys[12]={0,1,0,1,0,0,1,0,1,0,1,0};
+        int black=!g.kit && black_keys[note%12],selected=note==ui.rollnote;
+        rect(24,y,black?100:129,bh-2,selected?CORAL:black?TEXT:g.kit?CELL:PANEL);
+        txt(32,y+(bh-27)/2,1,selected||black?INK:TEXT,"%.11s",label_text);
+        for(int j=0;j<g.columns && j+g.first<g.length;j++) {
+            int x=grid.x+j*grid.w/g.columns,bw=grid.x+(j+1)*grid.w/g.columns-x;
+            rect(x,y,bw-2,bh-2,(j/4)%2?CELL:PANEL);
+        }
+        for(int step=0;step<g.length && step<g.first+g.columns;step++) {
+            if(!roll_same_lanes(step)) continue;
+            int voice=roll_voice(step,note);
+            if(voice<0) continue;
+            int len=g.kit?1:bound(song.lengths[s][t][step][voice],1,STEPS);
+            int begin=step<g.first?g.first:step,end=bound(step+len,0,g.first+g.columns);
+            if(end<=begin) continue;
+            int x=grid.x+(begin-g.first)*grid.w/g.columns;
+            int w=(end-g.first)*grid.w/g.columns-(begin-g.first)*grid.w/g.columns;
+            rect(x+2,y+3,w-5,bh-8,step==ui.row && note==ui.rollnote?CORAL:LIME);
+            rect(x+5,y+bh-11,(w-12)*roll_note_velocity(step,voice)/127,2,INK);
+            if(!g.kit && step+len<=g.first+g.columns) rect(x+w-9,y+7,2,bh-16,INK);
+        }
+        int row,pitch;int dur=roll_gesture_length(&row,&pitch);
+        if(dur && pitch==note && row+dur>g.first && row<g.first+g.columns) {
+            int left=bound(row-g.first,0,g.columns),right=bound(row+dur-g.first,0,g.columns);
+            edge(grid.x+left*grid.w/g.columns,y,(right-left)*grid.w/g.columns,bh,CORAL);
+        }
+    }
+    int pos=m->position[t]-g.first;
+    if(m->running && m->active[t]==s && pos>=0 && pos<g.columns)
+        rect(grid.x+pos*grid.w/g.columns,grid.y,3,grid.h,CORAL);
+    int voice=roll_voice(ui.row,ui.rollnote);char name[12];note_name(ui.rollnote,name);
+    if(voice>=0 && ui.row<g.length)
+        txt(28,h-140,1,TEXT,"Step %02d   %s   Length %d   Velocity %d",ui.row+1,name,
+            bound(song.lengths[s][t][ui.row][voice],1,STEPS),roll_display_velocity(ui.row,voice));
+    else label(28,h-140,1,MUTED,g.kit?"Tap a lane to add a hit":"Tap to add or select. Drag right for length.");
+    label(28,h-77,1,MUTED,"Velocity");
+    control_slider(g.velocity,voice>=0?roll_display_velocity(ui.row,voice):0,127,voice>=0?CORAL:LINE);
+}
+static void draw_surface(const Meter *m,int h,int page) {
+    SurfaceLayout l=surface_layout(h);
+    rect(0,0,1024,h,BG);
+    if(page==SURFACE_ROLL) {draw_touch_roll(m,h);return;}
+    if(page==SURFACE_IDLE) {
+        label(28,32,3,TEXT,"Relay");
+        label(28,132,2,MUTED,ui.library_only?"Open a project":"Controls follow the active project");
+        return;
+    }
+    if(page==SURFACE_EQ || page==SURFACE_PARAMETER) {
+        char section[80];
+        if(page!=SURFACE_EQ)
+            txt(30,18,1,MUTED,"%s  /  %s",ui.page==MASTER?"Master":track_name(&song,ui.track),studio_row(ui.rack,section,sizeof section));
+        if(page==SURFACE_EQ) {
+            SurfaceEq eq=surface_eq();Band *bands=song.rack[eq.channel][eq.slot].eq;Band b=bands[eq.band];
+            txt(30,18,1,MUTED,"%s  /  Insert %02d",eq.channel==TRACKS?"Master":track_name(&song,eq.channel),eq.slot+1);
+            if(companion_active()) {
+                box(l.mode,CELL);label(l.mode.x+24,l.mode.y+18,2,LIME,surface_is_pinned()?"Unpin EQ":"Pin EQ");
+            }
+            label(30,70,3,TEXT,"Parametric EQ");
+            txt(568,85,1,CORAL,"B%d   %.0f Hz   %+d dB   Q %.2f",eq.band+1,30*pow(600,b.freq*.01),b.gain-18,.35+.0565*b.q);
+            SDL_Rect g=l.graph;box(g,PANEL);
+            for(int i=1;i<6;i++) rect(g.x+i*g.w/6,g.y,1,g.h,LINE);
+            rect(g.x,g.y+g.h/2,g.w,2,MUTED);
+            const int *trace=eq_trace(bands);
+            SDL_Point points[267];
+            for(int i=0;i<267;i++)
+                points[i]=(SDL_Point){g.x+i*(g.w-1)/266,g.y+(54-bound(trace[i],-54,54))*(g.h-1)/108};
+            SDL_Color curve=color(LIME);SDL_SetRenderDrawColor(ren,curve.r,curve.g,curve.b,255);
+            SDL_RenderDrawLines(ren,points,267);
+            for(int i=0;i<4;i++) {
+                int x=g.x+(g.w-1)*bands[i].freq/100,y=g.y+(g.h-1)*(36-bands[i].gain)/36;
+                rect(x-12,y-12,24,24,i==eq.band?CORAL:LIME);
+                txt(x-5,y-12,0,INK,"%d",i+1);
+            }
+            label(50,l.slider.y-32,1,MUTED,"Q");control_slider(l.slider,b.q,100,CORAL);
+        } else {
+            Knob k[64];int n=studio_knobs(k);
+            if(!n) {label(30,100,2,TEXT,"Choose a device");return;}
+            int i=bound(ui.param,0,n-1);char value[160];knob_text(k[i],value,sizeof value);
+            txt(30,72,3,TEXT,"%.28s",k[i].label);
+            box(l.prev,PANEL);box(l.next,PANEL);
+            label(l.prev.x+28,l.prev.y+25,1,TEXT,"Prev");label(l.next.x+28,l.next.y+25,1,TEXT,"Next");
+            txt(449,l.prev.y+25,1,MUTED,"%d / %d",i+1,n);
+            txt(48,306,3,CORAL,"%.28s",value);
+            int raw,low,high;
+            if(studio_slider(&raw,&low,&high,0,0)) control_slider(l.slider,raw-low,high-low,CORAL);
+            else label(48,l.slider.y,2,MUTED,"Use the main editor");
+        }
+        if(!joined_panels && ren!=lower_renderer) {
+            Knob fields[64];int n=studio_knobs(fields);
+            if(ui.param>=0 && ui.param<n) txt(48,h-46,1,MUTED,"%s   /   D-pad  Adjust     B  Rack",fields[ui.param].label);
+        }
+        return;
+    }
+    label(26,18,3,TEXT,"Performance");
+    if(companion_active() && (ui.modal==ROLL || (ui.modal==NONE && ui.page==SESSION && !ui.scene_col))) {
+        box((SDL_Rect){481,17,217,66},CELL);label(501,31,2,TEXT,"Notes");
+    } else txt(389,41,1,MUTED,"%.0f BPM   %s",m->bpm,m->running?"PLAY":"STOP");
+    box(l.mode,CELL);label(l.mode.x+24,l.mode.y+18,2,LIME,ui.punch?"Punch":"Toggle");
+    static const char *const keys[]={"UP","RIGHT","DOWN","LEFT","X","Y"};
+    for(int i=0;i<6;i++) {
+        SDL_Rect r=l.pads[i];int active=master_mode==i && (master_x!=50 || master_y);
+        box(r,active?CELL:PANEL);rect(r.x,r.y,r.w,4,active?CORAL:LINE);
+        label(r.x+14,r.y+10,1,active?CORAL:MUTED,keys[i]);
+        label(r.x+14,r.y+47,2,TEXT,master_modes[i]);
+        if(r.h>110) {
+            char v[32];perf_setting(i,active?master_x:song.pad_x[i],v,sizeof v);
+            label(r.x+14,r.y+98,1,active?CORAL:MUTED,v);
+        }
+    }
+    SDL_Rect xy=l.xy;box(xy,PANEL);
+    for(int i=1;i<4;i++) {
+        rect(xy.x+i*(xy.w-1)/4,xy.y+42,1,xy.h-42,LINE);
+        rect(xy.x,xy.y+42+i*(xy.h-42)/4,xy.w,1,LINE);
+    }
+    int x=xy.x+(xy.w-1)*master_x/100,y=xy.y+(xy.h-1)*(100-master_y)/100;
+    rect(x,xy.y,1,xy.h,LINE);rect(xy.x,y,xy.w,1,LINE);
+    rect(bound(x-5,xy.x,xy.x+xy.w-10),bound(y-5,xy.y,xy.y+xy.h-10),10,10,CORAL);
+    char value[32];perf_setting(master_mode,master_x,value,sizeof value);
+    txt(xy.x+14,xy.y+10,1,TEXT,"%s   %s   Depth %d%%",master_modes[master_mode],value,master_y);
+    control_slider(l.fader,deck_fader_target(),100,deck_state()?LIME:LINE);
+    txt(38,l.fader.y+2,0,MUTED,deck_state()?"DECK A / B   %d%%":"DECK B   Load a project in Transition",deck_percent());
+    label(28,h-48,1,MUTED,(joined_panels || ren==lower_renderer)?"Touch pads / X-Y     Drag the fader from its handle":"A  X-Y     SELECT  Punch / Toggle     L/R  Decks");
+}
+void draw_touch_window(const Meter *m) {
+    if(joined_panels) {
+        panel_viewport(1);draw_surface(m,768,surface_page());flush();
+        panel_viewport(-1);SDL_RenderPresent(ren);return;
+    }
+    if(!lower_renderer) return;
+    SDL_Renderer *main_renderer=ren;SDL_Texture *main_atlas=atlas;
+    ren=lower_renderer;atlas=lower_atlas;
+    draw_surface(m,live_height(touch_window),surface_page());
+    flush();SDL_RenderPresent(ren);
+    ren=main_renderer;atlas=main_atlas;
+}
+int handle_surface_event(const SDL_TouchFingerEvent *f) {
+    SDL_Window *w=touch_window?touch_window:primary_window;
+    if(!surface_available()) return 0;
+    if(f->touchId==SDL_MOUSE_TOUCHID) return 0;
+    int sole_lower=touch_window && SDL_GetNumTouchDevices()==1 && f->touchId==SDL_GetTouchDevice(0);
+    if(!sole_lower && f->windowID!=(w?SDL_GetWindowID(w):0) && (f->windowID || touch_window)) return 0;
+    int h=live_height(w);
+    float x=f->x,y=f->y;
+    if(joined_panels) {
+        float *axis=joined_panels==1?&y:&x;
+        if(*axis<.5f && f->type==SDL_FINGERDOWN) return 0;
+        *axis=fmaxf(0.f,*axis*2.f-1.f);
+    }
+    SurfaceLayout layout=surface_layout(h);
+    if(!companion_active() && ui.modal==PERFORM && (ui.fx_tab || ui.xy)) {
+        layout=(SurfaceLayout){0};h=768;
+        if(ui.fx_tab) layout.fader=(SDL_Rect){35,463,947,86};
+        else layout.xy=(SDL_Rect){68,266,801,301};
+    }
+    if(surface_page()==SURFACE_ROLL)
+        return roll_touch_event(f,(int)lroundf(x*1023),(int)lroundf(y*(h-1)),h);
+    return surface_touch(f->type,f->touchId,f->fingerId,(int)lroundf(x*1023),
+                         (int)lroundf(y*(h-1)),&layout,surface_page());
+}
+
+static int capture_layout(SDL_Surface *surface,const char *name) {
+    const char *dir=getenv("RELAY_CAPTURE_LAYOUTS");
+    if(!dir || !*dir) return 1;
+    char path[512];
+    return snprintf(path,sizeof path,"%s/%s.bmp",dir,name)<(int)sizeof path && SDL_SaveBMP(surface,path)==0;
+}
+/* Exercise the normal two renderer paths in memory on firmware without SDL's dummy video driver. */
+int surface_render_check(int width,int height,int dual) {
+    SDL_Surface *top=SDL_CreateRGBSurfaceWithFormat(0,dual==3?width*2:width,dual==2?height*2:height,32,SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface *bottom=dual==1?SDL_CreateRGBSurfaceWithFormat(0,width,height,32,SDL_PIXELFORMAT_ARGB8888):NULL;
+    int ok=0;
+    if(!top || (dual==1 && !bottom)) goto done;
+    ren=SDL_CreateSoftwareRenderer(top);
+    if(!ren || !load_atlas()) goto done;
+    if(dual>=2) { joined_panels=dual-1;SDL_RenderSetLogicalSize(ren,dual==3?2048:1024,dual==2?1536:768); }
+    if(dual==1) {
+        SDL_Renderer *main_renderer=ren;SDL_Texture *main_atlas=atlas;
+        ren=SDL_CreateSoftwareRenderer(bottom);atlas=NULL;
+        int loaded=ren && load_atlas();
+        lower_renderer=ren; lower_atlas=atlas;ren=main_renderer;atlas=main_atlas;
+        if(!loaded) goto done;
+    }
+    Meter meter={.bpm=128};
+    ui.modal=PERFORM;ui.fx_tab=ui.xy=0;
+    draw(&meter);draw_touch_window(&meter);
+    int h=width==height?1024:768;
+    SurfaceLayout l=surface_layout(h);
+    SDL_TouchFingerEvent finger={.type=SDL_FINGERDOWN,.touchId=7,.fingerId=9,
+        .x=(l.pads[3].x+30)/1023.f,.y=(l.pads[3].y+30)/(h-1.f)};
+    if(dual>=2) {
+        if(handle_surface_event(&finger)) goto done;
+        if(dual==2) finger.y=.5f+.5f*finger.y;else finger.x=.5f+.5f*finger.x;
+    }
+    if(!handle_surface_event(&finger) || master_mode!=3 || !live_held()) goto done;
+    if(width==height) {
+        draw(&meter);
+        if(!capture_layout(top,"square-performance")) goto done;
+    }
+    finger.windowID=123;
+    if(handle_surface_event(&finger)) goto done;
+    finger.windowID=0;finger.type=SDL_FINGERUP;
+    if(!handle_surface_event(&finger) || live_held()) goto done;
+    studio_shortcut(SESSION);ui.track=TRACKS-1;ui.scene=SCENES-1;draw(&meter);draw_touch_window(&meter);
+    int logical_w,logical_h;SDL_RenderGetLogicalSize(ren,&logical_w,&logical_h);
+    ok=logical_w==(dual==3?2048:1024) && logical_h==(dual==2?1536:h);
+    if(dual==2 && !memcmp(top->pixels,(char*)top->pixels+(size_t)top->pitch*height,(size_t)top->pitch*height)) ok=0;
+    if(dual==1 && !memcmp(top->pixels,bottom->pixels,(size_t)top->pitch*top->h)) ok=0;
+    if(dual==2) {
+        studio_shortcut(PROCESS);ui.track=3;ui.panel=1;ui.band=1;
+        FxSlot *slot=edit_slot();slot->device.type=EQ_DEVICE;
+        for(int i=0;i<4;i++) slot->eq[i]=(Band){15+i*24,i==1?14:18,40};
+        draw(&meter);draw_touch_window(&meter);
+        if(!capture_layout(top,"dual-track-eq")) ok=0;
+        if(!surface_touch(SDL_FINGERDOWN,7,30,l.mode.x+20,l.mode.y+20,&l,surface_page()) || !surface_is_pinned()) ok=0;
+        studio_shortcut(SESSION);ui.track=8;
+        if(surface_page()!=SURFACE_EQ || surface_eq().channel!=3) ok=0;
+        if(!surface_touch(SDL_FINGERDOWN,7,31,l.slider.x+l.slider.w-1,l.slider.y+15,&l,surface_page()) || slot->eq[1].q!=100) ok=0;
+        surface_replace_slot(slot);
+        if(surface_is_pinned() || surface_touch(SDL_FINGERMOTION,7,31,0,0,&l,surface_page())) ok=0;
+        ui.track=2;ui.scene=0;ui.row=0;ui.scene_col=0;ui.rollnote=60;
+        song.track[ui.track].free_mode=0;song.patch[song.track[ui.track].patch].type=ANALOG;
+        snprintf(song.lane_name[ui.track],sizeof song.lane_name[ui.track],"Chords");
+        roll_set_note(0,60,3,0);roll_set_note(0,63,3,0);roll_set_note(0,67,3,0);
+        roll_set_note(4,62,2,0);roll_set_note(4,65,2,0);roll_set_note(4,68,2,0);
+        roll_set_note(7,67,1,0);ui.row=0;ui.rollnote=63;surface_show_notes(1);
+        for(int i=0;i<TRACKS;i++) {meter.queued[i]=-2;meter.active[i]=-1;}
+        meter.active[ui.track]=0;meter.running=1;meter.position[ui.track]=2;meter.tick=3;
+        draw(&meter);draw_touch_window(&meter);
+        if(surface_page()!=SURFACE_ROLL || !capture_layout(top,"dual-touch-roll")) ok=0;
+        RollGrid grid=roll_grid(768);
+        finger=(SDL_TouchFingerEvent){.type=SDL_FINGERDOWN,.touchId=7,.fingerId=11,
+            .x=(grid.grid.x+3.5f*grid.grid.w/grid.columns)/1023.f,
+            .y=.5f+.5f*(grid.grid.y+grid.grid.h*.5f/grid.rows)/767.f};
+        if(!handle_surface_event(&finger)) ok=0;
+        finger.type=SDL_FINGERUP;
+        if(!handle_surface_event(&finger) || !song.clip[0][ui.track].steps[3].note) ok=0;
+    }
+done:
+    surface_cancel();release_graphics();
+    SDL_FreeSurface(top);SDL_FreeSurface(bottom);
+    return ok;
+}

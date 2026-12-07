@@ -31,9 +31,11 @@ A handheld live sequencer with a tracker, synthesizers and a two-deck mixer. Lau
 | Handheld | Support |
 | --- | --- |
 | TRIMUI Brick Pro | **Released.** Build 020 for stock Linux. [Install & controls](docs/brick-pro.md) |
-| Anbernic RG40XX H | Planned first port · landscape, 640 × 480 |
-| Anbernic RG CubeXX | Planned · square, 720 × 720 |
-| Anbernic RG35XX Plus | Planned · vertical, 640 × 480, button-only navigation |
-| Anbernic RG DS Plus | Planned · two screens, touch editing on the lower display |
+| Anbernic RG40XX H | Linux preview · compact 640 × 480 layout and two-stick controls |
+| Anbernic RG CubeXX | Linux preview · square Session grid and Performance view |
+| Anbernic RG35XX Plus | Linux preview · 640 × 480 and button-only live controls |
+| Anbernic RG DS Plus | BananaOS preview · Session above a touch piano roll, drum grid, EQ or live pads |
 
-[Device layouts and porting plan](docs/devices.md) · [Build from source](docs/brick-pro.md#build-from-source) · [Руководство на русском](docs/brick-pro.ru.md)
+**[Portable preview downloads](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.1)** · [Touch controls and install guide](docs/portable-preview.md) · [Hardware verification status](docs/devices.md). Physical Anbernic testing is pending.
+
+[Build from source](docs/brick-pro.md#build-from-source) · [Руководство на русском](docs/brick-pro.ru.md)

@@ -1,3 +1,4 @@
+#include "live_surface.h"
 #include "studio.h"
 #include "dynamics.h"
 #include "user_presets.h"
@@ -215,6 +216,30 @@ int studio_knobs(Knob *out) {
     }
 #undef K
     return n;
+}
+/* Touch sliders edit the same stored values and preset identity as the D-pad.
+   Device pickers, sample loads and other actions keep their normal confirm path. */
+int studio_slider(int *value,int *low,int *high,int set,int next) {
+    Knob knobs[64];
+    int count=studio_knobs(knobs);
+    if(ui.param<0 || ui.param>=count) return 0;
+    Knob k=knobs[ui.param];
+    if(!k.value || !k.max || k.format==K_EFFECT || k.format==K_TIME_PRESET ||
+       k.format==K_TIME_MODEL || k.format==K_ECHO_DIV || k.format==K_SEND) return 0;
+    *low=0; *high=k.max;
+    if(k.format==K_FIELD) {
+        Field f[FIELD_CAPACITY];fields(f);
+        uintptr_t address=(uintptr_t)k.value, start=(uintptr_t)&song;
+        if(address<start || address-start>=sizeof song) return 0;
+        *low=f[k.index].lo;
+    }
+    *value=*k.value;
+    if(set && bound(next,*low,*high)!=*value) {
+        *k.value=bound(next,*low,*high);
+        if(k.format==K_FIELD) mark_preset_edit(&song,selected_patch());
+        ui.dirty=1;
+    }
+    return *high>*low;
 }
 void knob_text(Knob k,char *buf,int cap) {
     int v=k.value?*k.value:0;
@@ -495,7 +520,9 @@ void studio_input(int k) {
     if(ui.panel==2) {
         Knob params[64];studio_knobs(params);
         if(dy || dx) ui.device_choice=bound(ui.device_choice+dy+dx*6,0,params[0].max);
-        if(k==A) {*params[0].value=picker_device(ui.device_choice,ui.page==SENDS?ui.rack:-1);ui.dirty=1;ui.panel=1;ui.param=0;}
+        if(k==A) {
+            if((ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS) surface_replace_slot(edit_slot());
+            *params[0].value=picker_device(ui.device_choice,ui.page==SENDS?ui.rack:-1);ui.dirty=1;ui.panel=1;ui.param=0;}
         if(k==B) ui.panel=1;
         return;
     }
@@ -531,6 +558,7 @@ void studio_input(int k) {
     if(k==Y && ui.panel && (ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS) {
         FxSlot *rack=song.rack[ui.page==MASTER?TRACKS:ui.track];
         int next=(ui.rack+1)%RACK_SLOTS;
+        surface_replace_slot(&rack[ui.rack]);surface_replace_slot(&rack[next]);
         FxSlot tmp=rack[ui.rack];rack[ui.rack]=rack[next];rack[next]=tmp;
         TimeModel *models=song.rack_time[ui.page==MASTER?TRACKS:ui.track];
         TimeModel saved=models[ui.rack];models[ui.rack]=models[next];models[next]=saved;

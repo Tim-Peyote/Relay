@@ -293,7 +293,8 @@ static void perform_draw(const Meter *m) {
         txt(35, 560, 2, TEXT, "%d bars", ui.fadebars);
         txt(800, 560, 1, MUTED, "%3d%%", p);
         stagefoot("Y  Load B     A  Fade     SELECT  Cut     X  Cancel",
-                  "L-stick  Ride fader     Up/down  Bars     Hold R3 + pad  Punch FX");
+                  brick_controls ? "Left/right or L-stick  Fader     Up/down  Bars     R3 + pad  Punch" :
+                  "Left/right  Fader     Up/down  Bars     Hold R + pad  Punch FX");
     } else {
         if(!ui.xy) {
             const char *keys[]={"UP","RIGHT","DOWN","LEFT","X","Y"};
@@ -329,7 +330,7 @@ static void perform_draw(const Meter *m) {
         txt(39,627,1,TEXT,"X   %s   %s",axis,value);
         txt(650,627,1,LIME,"Y   Depth  %d%%",master_y);
         stagefoot("X  Pads    Y  Keep on exit    SELECT  Save pad    A  Reset    B  Back",
-                  "D-pad / analog axes  X-Y     SELECT + R  Open master FX");
+                  "D-pad  X-Y     SELECT + direction  Fine     SELECT + R  Master FX");
     }
 }
 void stage_draw(const Meter *m) {

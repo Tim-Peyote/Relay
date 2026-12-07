@@ -1,0 +1,27 @@
+#!/bin/sh
+# Stage a Linux test build with the same factory library as the tracked app.
+set -eu
+if { [ "$#" -ne 2 ] && [ "$#" -ne 3 ]; } || [ ! -x "$1" ]; then
+    echo "Usage: $0 /path/to/relay /path/to/new-archive.tar.gz [banana]" >&2
+    exit 2
+fi
+binary=$1
+archive=$2
+if [ -e "$archive" ]; then echo "Archive already exists: $archive" >&2; exit 1; fi
+repo=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+# An explicit asset list excludes users' live projects, samples and recordings.
+git -C "$repo" archive -o "$stage/factory.tar" HEAD app/factory app/samples app/presets app/licenses app/text.atlas app/icon.png
+tar -xf "$stage/factory.tar" -C "$stage"
+mv "$stage/app" "$stage/Relay"
+cp "$binary" "$stage/Relay/relay"
+cp "$repo/ports/linux/launch.sh" "$stage/Relay/launch.sh"
+chmod +x "$stage/Relay/relay" "$stage/Relay/launch.sh"
+case "${3:-linux}" in
+    linux) set -- Relay ;;
+    banana) cp "$repo/ports/banana/Relay.sh" "$stage/Relay.sh"; set -- Relay Relay.sh ;;
+    *) echo "Unknown port profile" >&2; exit 2 ;;
+esac
+COPYFILE_DISABLE=1 tar -czf "$stage/Relay.tar.gz" -C "$stage" "$@"
+cp "$stage/Relay.tar.gz" "$archive"

@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include "interface.h"
+#include "live_surface.h"
 #include "library.h"
 #include <math.h>
 #include <stdio.h>
@@ -638,6 +639,7 @@ int new_session(const Project *p,int slot) {
     return 1;
 }
 void enter_prepared_session(const Project *p,int slot) {
+    surface_unpin();quick_punch_release();live_clear();
     deck_sync();
     /* During foreground replacement the output can deliver silence while
        both the old voices and the incoming wavetable cache are reset. */

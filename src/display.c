@@ -1,5 +1,8 @@
+#include "touch_roll.h"
 #include <stdlib.h>
 #include "interface.h"
+#include "handheld.h"
+#include "live_surface.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -23,6 +26,42 @@ typedef struct {
 static Glyph glyph[4][95];
 static SDL_Renderer *ren;
 static SDL_Texture *atlas;
+static SDL_Window *primary_window, *touch_window;
+static SDL_Renderer *lower_renderer;
+static SDL_Texture *lower_atlas;
+static int primary_height=768,joined_panels;
+int companion_active(void) { return joined_panels || lower_renderer!=NULL; }
+int internal_display_focus(Uint32 from_id) {
+    if(!touch_window || !primary_window) return 0;
+    SDL_Window *focus=SDL_GetKeyboardFocus();
+    return (focus==primary_window || focus==touch_window) && SDL_GetWindowID(focus)!=from_id;
+}
+static void panel_viewport(int panel) {
+    SDL_Rect r={joined_panels==2?panel*1024:0,joined_panels==1?panel*768:0,1024,768};
+    SDL_RenderSetViewport(ren,panel<0?NULL:&r);
+}
+static void panel_size(SDL_Window *w,SDL_Renderer *renderer,int *width,int *height) {
+    if(w) SDL_GetWindowSize(w,width,height);
+    else if(!renderer || SDL_GetRendererOutputSize(renderer,width,height)<0) { *width=1024; *height=768; }
+}
+static int primary_editor(void) {
+    if(brick_controls || companion_active() || !ren) return 0;
+    int w,h;
+    panel_size(primary_window,ren,&w,&h);
+    int context=surface_page();
+    if(ui.modal==ROLL && SDL_GetNumTouchDevices()>0) return 1;
+    return w<=720 && (context==SURFACE_PARAMETER || context==SURFACE_EQ);
+}
+int surface_available(void) { return companion_active() || (!brick_controls && ui.modal==PERFORM) || primary_editor(); }
+static int live_height(SDL_Window *w) {
+    if(joined_panels) return 768;
+    int width,height;
+    panel_size(w,ren,&width,&height);
+    return height*10>=width*9 ? 1024 : 768;
+}
+int compact_live_view(void) {
+    return !brick_controls && !companion_active() && ui.modal==PERFORM && !ui.fx_tab && !ui.xy;
+}
 static SDL_Vertex verts[6 * 4096];
 static int nv;
 int ui_skin = 1;
@@ -164,12 +203,7 @@ static void txt(int x, int y, int f, Color c, const char *fmt, ...) {
     va_end(args);
     label(x, y, f, c, s);
 }
-int graphics(SDL_Window *w) {
-    ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_ACCELERATED);
-    if (!ren)
-        ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_SOFTWARE);
-    if (!ren)
-        return 0;
+static int load_atlas(void) {
     SDL_RenderSetLogicalSize(ren, 1024, 768);
     FILE *f = fopen("text.atlas", "rb");
     if (!f)
@@ -190,12 +224,66 @@ int graphics(SDL_Window *w) {
     free(rgba);
     return ok;
 }
+static int load_renderer(SDL_Window *w) {
+    ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_ACCELERATED);
+    if (!ren)
+        ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_SOFTWARE);
+    if (!ren)
+        return 0;
+    return load_atlas();
+}
+int graphics(SDL_Window *w) {
+    primary_window=w;
+    if(!load_renderer(w)) return 0;
+    const char *layout=getenv("RELAY_PANEL_LAYOUT");
+    int width,height;SDL_GetWindowSize(w,&width,&height);
+    int stack=width*3==height*2,side=width*3==height*8;
+    if(layout && (!strcmp(layout,"stack") || !strcmp(layout,"side"))) {
+        joined_panels=!strcmp(layout,"side")?2:1;
+        if((joined_panels==1 && !stack) || (joined_panels==2 && !side)) {
+            fprintf(stderr,"Panel layout %s disagrees with output %d x %d\n",layout,width,height);
+            return 0;
+        }
+    } else if(!layout && handheld_model==RG_DS_PLUS && SDL_GetNumVideoDisplays()==1) {
+        joined_panels=stack?1:side?2:0;
+    }
+    if(joined_panels && SDL_RenderSetLogicalSize(ren,side?2048:1024,stack?1536:768)<0) return 0;
+    return 1;
+}
+void open_touch_window(void) {
+    if(joined_panels) return;
+    int display=touch_display_index();
+    if(display<0) return;
+    SDL_Rect bounds;
+    if(SDL_GetDisplayBounds(display,&bounds)<0) return;
+    SDL_Window *w=SDL_CreateWindow("Relay controls",SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+        SDL_WINDOWPOS_CENTERED_DISPLAY(display),bounds.w,bounds.h,SDL_WINDOW_FULLSCREEN_DESKTOP);
+    if(!w) {fprintf(stderr,"Control display: %s\n",SDL_GetError());return;}
+    SDL_Renderer *main_renderer=ren; SDL_Texture *main_atlas=atlas;
+    ren=NULL; atlas=NULL;
+    if(SDL_GetWindowDisplayIndex(w)==display && load_renderer(w)) {
+        lower_renderer=ren; lower_atlas=atlas; touch_window=w;
+        SDL_RenderSetLogicalSize(ren,1024,live_height(w));
+    } else {
+        fprintf(stderr,"Control display unavailable: %s\n",SDL_GetError());
+        SDL_DestroyTexture(atlas); SDL_DestroyRenderer(ren); SDL_DestroyWindow(w);
+    }
+    ren=main_renderer; atlas=main_atlas;
+}
 void release_graphics(void) {
+    SDL_DestroyTexture(lower_atlas);
+    SDL_DestroyRenderer(lower_renderer);
+    SDL_DestroyWindow(touch_window);
+    touch_window=NULL;lower_renderer=NULL;lower_atlas=NULL;
     SDL_DestroyTexture(atlas);
     SDL_DestroyRenderer(ren);
+    ren=NULL;atlas=NULL;primary_window=NULL;primary_height=768;joined_panels=0;
 }
 void show_loading(const char *title,const char *step,int phase,int count) {
     if(!ren) return;
+    if(joined_panels) {
+        SDL_SetRenderDrawColor(ren,0,0,0,255);SDL_RenderClear(ren);panel_viewport(0);
+    }
     rect(0,0,1024,768,BG);
     label(38,30,2,TEXT,"Relay");
     label(845,36,0,MUTED,"BUILD " RELAY_BUILD);
@@ -209,6 +297,7 @@ void show_loading(const char *title,const char *step,int phase,int count) {
     for(int i=0;i<count;i++)
         rect(72+i*width,575,width-4,5,i<phase?LIME:i==phase?CORAL:LINE);
     flush();
+    if(joined_panels) panel_viewport(-1);
     SDL_RenderPresent(ren);
 }
 typedef struct {
@@ -250,8 +339,8 @@ static void bar(int x, int y, int w, float v, Color c) {
     rect(x, y, w, 5, LINE);
     rect(x, y, (int)(w * fminf(1.f, fmaxf(0, v))), 5, c);
 }
-static void header(const Meter *m) {
-    rect(0, 0, 1024, 768, BG);
+static void header(const Meter *m,const char *title) {
+    rect(0, 0, 1024, primary_height, BG);
     rect(0, 0, 1024, 50, PANEL);
     for (int i = 0; i < 3; i++) {
         rect(26 + i * 8, 18 - (i == 1 ? 3 : 0), 5, 16 + (i == 1 ? 6 : 0), LIME);
@@ -268,7 +357,7 @@ static void header(const Meter *m) {
     txt(795, 10, 2, TEXT, "%03llu.%d", (unsigned long long)(beat / 16 + 1), (int)(beat % 16) / 4 + 1);
     for (int i = 0; i < 4; i++)
         rect(908 + i * 19, 22, 13, 6, m->running && i == (int)(beat % 16) / 4 ? CORAL : LINE);
-    label(25, 62, 3, TEXT, ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE ? engines[song.patch[selected_patch()].type] : ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET ? "Presets" : pages[ui.page]);
+    label(25, 62, 3, TEXT, title ? title : ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE ? engines[song.patch[selected_patch()].type] : ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET ? "Presets" : pages[ui.page]);
     const char *shortnames[] = {"LIVE","STEP","INST","FX","SEQ","MIX","SEND","MSTR","FILE"};
     for (int i = 0; i < PAGES; i++) {
         int x = 392 + i * 63 + (i>=MIXER?36:0);
@@ -280,10 +369,14 @@ static void header(const Meter *m) {
     rect(24, 130, 976, 1, LINE);
 }
 static void session(const Meter *m) {
-    int ft = visible(ui.track, TRACKS, 6), fs = visible(ui.scene, SCENES, 7);
+    int w=1024,h=768;
+    panel_size(primary_window,ren,&w,&h);
+    int columns=!brick_controls && w<=720?4:6;
+    int rows=7+(primary_height-768)/60, pitch=852/columns;
+    int ft=visible(ui.track,TRACKS,columns),fs=visible(ui.scene,SCENES,rows);
     label(27, 151, 0, MUTED, "SCENE");
-    for (int j = 0; j < 6; j++) {
-        int t = ft + j, x = 150 + j * 142;
+    for (int j = 0; j < columns; j++) {
+        int t = ft + j, x = 150 + j * pitch;
         if (song.lane_name[t][0])
             txt(x + 5, 142, 0, FAINT, "T%02d", t + 1);
         if (song.track[t].free_mode) label(x + 43, 142, 0, CORAL, "FREE");
@@ -291,43 +384,43 @@ static void session(const Meter *m) {
         else if(song.track[t].mute || song.track[t].solo) label(x+87,142,0,CORAL,song.track[t].mute?"M":"S");
         int playing = m->running && m->active[t] >= 0;
         int mark = track_accent(&song, t, playing ? m->active[t] : ui.scene, playing ? m->position[t] : -1);
-        if (mark) rect(x + 5, 134, 124, 3, accent_ink(mark));
+        if (mark) rect(x + 5, 134, pitch-18, 3, accent_ink(mark));
         const char *name = track_name(&song, t);
         int face = 2;
         for (; face > 0; face--) {
             int width = 0;
             for (const unsigned char *ch = (const unsigned char *)name; *ch; ch++)
                 width += glyph[face][(*ch >= 32 && *ch < 127 ? *ch : '?') - 32].advance;
-            if (width <= 128) break;
+            if (width <= pitch-14) break;
         }
         label(x + 5, 161, face, TEXT, name);
-        bar(x + 5, 198, 125, m->channels[t].level * 2.7f, LIME);
+        bar(x + 5, 198, pitch-17, m->channels[t].level * 2.7f, LIME);
     }
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < rows; i++) {
         int s = fs + i, y = 219 + i * 60;
         int focus = ui.scene_col && s == ui.scene;
         rect(24, y, 117, 53, focus ? LIME : PANEL);
         txt(34, y + 10, 1, focus ? INK : MUTED, "> %02d", s + 1);
-        for (int j = 0; j < 6; j++) {
-            int t = ft + j, x = 150 + j * 142;
+        for (int j = 0; j < columns; j++) {
+            int t = ft + j, x = 150 + j * pitch;
             Clip *c = &song.clip[s][t];
             int active = m->active[t] == s, queued = m->queued[t] == s,
                 selected = !ui.scene_col && t == ui.track && s == ui.scene;
-            rect(x, y, 135, 53, c->length ? (active ? 0x354539 : CELL) : PANEL);
+            rect(x, y, pitch-7, 53, c->length ? (active ? 0x354539 : CELL) : PANEL);
             Color lit = ui_skin == 1 && active ? 0xf4f0e6 : LIME;
             if (ui_skin != 0) {
                 if (c->length)
-                    rect(x, y, 135, 53, ui_skin == 2 ? (active ? 0x464648 : CELL) : active ? 0x343536 : 0xeceae3);
+                    rect(x, y, pitch-7, 53, ui_skin == 2 ? (active ? 0x464648 : CELL) : active ? 0x343536 : 0xeceae3);
                 else {
-                    rect(x, y, 135, 53, BG);
-                    rect(x + 6, y + 46, 124, 1, LINE);
+                    rect(x, y, pitch-7, 53, BG);
+                    rect(x + 6, y + 46, pitch-18, 1, LINE);
                     rect(x + 7, y + 25, 7, 1, LINE);
                 }
             }
             if (active && c->length)
                 rect(x, y, 4, 53, ui_skin == 1 ? 0xff784d : LIME);
             if (selected)
-                edge(x, y, 135, 53, CORAL);
+                edge(x, y, pitch-7, 53, CORAL);
             if (c->length) {
                 int mark = track_accent(&song, t, s, active && m->running ? m->position[t] : -1);
                 if (mark) rect(x + 10, y + 46, 24, 3, accent_ink(mark));
@@ -347,7 +440,7 @@ static void session(const Meter *m) {
                 for (int z = 0; z < 16; z++) {
                     int idx = z * c->length / 16;
                     int note = c->steps[idx].note;
-                    rect(x + 11 + z * 7, y + 37 - (note ? 3 : 0), 5, note ? 7 : 2,
+                    rect(x + 11 + z * (pitch-30)/16, y + 37 - (note ? 3 : 0), 5, note ? 7 : 2,
                          active && m->position[t] == idx ? (ui_skin == 1 ? 0xff784d : CORAL)
                          : note                          ? (active ? lit : MUTED)
                                                          : LINE);
@@ -356,9 +449,9 @@ static void session(const Meter *m) {
                 label(x + 13, y + 10, 0, selected ? CORAL : FAINT, selected ? "Empty" : "-");
         }
     }
-    txt(27, 646, 0, MUTED, "SCENES %02d-%02d / %02d", fs + 1, fs + 7, SCENES);
-    txt(369, 646, 0, MUTED, "TRACKS %02d-%02d / %02d", ft + 1, ft + 6, TRACKS);
-    txt(753, 646, 0, LIME, "GRID  %s", ((const char *[]){"1/16", "BEAT", "BAR"})[song.quant]);
+    txt(27, primary_height-122, 0, MUTED, "SCENES %02d-%02d / %02d", fs + 1, fs + rows, SCENES);
+    txt(369, primary_height-122, 0, MUTED, "TRACKS %02d-%02d / %02d", ft + 1, ft + columns, TRACKS);
+    txt(753, primary_height-122, 0, LIME, "GRID  %s", ((const char *[]){"1/16", "BEAT", "BAR"})[song.quant]);
 }
 static void pattern(const Meter *m) {
     Clip *c = &song.clip[ui.scene][ui.track];
@@ -408,7 +501,7 @@ static void pattern(const Meter *m) {
         }
     }
 }
-static void eqplot(int x, int y, const Band *bands) {
+static const int *eq_trace(const Band *bands) {
     // Plot the exact four cascaded biquads using their complex frequency response.
     static Band previous[4];
     static int trace[267], ready;
@@ -439,6 +532,10 @@ static void eqplot(int x, int y, const Band *bands) {
             trace[i] = bound((int)lrint(10 * log10(fmax(v, .00001)) * 3), -74, 74);
         }
     }
+    return trace;
+}
+static void eqplot(int x,int y,const Band *bands) {
+    const int *trace=eq_trace(bands);
     rect(x, y, 268, 155, BG);
     for (int j = 0; j < 5; j++)
         rect(x + j * 66, y, 1, 155, LINE);
@@ -684,14 +781,39 @@ static void overlays(void) {
             label(196, 225 + i * 33, 1, i == 0 ? LIME : MUTED, help[i]);
     }
 }
+static void draw_surface(const Meter *m,int height,int page);
 void draw(const Meter *m) {
+    if(joined_panels) panel_viewport(0);
+    int compact=compact_live_view();
+    int focused=primary_editor();
+    int adaptive_session=!brick_controls && ui.modal==NONE && ui.page==SESSION;
+    int height=compact || focused || adaptive_session ? live_height(primary_window):768;
+    if(height!=primary_height) {
+        SDL_RenderSetLogicalSize(ren,1024,height);
+        SDL_SetRenderDrawColor(ren,0,0,0,255);SDL_RenderClear(ren);
+        primary_height=height;
+    }
+    if(compact || focused) {
+        draw_surface(m,height,focused?surface_page():SURFACE_LIVE);
+        flush();if(!joined_panels) SDL_RenderPresent(ren);return;
+    }
+    if(companion_active() && ui.modal==ROLL) {
+        header(m,"Session");session(m);
+        label(27,704,1,MUTED,"Clip editor below     B  Session");
+        flush();if(!joined_panels) SDL_RenderPresent(ren);return;
+    }
+    if(companion_active() && ((surface_page()==SURFACE_EQ && (ui.page==PROCESS || ui.page==MASTER) && ui.panel==1) || (ui.modal==PERFORM && !ui.fx_tab))) {
+        header(m,"Mix overview");mixer_console(m);
+        label(27,704,1,MUTED,ui.modal==PERFORM?"Master FX below     L/R  Decks     B  Session":"EQ below     D-pad  Select / adjust     B  Rack");
+        flush();if(!joined_panels) SDL_RenderPresent(ren);return;
+    }
     if (ui.modal >= HOME) {
         stage_draw(m);
         flush();
-        SDL_RenderPresent(ren);
+        if(!joined_panels) SDL_RenderPresent(ren);
         return;
     }
-    header(m);
+    header(m,NULL);
     if (ui.page == SESSION)
         session(m);
     else if (ui.page == PATTERN)
@@ -700,7 +822,7 @@ void draw(const Meter *m) {
     else if(ui.page==INSTRUMENT) instrument_console(&m->scope);
     else if(ui.page==PROCESS || ui.page==SENDS || ui.page==MASTER) rack_console(m);
     else inspector(m);
-    rect(24, 686, 976, 1, LINE);
+    rect(24, primary_height-82, 976, 1, LINE);
     const char *hint = ui.page == SESSION ? "A  Launch     X  Pattern     Y  Track / clip"
                        : ui.page == PATTERN
                            ? (ui.editing ? "Left/right  Fine     Up/down  Coarse     A  Done"
@@ -749,13 +871,15 @@ void draw(const Meter *m) {
         hint = "D-pad / ABXY  Play     START  Transport";
     if (ui.modal == HELP || ui.modal == CONFIRM)
         hint = "B  Back";
-    label(26, 700, 1, TEXT, hint);
-    label(26, 738, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+Left / Right  Mute / Solo    SELECT+R  Performance":ui.page==MIXER || ui.page==PROCESS || ui.page==SENDS?"F2  Track sends     L2/R2  Track     L/R  Pages":"L/R  Pages      START  Transport      SELECT  Help");
+    label(26, primary_height-68, 1, TEXT, hint);
+    label(26, primary_height-30, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+Left / Right  Mute / Solo    SELECT+R  Performance":ui.page==MIXER || ui.page==PROCESS || ui.page==SENDS?(brick_controls?"F2  Track sends     L2/R2  Track     L/R  Pages":"D-pad  Edit     L/R  Pages     SELECT  Help"):"L/R  Pages      START  Transport      SELECT  Help");
     if ((int32_t)(ui.message_until - SDL_GetTicks()) > 0)
-        label(669, 738, 0, LIME, ui.message);
+        label(669, primary_height-30, 0, LIME, ui.message);
     overlays();
     flush();
-    SDL_RenderPresent(ren);
+    if(!joined_panels) SDL_RenderPresent(ren);
 }
 
 #include "stage_draw.inc"
+
+#include "surface_draw.inc"

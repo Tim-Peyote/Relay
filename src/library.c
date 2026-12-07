@@ -1,3 +1,4 @@
+#include "handheld.h"
 #include "library.h"
 #include <dirent.h>
 #include <stdint.h>
@@ -169,7 +170,7 @@ int browser_start(int kind, int sd) {
     browse_kind = kind;
     browse_sd = sd;
     const char *local[] = {"exchange", "samples", "waves", "waves", "banks", "templates", trash_dir, draft_dir};
-    const char *location = sd == 2 ? "/mnt/UDISK/Apps/GrainBrick/samples" : sd == 1 ? "/mnt/SDCARD" : local[kind];
+    const char *location = sd == 2 ? grain_root(0) : sd == 1 ? card_root() : local[kind];
     snprintf(root, sizeof root, "%s", location);
     strcpy(browdir, root);
     return listdir();

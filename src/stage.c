@@ -1,4 +1,6 @@
+#include "touch_roll.h"
 #include "interface.h"
+#include "live_surface.h"
 #include "library.h"
 #include "factory_cues.h"
 #include <stdio.h>
@@ -61,6 +63,7 @@ int iskit(void) {
     return drumengine() == KIT || single_drum();
 }
 void open_roll(void) {
+    surface_show_notes(1);
     Clip *c = &song.clip[ui.scene][ui.track];
     ui.modal = ROLL;
     ui.rolllength = 0;
@@ -403,8 +406,10 @@ static void file_input(int k) {
     else mark_preset_edit(&song,id);
     notice("Instrument updated");
 }
-static int note_slot(int n) {
-    int s = ui.scene, t = ui.track, r = ui.row;
+int roll_voice(int r,int n) {
+    if(r<0 || r>=STEPS || n<1 || n>120) return -1;
+    int s = ui.scene, t = ui.track;
+    if(single_drum()) return song.clip[s][t].steps[r].note?0:-1;
     Step *st = &song.clip[s][t].steps[r];
     if (st->note == n)
         return 0;
@@ -413,12 +418,38 @@ static int note_slot(int n) {
             return j + 1;
     return -1;
 }
+static void remove_roll_voice(int r,int index) {
+    int s=ui.scene,t=ui.track;
+    Step *st=&song.clip[s][t].steps[r];
+    uint8_t *notes=song.chord[s][t][r],*vel=song.chord_velocity[s][t][r],*len=song.lengths[s][t][r];
+    if (index > 0) {
+        notes[index - 1] = vel[index-1] = 0;
+        len[index] = 0;
+    } else {
+        int next = 0;
+        while (next < 3 && !notes[next])
+            next++;
+        if (next < 3) {
+            for(int j=0;j<3;j++) if(notes[j] && !vel[j]) vel[j]=st->vel;
+            st->note = notes[next];
+            st->vel = vel[next];
+            vel[next] = 0;
+            len[0] = len[next + 1];
+            notes[next] = 0;
+            len[next + 1] = 0;
+        } else {
+            *st = (Step){0};
+            song.timing[s][t][r] = 0;
+            memset(len, 0, 4);
+        }
+    }
+}
 static void roll_input(int k) {
     int s = ui.scene, t = ui.track;
     Clip *c = &song.clip[s][t];
     int length = c->length ? c->length : 16;
     ui.row = bound(ui.row, 0, length - 1);
-    int r = ui.row, n = ui.rollnote, index = single_drum() ? (c->steps[r].note ? 0 : -1) : note_slot(n);
+    int r = ui.row, n = ui.rollnote, index = roll_voice(r,n);
     Step *st = &c->steps[r];
     uint8_t *notes = song.chord[s][t][r], *len = song.lengths[s][t][r];
     uint8_t *vel=song.chord_velocity[s][t][r];
@@ -492,31 +523,11 @@ static void roll_input(int k) {
     remember_edit();
     ui.rolllength = 0;
     if (index >= 0) {
-        if (index > 0) {
-            notes[index - 1] = vel[index-1] = 0;
-            len[index] = 0;
-        } else {
-            int next = 0;
-            while (next < 3 && !notes[next])
-                next++;
-            if (next < 3) {
-                for(int j=0;j<3;j++) if(notes[j] && !vel[j]) vel[j]=st->vel;
-                st->note = notes[next];
-                st->vel = vel[next];
-                vel[next] = 0;
-                len[0] = len[next + 1];
-                notes[next] = 0;
-                len[next + 1] = 0;
-            } else {
-                *st = (Step){0};
-                song.timing[s][t][r] = 0;
-                memset(len, 0, 4);
-            }
-        }
+        remove_roll_voice(r,index);
     } else {
         if (!st->note) {
             ensure_pattern();
-            *st = (Step){n, 96, 90, 100, 1, 0};
+            *st = (Step){n, 96, 90, 100, 1, st->patch};
         }
         else {
             int j = 0;
@@ -534,22 +545,95 @@ static void roll_input(int k) {
     }
     ui.dirty = 1;
 }
-static const int live_keys[]={UP,RIGHT,DOWN,LEFT,X,Y};
+int roll_move_note(int from,int pitch,int to,int target) {
+    int s=ui.scene,t=ui.track;Clip *clip=&song.clip[s][t];
+    if(from<0 || to<0 || from>=clip->length || to>=clip->length || target<1 || target>120) return 0;
+    int voice=roll_voice(from,pitch);
+    if(voice<0 || (from==to && pitch==target)) return 0;
+    if(roll_voice(to,target)>=0) {notice("Note already present");return 0;}
+    Step source=clip->steps[from];
+    uint8_t target_patch=clip->steps[to].patch;
+    int velocity=roll_note_velocity(from,voice),length=song.lengths[s][t][from][voice],timing=song.timing[s][t][from];
+    if(from==to) {
+        remember_edit();
+        if(voice) song.chord[s][t][to][voice-1]=target;else clip->steps[to].note=target;
+    } else {
+        int free_voice=0;
+        if(clip->steps[to].note) {
+            for(free_voice=1;free_voice<4 && song.chord[s][t][to][free_voice-1];free_voice++) {}
+            if(free_voice==4) {notice("Four notes already on this step");return 0;}
+        }
+        remember_edit();remove_roll_voice(from,voice);
+        clip->steps[from].patch=source.patch;
+        if(free_voice) {
+            song.chord[s][t][to][free_voice-1]=target;
+            song.chord_velocity[s][t][to][free_voice-1]=velocity;
+        } else {
+            clip->steps[to]=source;clip->steps[to].note=target;clip->steps[to].vel=velocity;
+            if(target_patch) clip->steps[to].patch=target_patch;
+            song.timing[s][t][to]=timing;
+        }
+        song.lengths[s][t][to][free_voice]=length;
+    }
+    ui.row=to;ui.rollnote=target;ui.dirty=1;return 1;
+}
+int roll_note_velocity(int r,int voice) {
+    if(r<0 || r>=STEPS || voice<0 || voice>3) return 0;
+    int v=voice?song.chord_velocity[ui.scene][ui.track][r][voice-1]:0;
+    return v?v:song.clip[ui.scene][ui.track].steps[r].vel;
+}
+void roll_set_velocity(int r,int pitch,int value) {
+    int voice=roll_voice(r,pitch);
+    if(voice<0 || roll_note_velocity(r,voice)==value) return;
+    remember_edit();
+    Step *step=&song.clip[ui.scene][ui.track].steps[r];
+    uint8_t *vel=song.chord_velocity[ui.scene][ui.track][r];
+    if(voice) vel[voice-1]=bound(value,1,127);
+    else {
+        for(int i=0;i<3;i++) if(song.chord[ui.scene][ui.track][r][i] && !vel[i]) vel[i]=step->vel;
+        step->vel=bound(value,1,127);
+    }
+    ui.dirty=1;
+}
+void roll_set_note(int r,int pitch,int duration,int erase) {
+    Clip *c=&song.clip[ui.scene][ui.track];
+    if(r<0 || r>=(c->length?c->length:16)) return;
+    ui.row=r;ui.rollnote=pitch;ui.rolllength=0;
+    int voice=roll_voice(r,pitch);
+    if(erase) {
+        uint8_t patch=c->steps[r].patch;
+        if(voice>=0) {roll_input(A);c->steps[r].patch=patch;}
+        return;
+    }
+    if(voice<0) {
+        roll_input(A); voice=roll_voice(r,pitch);
+        if(voice<0) return;
+    } else if(duration>0 && !iskit()) {
+        if(song.lengths[ui.scene][ui.track][r][voice]==duration) return;
+        remember_edit();
+    }
+    if(duration>0 && !iskit()) {
+        song.lengths[ui.scene][ui.track][r][voice]=bound(duration,1,STEPS);
+        ui.dirty=1;
+    }
+}
+const int live_keys[]={UP,RIGHT,DOWN,LEFT,X,Y};
 typedef struct { int mode,x,y; } HeldPad;
 static HeldPad held_pads[6];
-static int held_count, quick_layer;
+static int held_count, quick_layer, restore_macro;
+static unsigned pad_owners[6];
 static HeldPad previous_macro;
 int quick_punching(void) {return quick_layer;}
 int quick_punch_key(int k) {
     int i=0;
     while(i<6 && k!=live_keys[i]) i++;
     if(i==6) return 0;
-    if(!quick_layer && held_count) {live_trigger(k);return 1;}
-    if(!quick_layer) {
+    if(!held_count) {
         previous_macro=(HeldPad){master_mode,master_x,master_y};
-        quick_layer=1;
+        restore_macro=1;
     }
-    live_trigger(k);
+    quick_layer=1;
+    live_pad_down(k,4);
     return 1;
 }
 static void activate_pad(HeldPad pad) {
@@ -564,29 +648,41 @@ void live_axis(int axis,int value) {
     if(axis==1 || axis==4) master_y=100-value;
 }
 void live_clear(void) {
-    if(held_count) {master_x=50;master_y=0;}
-    held_count=0;
+    if(held_count) {
+        if(restore_macro) activate_pad(previous_macro);
+        else {master_x=50;master_y=0;}
+    }
+    held_count=restore_macro=0;
+    memset(pad_owners,0,sizeof pad_owners);
 }
 void quick_punch_release(void) {
-    if(quick_layer) {if(held_count) {live_clear();activate_pad(previous_macro);}quick_layer=0;}
+    if (!quick_layer) return;
+    for (int i=0;i<6;i++) live_pad_up(live_keys[i],4);
+    quick_layer=0;
 }
-void live_release(int k) {
+void live_release(int k) { live_pad_up(k, 1 | 4); }
+void live_pad_up(int k, unsigned owner) {
     for(int j=0;j<held_count;j++) if(live_keys[held_pads[j].mode]==k) {
+        unsigned *owners=&pad_owners[held_pads[j].mode];
+        *owners &= ~owner;
+        if (*owners) return;
         int current=j==held_count-1;
         memmove(held_pads+j,held_pads+j+1,(held_count-j-1)*sizeof held_pads[0]);
         held_count--;
         if(current) {
             if(held_count) activate_pad(held_pads[held_count-1]);
-            else if(quick_layer) activate_pad(previous_macro);
+            else if(restore_macro) {activate_pad(previous_macro);restore_macro=0;}
             else {master_x=50;master_y=0;}
         }
         return;
     }
 }
-void live_trigger(int k) {
+void live_trigger(int k) { live_pad_down(k, 1); }
+void live_pad_down(int k, unsigned owner) {
     for(int i=0;i<6;i++) if(k==live_keys[i]) {
         HeldPad pad={i,song.pad_x[i],song.pad_y[i]};
         if(ui.punch || quick_layer) {
+            pad_owners[i] |= owner;
             for(int j=0;j<held_count;j++) if(held_pads[j].mode==i) return;
             if(held_count) held_pads[held_count-1]=(HeldPad){master_mode,master_x,master_y};
             held_pads[held_count++]=pad;

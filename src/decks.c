@@ -1,3 +1,4 @@
+#include "live_surface.h"
 #include "interface.h"
 #include "dynamics.h"
 #include "library.h"
@@ -51,7 +52,7 @@ void deck_forget_slot(int slot) {
         SDL_LockAudioDevice(device);
         discard_undo();
         ui.padrec=ui.dirty=0;
-        live_clear();quick_punch_release();
+        surface_unpin();live_clear();quick_punch_release();
         master_x=50;master_y=master_hold=0;
         reset_master_history();
         memset(midi_damper,0,sizeof midi_damper);
@@ -152,6 +153,7 @@ const char *deck_title(void) {
 void deck_sync(void) {
     current_project = decks[active].project;
     if (handoff) {
+        surface_unpin();
         ui.dirty|=take_edits[1-active]();
         discard_undo();
         previous_project = *decks[1 - active].project;

@@ -1,31 +1,16 @@
 # Relay on other handhelds
 
-Build 020 ships for TRIMUI Brick Pro. The Anbernic ports below are design targets. Each needs a firmware-specific package and an on-device audio, input and project-compatibility check before it appears as a download. [Released builds](../README.md#devices)
+Build 020 is the stable TRIMUI Brick Pro release. The portable preview shares its synths, effects, decks and song format. Relay reads the firmware's model identifiers, then queries SDL for display geometry, touch devices and game controllers. Unrecognized hardware uses the generic Linux profile. [Preview controls and packages](portable-preview.md) · [Firmware model file conventions](https://github.com/PortsMaster/PortMaster-GUI/blob/main/PortMaster/device_info.txt)
 
-## Target hardware
-
-| Device | Display and controls | First hardware test |
+| Device | Preview behaviour | Verification |
 | --- | --- | --- |
-| TRIMUI Brick Pro | Current single-screen layout and button map | Use build 020 as the reference for sound, project files and live shortcuts. [Brick Pro guide](brick-pro.md) |
-| Anbernic RG40XX H | 4″ landscape, 640 × 480, H700, Linux | First port. Launch on stock firmware, establish audio output and exercise the compact 4:3 UI. [Specifications](https://win.anbernic.com/product/439.html) |
-| Anbernic RG CubeXX | 3.95″ square, 720 × 720, H700, Linux | Give the clip grid extra rows and keep the selected instrument or effect visible below its list. [Specifications](https://win.anbernic.com/product/486.html) |
-| Anbernic RG35XX Plus | 3.5″, 640 × 480, vertical body, D-pad and buttons | Check type size on the smaller panel and play a full set without an analog stick. [Specifications](https://anbernic.com/products/rg35xx-plus) |
-| Anbernic RG DS Plus | Two 4.3″ 1024 × 768 panels, lower capacitive touchscreen with stylus support, one stick, RK3568, 1 GB, Linux | Prove two independent outputs, touch coordinates and lid resume on stock firmware before building the two-screen editor. [Specifications](https://win.anbernic.com/product/763.html) · [Manufacturer comparison](https://anbernic.com/en-es/blogs/news/rg-ds-plus-vs-rg-ds) |
+| TRIMUI Brick Pro | Original 1024 × 768 layout, raw controls and audio configuration | Physical Brick Pro, identified as TG4040. The stable install and the preview use separate test libraries. [Brick Pro guide](brick-pro.md) |
+| Anbernic RG40XX H | Four visible Session tracks at 640 × 480, both sticks supported when mapped | ARM Linux builds, compact software-rendered layout. Physical input, audio and firmware launch pending. [Specifications](https://win.anbernic.com/product/439.html) |
+| Anbernic RG CubeXX | Four tracks and eleven scene rows at 720 × 720, taller live pads and X/Y area | 720 × 720 software-rendered layout. Physical verification pending. [Specifications](https://win.anbernic.com/product/486.html) |
+| Anbernic RG35XX Plus | Button-only FX access and fine deck fader control | Verified with input events and a compact software surface. Physical mapping and audio pending. [Specifications](https://anbernic.com/products/rg35xx-plus) |
+| Anbernic RG DS Plus | Upper Session or mix overview. Lower touch piano roll, drum lanes, Performance, EQ or a parameter editor. One-stick and D-pad controls. | BananaOS 0.6.0.1 libraries under emulation. Tested separate, stacked and side-by-side SDL rendering paths in software. Physical panels, stylus alignment, lid resume and audio latency pending. [Specifications](https://win.anbernic.com/product/763.html) · [Firmware panel implementation](https://github.com/JorreFog/BananaLinux/blob/v0.6.0.1/buildroot/patches/sdl2/0001-banana-panels.patch) |
 
-## One engine and project format
-
-- **Sound and time.** Keep both decks, the transport, synthesis, samples and effects shared across targets. Give each edit a deck, track, slot and parameter address. Draw both displays from one consistent state snapshot. Neither rendering nor the number of displays should advance the transport. Keep disk reads, waveform analysis and display updates outside the audio callback. Compare the output before changing any DSP. [Engine](../src/engine.c) · [Mixer](../src/mix.c) · [Decks](../src/decks.c)
-- **Device boundaries.** The current app opens one SDL window, draws at 1024 × 768 and knows the TRIMUI storage paths. Extract screen geometry, input bindings, audio routing, sample roots and launcher packaging behind a device profile. Probe available devices at startup and keep mappings outside song files. Record the exact firmware revision and audio backend with each package. [Main loop](../src/main.c) · [Renderer](../src/display.c) · [Library](../src/library.c)
-- **Shared controls.** Use one definition for each parameter's ID, units, range, step and smoothing. The list, encoder-style button edit and touch gesture all write the same value. Derive wave, envelope and EQ plots from the patch or coefficients in use. Every engine and effect must retain a complete parameter list on every screen. [Instrument controls](../src/control.c) · [Rack controls](../src/studio.c) · [Delay and reverb parameters](../src/time_fx.c)
-- **Song portability.** Build 020 writes a checksummed binary structure identified by `RELAY017`. Compare layout, endianness and offsets for each target ABI, then round-trip existing songs and exported packs with user WAVs. Preserve engine IDs, step data, clip assignments, routing and user patches. Keep missing-file paths available for relinking. An unavailable mic or MIDI endpoint should leave the rest of the session playable. [Project format](../src/project.c)
-
-## How the editor should feel
-
-On **640 × 480**, Session follows the selected track through a window of columns. Mixer has a 12-channel overview and a focused channel strip. Opening an insert gives it the screen. Back returns to the same rack slot. On **720 × 720**, show the rack above its editor and use the extra vertical space for more scene rows or drum lanes. Both layouts keep the selected parameter, its owner and its value visible. A border or symbol distinguishes playing, queued and stopping clips in each theme.
-
-For the **DS Plus**, put Session, both decks or mixer meters on top. The lower screen follows the selected object. For example, select the snare on the mixer, touch an EQ band and drag horizontally for frequency and vertically for gain. Display Hz and dB beside the point. Give Q its own one-finger control and let the D-pad nudge the value. Pin that EQ to keep it under the fingers while launching clips above. A pin identifies the deck, track and slot. Replacing the slot, unloading the deck, losing focus or closing the lid must end the gesture.
-
-Make every musical action reachable with the D-pad, face buttons and menus, including **Stop playing clip** on a full track, the four sends and a manual crossfade. Analog sticks and touch add continuous control. Keep clip selection silent until the player launches it. Performance mode gives six direct FX triggers with Punch and Toggle. Release all held pads and momentary effects on focus loss. Keep UI navigation and performance shortcuts in distinct input contexts.
+One transport, audio callback and project serve both displays. Audio and project files retain the same engine IDs, step and chord data, instrument assignments and routing across profiles. Buttons and touch write to the same clip and parameter storage. On a smaller display the instrument, insert and return editors can focus on the selected parameter. Other pages currently keep their original four-to-three layout. [Rendering](../src/display.c) · [Touch input](../src/live_surface.c) · [Project format](../src/project.c)
 
 ## Musical checks for every port
 

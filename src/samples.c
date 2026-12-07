@@ -1,3 +1,4 @@
+#include "handheld.h"
 #include "interface.h"
 #include <SDL.h>
 #include <dirent.h>
@@ -115,9 +116,9 @@ int resolve_sample(const char *name) {
     if(id>=0) return samples[id].pcm ? id : load_sample_asset(samples[id].path,samples[id].name);
     const char *base=name,*folder="samples";
     if(!strncmp(name,"Factory/",8)) {folder="factory";base+=8;}
-    else if(!strncmp(name,"GB/",3)) {folder="/mnt/UDISK/Apps/GrainBrick/samples";base+=3;}
-    else if(!strncmp(name,"REC/",4)) {folder="/mnt/UDISK/Apps/GrainBrick/samples/recordings";base+=4;}
-    if(!*base || *base=='.' || strchr(base,'/')) return -1;
+    else if(!strncmp(name,"GB/",3)) {folder=grain_root(0);base+=3;}
+    else if(!strncmp(name,"REC/",4)) {folder=grain_root(1);base+=4;}
+    if(!*folder || !*base || *base=='.' || strchr(base,'/')) return -1;
     char path[320];
     if(snprintf(path,sizeof path,"%s/%s",folder,base)>=(int)sizeof path) return -1;
     return load_sample_asset(path,name);
@@ -168,8 +169,8 @@ int load_factory_sources(void) {
 void scan_samples(void) {
     load_factory_sources();
     scan("samples", "");
-    scan("/mnt/UDISK/Apps/GrainBrick/samples", "GB/");
-    scan("/mnt/UDISK/Apps/GrainBrick/samples/recordings", "REC/");
+    if (*grain_root(0)) scan(grain_root(0), "GB/");
+    if (*grain_root(1)) scan(grain_root(1), "REC/");
 }
 void drop_samples_after(int keep) {
     while (nsamples > keep) {

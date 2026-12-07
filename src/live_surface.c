@@ -1,0 +1,225 @@
+#include "touch_roll.h"
+#include "live_surface.h"
+#include "studio.h"
+#include <stdlib.h>
+
+SurfaceLayout surface_layout(int h) {
+    SurfaceLayout l = {0};
+    int pad_h = h >= 900 ? 144 : 102;
+    for (int i = 0; i < 6; i++)
+        l.pads[i] = (SDL_Rect){24 + i % 3 * 328, 102 + i / 3 * (pad_h + 8), 320, pad_h};
+    int y = l.pads[5].y + pad_h + 18;
+    l.xy = (SDL_Rect){24, y, 976, h - 174 - y};
+    l.fader = (SDL_Rect){24, h - 144, 976, 76};
+    l.mode = (SDL_Rect){746, 16, 254, 68};
+    l.graph = (SDL_Rect){48, 155, 928, h - 345};
+    l.slider = (SDL_Rect){48, h - 148, 928, 82};
+    l.prev = (SDL_Rect){48, 167, 130, 88};
+    l.next = (SDL_Rect){846, 167, 130, 88};
+    return l;
+}
+static int show_notes=1;
+void surface_show_notes(int enabled) {surface_cancel();show_notes=enabled;}
+static Project *pinned_project;
+static SurfaceEq pinned_eq;
+int surface_is_pinned(void) {
+    return pinned_project && pinned_project==&song && song.rack[pinned_eq.channel][pinned_eq.slot].device.type==EQ_DEVICE;
+}
+SurfaceEq surface_eq(void) {
+    return surface_is_pinned()?pinned_eq:(SurfaceEq){ui.page==MASTER?TRACKS:ui.track,ui.rack,ui.band};
+}
+void surface_unpin(void) { surface_cancel();pinned_project=NULL; }
+void surface_replace_slot(FxSlot *slot) {
+    if(pinned_project && slot==&pinned_project->rack[pinned_eq.channel][pinned_eq.slot]) surface_unpin();
+}
+int surface_page(void) {
+    if (ui.library_only) return SURFACE_IDLE;
+    if (ui.modal==NONE && surface_is_pinned()) return SURFACE_EQ;
+    if(ui.modal==ROLL) return show_notes || !companion_active()?SURFACE_ROLL:SURFACE_LIVE;
+    if(companion_active() && show_notes && ui.modal==NONE && ui.page==SESSION && !ui.scene_col) return SURFACE_ROLL;
+    if (ui.modal == NONE && ui.panel == 1) {
+        if ((ui.page == PROCESS || ui.page == MASTER) && ui.rack < RACK_SLOTS &&
+            edit_slot()->device.type == EQ_DEVICE) return SURFACE_EQ;
+        if ((ui.page == INSTRUMENT && ui.instrument_open == EDIT_ENGINE && ui.rack > 0) ||
+            ui.page == PROCESS || ui.page == SENDS || ui.page == MASTER) return SURFACE_PARAMETER;
+    }
+    if (ui.modal == NONE || ui.modal == PERFORM || (ui.modal == HOME && ui.cue_library))
+        return SURFACE_LIVE;
+    return SURFACE_IDLE;
+}
+
+typedef struct {
+    int control, page, deck, track, rack, ui_page, parameter, band, selected_patch, engine, op, osc, drum;
+    SurfaceEq eq;
+    void *binding;
+    int fader_offset;
+    SDL_TouchID device;
+    SDL_FingerID finger;
+} Contact;
+static Contact contacts[10];
+static int contains(SDL_Rect r, int x, int y) {
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+static int position(int p, int start, int span, int max) {
+    return (bound(p - start, 0, span - 1) * max + (span - 1) / 2) / (span - 1);
+}
+static int is_pad(int c) { return c >= PAD_FIRST && c <= PAD_LAST; }
+int surface_pad_held(void) {
+    for (size_t i = 0; i < SDL_arraysize(contacts); i++)
+        if (is_pad(contacts[i].control)) return 1;
+    return 0;
+}
+int surface_has_contacts(void) {
+    if(roll_gesture_active()) return 1;
+    for(size_t i=0;i<SDL_arraysize(contacts);i++) if(contacts[i].control) return 1;
+    return 0;
+}
+static void release(Contact *c) {
+    if (is_pad(c->control)) live_pad_up(live_keys[c->control - PAD_FIRST], 2);
+    c->control = 0;
+}
+void surface_cancel(void) {
+    roll_cancel_gesture();
+    for (size_t i = 0; i < SDL_arraysize(contacts); i++) release(&contacts[i]);
+}
+static void *parameter_binding(void) {
+    Knob k[64];
+    int n = studio_knobs(k);
+    return ui.param >= 0 && ui.param < n ? k[ui.param].value : NULL;
+}
+void surface_validate(void) {
+    roll_validate_gesture();
+    for (size_t i = 0; i < SDL_arraysize(contacts); i++) {
+        Contact *c = &contacts[i];
+        if (!c->control) continue;
+        int valid = c->deck == deck_id() && c->page == surface_page();
+        if (valid && c->control == LIVE_FADER && !deck_state()) valid=0;
+        if(valid && c->page==SURFACE_EQ) {
+            SurfaceEq eq=surface_eq();
+            valid=c->eq.channel==eq.channel && c->eq.slot==eq.slot && c->eq.band==eq.band;
+        }
+        if (valid && c->page == SURFACE_PARAMETER) {
+            valid = c->track == ui.track && c->ui_page == ui.page && c->rack == ui.rack && c->band == ui.band;
+            if (valid && c->page == SURFACE_PARAMETER) {
+                int patch = selected_patch();
+                valid = c->parameter == ui.param && c->selected_patch == patch && c->engine == song.patch[patch].type &&
+                        c->op == ui.op && c->osc == ui.osc && c->drum == ui.drum && c->binding == parameter_binding();
+            }
+        }
+        if (!valid) release(c);
+    }
+}
+static int control_at(int page, const SurfaceLayout *l, int x, int y) {
+    if (page == SURFACE_LIVE) {
+        for (int i = 0; i < 6; i++) if (contains(l->pads[i], x, y)) return PAD_FIRST + i;
+        if (contains(l->xy, x, y)) return LIVE_XY;
+        if (contains(l->fader, x, y) && deck_state()) return LIVE_FADER;
+        if (contains(l->mode, x, y)) return LIVE_MODE;
+        if(companion_active() && (ui.modal==ROLL || (ui.modal==NONE && ui.page==SESSION && !ui.scene_col)) &&
+           contains((SDL_Rect){481,17,217,66},x,y)) return SHOW_NOTES;
+    } else if (page == SURFACE_EQ) {
+        if (companion_active() && contains(l->mode,x,y)) return EQ_PIN;
+        if (contains(l->graph, x, y)) return EQ_GRAPH;
+        if (contains(l->slider, x, y)) return EQ_Q;
+    } else if (page == SURFACE_PARAMETER) {
+        if (contains(l->slider, x, y)) return PARAM_SLIDER;
+        if (contains(l->prev, x, y)) return PARAM_PREV;
+        if (contains(l->next, x, y)) return PARAM_NEXT;
+    }
+    return 0;
+}
+static void move(Contact *c, const SurfaceLayout *l, int x, int y) {
+    switch (c->control) {
+    case LIVE_XY:
+        if (((ui.punch && !ui.xy) || quick_punching()) && !live_held()) break;
+        master_x = position(x, l->xy.x, l->xy.w, 100);
+        master_y = 100 - position(y, l->xy.y, l->xy.h, 100);
+        break;
+    case LIVE_FADER:
+        if (deck_state()) {
+            ui.manualfade = bound(position(x, l->fader.x, l->fader.w, 100)+c->fader_offset,0,100);
+            deck_manual(ui.manualfade);
+        }
+        break;
+    case EQ_GRAPH: case EQ_Q: {
+        Band *b = &song.rack[c->eq.channel][c->eq.slot].eq[c->eq.band];
+        Band before = *b;
+        if (c->control == EQ_Q) b->q = position(x, l->slider.x, l->slider.w, 100);
+        else {
+            b->freq = position(x, l->graph.x, l->graph.w, 100);
+            b->gain = 36 - position(y, l->graph.y, l->graph.h, 36);
+        }
+        if (b->freq != before.freq || b->gain != before.gain || b->q != before.q) ui.dirty = 1;
+        break;
+    }
+    case PARAM_SLIDER: {
+        int value, low, high;
+        if (studio_slider(&value, &low, &high, 0, 0))
+            studio_slider(&value, &low, &high, 1, low + position(x, l->slider.x, l->slider.w, high-low));
+        break;
+    }
+    }
+}
+int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
+                  int x, int y, const SurfaceLayout *l, int page) {
+    surface_validate();
+    Contact *empty = NULL;
+    for (size_t i = 0; i < SDL_arraysize(contacts); i++) {
+        Contact *c = &contacts[i];
+        if (!c->control) { if (!empty) empty = c; continue; }
+        if (device_id != c->device || finger != c->finger) continue;
+        if (type == SDL_FINGERUP) release(c);
+        else if (type == SDL_FINGERMOTION) move(c, l, x, y);
+        return 1;
+    }
+    if (type != SDL_FINGERDOWN || !empty) return 0;
+    int ctl = control_at(page, l, x, y);
+    if (!ctl) return 0;
+    for (size_t i = 0; i < SDL_arraysize(contacts); i++)
+        if (contacts[i].control == ctl) return 0;
+    if (ctl==SHOW_NOTES) {surface_show_notes(1);return 1;}
+    if (ctl == LIVE_MODE) {
+        surface_cancel();quick_punch_release();live_clear();master_x=50;master_y=0;ui.punch^=1;
+        return 1;
+    }
+    if (ctl == PARAM_NEXT || ctl == PARAM_PREV) {
+        studio_input(ctl == PARAM_PREV ? UP : DOWN);
+        surface_validate();
+        return 1;
+    }
+    if (ctl==EQ_PIN) {
+        SurfaceEq eq=surface_eq();
+        if(surface_is_pinned()) surface_unpin();
+        else {surface_cancel();pinned_eq=eq;pinned_project=&song;}
+        return 1;
+    }
+    SurfaceEq eq={0};
+    if(page==SURFACE_EQ) eq=surface_eq();
+    if (ctl == EQ_GRAPH) {
+        Band *bands = song.rack[eq.channel][eq.slot].eq;
+        int nearest = 0, best = 0x7fffffff;
+        for (int i = 0; i < 4; i++) {
+            int dx = x - (l->graph.x + bands[i].freq * (l->graph.w-1) / 100);
+            int dy = y - (l->graph.y + (36-bands[i].gain) * (l->graph.h-1) / 36);
+            int d = dx*dx + dy*dy;
+            if (d < best) {best=d;nearest=i;}
+        }
+        eq.band=nearest;
+        if(surface_is_pinned()) pinned_eq.band=nearest;
+        if(ui.modal==NONE && (ui.page==MASTER || ui.page==PROCESS) &&
+           (ui.page==MASTER?TRACKS:ui.track)==eq.channel && ui.rack==eq.slot) {ui.band=nearest;ui.param=2;}
+    }
+    int offset=0;
+    if (ctl==LIVE_FADER) {
+        offset=deck_fader_target()-position(x,l->fader.x,l->fader.w,100);
+        if (abs(offset)>5) return 0;
+    }
+    int patch=selected_patch();
+    *empty=(Contact){.control=ctl,.page=page,.deck=deck_id(),.track=ui.track,.ui_page=ui.page,.rack=ui.rack,
+        .eq=eq,.band=ui.band,.parameter=ui.param,.selected_patch=patch,.engine=song.patch[patch].type,
+        .op=ui.op,.osc=ui.osc,.drum=ui.drum,.binding=page==SURFACE_PARAMETER?parameter_binding():NULL,
+        .fader_offset=offset,.device=device_id,.finger=finger};
+    if (is_pad(ctl)) live_pad_down(live_keys[ctl-PAD_FIRST],2);
+    else if(ctl!=LIVE_FADER) move(empty,l,x,y);
+    return 1;
+}

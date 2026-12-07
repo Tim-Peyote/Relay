@@ -1,3 +1,5 @@
+#include "handheld.h"
+#include "live_surface.h"
 #include "user_presets.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -27,53 +29,6 @@ static void callback(void *unused, Uint8 *stream, int bytes) {
         worst = ms;
     total += ms;
     cycles++;
-}
-static int key(SDL_Keycode k) {
-    switch (k) {
-    case SDLK_LEFT:
-        return LEFT;
-    case SDLK_RIGHT:
-        return RIGHT;
-    case SDLK_UP:
-        return UP;
-    case SDLK_DOWN:
-        return DOWN;
-    case SDLK_RETURN:
-    case SDLK_z:
-        return A;
-    case SDLK_ESCAPE:
-        return B;
-    case SDLK_x:
-        return X;
-    case SDLK_c:
-        return Y;
-    case SDLK_q:
-        return L;
-    case SDLK_e:
-        return R;
-    case SDLK_SPACE:
-        return START;
-    case SDLK_TAB:
-        return SELECT;
-    case SDLK_F1:
-        return MENU;
-    default:
-        return -1;
-    }
-}
-static void dispatch(int k) {
-    if (k < 0)
-        return;
-    SDL_LockAudioDevice(device);
-    deck_sync();
-    input(k);
-    SDL_UnlockAudioDevice(device);
-}
-static int pro_controls;
-static int rawbutton(int b) {
-    if(pro_controls && b>=9 && b<=12) return (int[]){QUICK_ENGINE,QUICK_LIVE,QUICK_MIX,QUICK_SEND}[b-9];
-    const int btn[] = {B, A, Y, X, L, R, SELECT, START, MENU};
-    return b >= 0 && b < 9 ? btn[b] : -1;
 }
 static void stats(void) {
     if (cycles)
@@ -360,7 +315,7 @@ static int audio_check(void) {
 static int private_playback;
 static void configure_playback(void) {
     char config[1024];
-    if(getenv("ALSA_CONFIG_PATH") || getenv("AUDIODEV") || !realpath("relay-alsa.conf",config)) return;
+    if(!brick_controls || getenv("ALSA_CONFIG_PATH") || getenv("AUDIODEV") || !realpath("relay-alsa.conf",config)) return;
     if(!SDL_setenv("ALSA_CONFIG_PATH",config,0)) private_playback=1;
 }
 SDL_AudioDeviceID open_relay_output(const SDL_AudioSpec *want,SDL_AudioSpec *got) {
@@ -388,6 +343,20 @@ static int load_library(void *unused,SDL_atomic_t *phase) {
     return 1;
 }
 int main(int argc, char **argv) {
+    handheld_init();
+    if(argc==2 && !strcmp(argv[1],"--device-info")) {
+        printf("Relay " RELAY_BUILD " | %s\n",handheld_name());
+        if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)<0) {fprintf(stderr,"%s\n",SDL_GetError());return 2;}
+        for(int i=0;i<SDL_GetNumVideoDisplays();i++) {
+            SDL_DisplayMode m={0};SDL_GetCurrentDisplayMode(i,&m);
+            printf("Display %d: %s (%dx%d)\n",i,SDL_GetDisplayName(i),m.w,m.h);
+        }
+        HandheldPad pad={0};open_handheld_pad(&pad);
+        printf("Touch devices %d; controller %s; axes %d; hats %d; buttons %d\n",
+            SDL_GetNumTouchDevices(),pad.joy?SDL_JoystickName(pad.joy):"none",
+            pad.joy?SDL_JoystickNumAxes(pad.joy):0,pad.joy?SDL_JoystickNumHats(pad.joy):0,pad.joy?SDL_JoystickNumButtons(pad.joy):0);
+        close_handheld_pad(&pad);SDL_Quit();return 0;
+    }
     configure_playback();
 #if defined(__aarch64__)
     /* New audio threads inherit FPCR. Subnormal filter tails are below -750 dBFS. */
@@ -397,6 +366,7 @@ int main(int argc, char **argv) {
     __asm__ volatile("msr fpcr, %0" :: "r"(fp_control));
 #endif
     frequency = SDL_GetPerformanceFrequency();
+    if(argc==2 && !strcmp(argv[1],"--surfacecheck")) return surface_check()?0:2;
     if(argc==2 && !strcmp(argv[1],"--performancecheck")) {extern int performance_check(void);return performance_check()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--livecheck")) {extern int livecheck(void);return livecheck()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--livecheck-reopen")) {extern int livecheck_reopen(void);return livecheck_reopen()?0:2;}
@@ -476,21 +446,22 @@ int main(int argc, char **argv) {
     }
     SDL_ShowCursor(SDL_DISABLE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
-    SDL_Window *w = SDL_CreateWindow("Relay", 0, 0, 1024, 768, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");
+    int main_position=SDL_WINDOWPOS_CENTERED_DISPLAY(main_display_index());
+    SDL_Window *w = SDL_CreateWindow("Relay", main_position, main_position, 1024, 768, SDL_WINDOW_FULLSCREEN_DESKTOP);
     if (!w || !graphics(w)) {
         fprintf(stderr, "Display: %s\n", SDL_GetError());
         return 1;
     }
     show_loading("Starting Relay","Connecting controls",0,5);
-    if(SDL_InitSubSystem(SDL_INIT_AUDIO | SDL_INIT_JOYSTICK)<0) {
+    if(SDL_InitSubSystem(SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER)<0) {
         fprintf(stderr,"Audio / controls: %s\n",SDL_GetError());
         return 1;
     }
-    FILE *model=fopen("/etc/model","r");
-    char model_name[32]={0};
-    if(model) {fgets(model_name,sizeof model_name,model);fclose(model);}
-    pro_controls=!strncmp(model_name,"TG4040",6);
-    SDL_Joystick *joy = SDL_NumJoysticks() ? SDL_JoystickOpen(0) : NULL;
+    controls_open();
+    open_touch_window();
+    fprintf(stderr,"Device: %s, displays %d, touch devices %d, joysticks %d\n",handheld_name(),
+            SDL_GetNumVideoDisplays(),SDL_GetNumTouchDevices(),SDL_NumJoysticks());
     ui.library_only=1;
     run_loading("Starting Relay",boot_steps,5,load_library,NULL);
     show_loading("Starting Relay",boot_steps[4],4,5);
@@ -518,142 +489,17 @@ int main(int argc, char **argv) {
         if (project_slots[i] == ui.slot) ui.homepos = i + 1;
     midi_init(1);
     SDL_PauseAudioDevice(device, 0);
-    int hat_key=-1,shift_fx=0,shift_used=0,jog=0;
-    uint32_t last_jog=SDL_GetTicks();
-    int held = -1, redraw = 1, selectdown = 0, selectused = 0, axisengaged[6] = {0};
-    int trigger_down[2]={0};
-    uint32_t repeat_at = 0, next = 0;
+    int redraw=1;
+    uint32_t next=0;
     while (!ui.quit) {
         SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            int k = -1;
-            if (e.type == SDL_QUIT) {
-                request_exit();
-                redraw = 1;
-            }
-            if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-                k = key(e.key.keysym.sym);
-                if (k >= LEFT && k <= DOWN) {
-                    held=ui.modal==PERFORM && !ui.fx_tab && !ui.xy?-1:k;
-                    repeat_at = SDL_GetTicks() + 300;
-                }
-            }
-            if (e.type == SDL_KEYUP)
-                held = -1;
-            if (e.type == SDL_JOYBUTTONDOWN) {
-                k = rawbutton(e.jbutton.button);
-                if(!ui.library_only && k==QUICK_LIVE && !selectdown && (ui.modal==NONE || ui.modal==PERFORM || ui.modal==HOME || ui.modal==FILES)) {
-                    shift_fx=1;shift_used=0;k=-1;held=-1;
-                } else if (k == SELECT) {
-                    selectdown = 1;
-                    selectused = 0;
-                    k = -1;
-                } else if(selectdown && ui.library_only && k!=START) {selectused=1;k=-1;} else if(selectdown && cue_loading()) {selectused=1;k=-1;} else if (selectdown && ui.modal != NONE && ui.modal != HOME &&
-                           ui.modal != PERFORM && ui.modal != ROLL &&
-                           !(k == X && (ui.modal == STEP_DETAIL || ui.modal == PATTERN_TOOLS || ui.modal == PATTERN_LENGTH))) {
-                    selectused = 1;
-                    k = -1;
-                } else if (selectdown && k == START) {
-                    selectused = 1;
-                    request_exit();
-                    k = -1;
-                    redraw = 1;
-                } else if (selectdown && k == X) {
-                    selectused = 1;
-                    SDL_LockAudioDevice(device);
-                    undo_edit();
-                    SDL_UnlockAudioDevice(device);
-                    k = -1;
-                    redraw = 1;
-                } else if (selectdown && (k == Y || k == A)) {
-                    selectused = 1;
-                    studio_shortcut(k==Y?MIXER:PROCESS);
-                    k = -1;
-                    redraw = 1;
-                } else if (selectdown && (k == L || k == R || k == B)) {
-                    selectused = 1;
-                    ui.modal = PERFORM;
-                    ui.fx_tab = k == L; ui.xy=0;
-                    k = -1;
-                    redraw = 1;
-                }
-            }
-            if(e.type==SDL_JOYBUTTONUP || e.type==SDL_KEYUP) {
-                int released=e.type==SDL_KEYUP?key(e.key.keysym.sym):rawbutton(e.jbutton.button);
-                if(ui.punch || shift_fx) {SDL_LockAudioDevice(device);live_release(released);SDL_UnlockAudioDevice(device);redraw=1;}
-                if(released==QUICK_LIVE && shift_fx) {
-                    SDL_LockAudioDevice(device);quick_punch_release();SDL_UnlockAudioDevice(device);
-                    if(!shift_used) k=QUICK_LIVE;
-                    shift_fx=0;redraw=1;
-                }
-            }
-            if (e.type == SDL_JOYBUTTONUP && rawbutton(e.jbutton.button) == SELECT) {
-                if (selectdown && !selectused)
-                    k = SELECT;
-                selectdown = 0;
-            }
-            if(pro_controls && e.type==SDL_JOYAXISMOTION && (e.jaxis.axis==2 || e.jaxis.axis==5)) {
-                int side=e.jaxis.axis==5;
-                if(e.jaxis.value>18000 && !trigger_down[side]) {k=side?NEXT_TRACK:PREV_TRACK;trigger_down[side]=1;}
-                if(e.jaxis.value<8000) trigger_down[side]=0;
-            }
-            if (e.type == SDL_JOYAXISMOTION && (ui.modal == PERFORM || quick_punching()) && e.jaxis.axis < 6 &&
-                (axisengaged[e.jaxis.axis] || abs(e.jaxis.value) > 5500)) {
-                axisengaged[e.jaxis.axis] = abs(e.jaxis.value) > 3500;
-                int a = e.jaxis.axis, v = (e.jaxis.value + 32768) * 100 / 65535;
-                if (quick_punching() || !ui.fx_tab) {
-                    SDL_LockAudioDevice(device);
-                    live_axis(a,v);
-                    SDL_UnlockAudioDevice(device);
-                } else if(a==0) jog=e.jaxis.value;
-                redraw = 1;
-            }
-            if (e.type == SDL_JOYHATMOTION) {
-                int h = e.jhat.value;
-                k = h & SDL_HAT_UP      ? UP
-                    : h & SDL_HAT_DOWN  ? DOWN
-                    : h & SDL_HAT_LEFT  ? LEFT
-                    : h & SDL_HAT_RIGHT ? RIGHT
-                                        : -1;
-                if(hat_key!=k && (ui.punch || shift_fx)) {SDL_LockAudioDevice(device);live_release(hat_key);SDL_UnlockAudioDevice(device);redraw=1;}
-                hat_key=k;
-                if(!shift_fx && selectdown && !ui.library_only && ui.modal==NONE && ui.page==SESSION && (k==LEFT || k==RIGHT || k==DOWN)) {
-                    SDL_LockAudioDevice(device);
-                    deck_sync();
-                    if (k == DOWN) session_stop_clip();
-                    else session_clip_switch(k==LEFT?1:2);
-                    SDL_UnlockAudioDevice(device);
-                    selectused=1; k=-1; redraw=1;
-                }
-                held = ui.modal==PERFORM && !ui.fx_tab && !ui.xy ? -1 : k;
-                repeat_at = SDL_GetTicks() + 300;
-            }
-            if(!ui.library_only && shift_fx && k>=0) {
-                SDL_LockAudioDevice(device);
-                int played=quick_punch_key(k);
-                SDL_UnlockAudioDevice(device);
-                if(played) {shift_used=1;held=-1;k=-1;redraw=1;}
-            }
-            if (k >= 0) {
-                dispatch(k);
-                redraw = 1;
-            }
-        }
-        if(live_held() && !quick_punching() && (ui.modal!=PERFORM || ui.fx_tab || ui.xy)) {SDL_LockAudioDevice(device);live_clear();SDL_UnlockAudioDevice(device);}
+        while (SDL_PollEvent(&e)) redraw |= controls_event(e);
+        if(live_held() && !surface_pad_held() && !quick_punching() && (ui.modal!=PERFORM || ui.fx_tab || ui.xy)) {SDL_LockAudioDevice(device);live_clear();SDL_UnlockAudioDevice(device);}
         if(finish_deck_warm(0)) redraw=1;
         if(poll_cue_load(0)) redraw=1;
         midi_poll();
         uint32_t now = SDL_GetTicks();
-        if(ui.modal!=PERFORM || !ui.fx_tab || shift_fx) jog=0;
-        SDL_LockAudioDevice(device);
-        deck_stick(jog,(int)(now-last_jog));
-        SDL_UnlockAudioDevice(device);
-        last_jog=now;
-        if (ui.modal != PADS && held >= 0 && (int32_t)(now - repeat_at) >= 0) {
-            dispatch(held);
-            repeat_at = now + 85;
-            redraw = 1;
-        }
+        redraw |= controls_tick(now);
         if (redraw || (int32_t)(now - next) >= 0) {
             Meter m;
             SDL_LockAudioDevice(device);
@@ -661,6 +507,7 @@ int main(int argc, char **argv) {
             meters(&m);
             SDL_UnlockAudioDevice(device);
             draw(&m);
+            draw_touch_window(&m);
             int audition=ui.page==INSTRUMENT && ui.cue_started && now-ui.cue_started<1536;
             next = now + (m.running || audition ? 42 : 150);
             redraw = 0;
@@ -687,8 +534,7 @@ int main(int argc, char **argv) {
     decks_close();
     stats();
     SDL_CloseAudioDevice(device);
-    if (joy)
-        SDL_JoystickClose(joy);
+    controls_close();
     release_graphics();
     SDL_DestroyWindow(w);
     free_samples();
