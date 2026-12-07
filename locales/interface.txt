@@ -486,3 +486,10 @@ Oscillator metal|振荡金属|금속 발진기|金属発振器|Kovové osciláto
 Pedal|踏板|페달|ペダル|Pedál|Pédale
 Ride bell|叮叮镲帽|라이드 벨|ライドベル|Pupík činelu|Cloche ride
 Shaker|沙锤|셰이커|シェイカー|Šejkr|Shaker
+Filter env depth|滤波包络深度|필터 엔벨로프 깊이|フィルターEG量|Hloubka obálky filtru|Intensité env. filtre
+Filter env attack|滤波包络起音|필터 엔벨로프 어택|フィルターEGアタック|Náběh obálky filtru|Attaque env. filtre
+Filter env decay|滤波包络衰减|필터 엔벨로프 감쇠|フィルターEGディケイ|Pokles obálky filtru|Déclin env. filtre
+Kit drive|鼓组驱动|드럼 드라이브|キットドライブ|Zkreslení sady|Saturation du kit
+Stick accent|鼓槌重音|스틱 액센트|スティックアクセント|Akcent úderu|Accent de frappe
+Pitch drop|音高下滑|피치 드롭|ピッチドロップ|Pokles výšky|Chute de hauteur
+Pitch fall time|音高下滑时间|피치 하강 시간|ピッチ下降時間|Doba poklesu výšky|Durée de chute

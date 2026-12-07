@@ -139,7 +139,13 @@ typedef struct {
     FxSlot rack[TRACKS+1][RACK_SLOTS];
     uint8_t return_width[4], return_predelay[4], room_damping, room_size;
     uint8_t pwm_rate[PATCHES], pwm_depth[PATCHES], keytrack[PATCHES];
-    struct {uint8_t feedback, fine, decay, sub, bend;} timbre[PATCHES];
+    /* Engine-specific controls share the five-byte preset field. */
+    union {
+        struct {uint8_t feedback, fine, decay, sub, bend;};
+        struct {uint8_t depth, attack, decay;} filter_env;
+        struct {uint8_t drive, accent;} drum_color;
+        struct {uint8_t depth, time;} pitch_env;
+    } timbre[PATCHES];
     VoiceMod modulation[PATCHES];
     uint8_t factory_id[PATCHES];
     char user_sound[PATCHES][21];
@@ -256,7 +262,7 @@ void sound_defaults(Project *p);
 int sounds_ok(const Project *p);
 void new_empty_project(Project *p);
 void clear_performance(Project *p);
-enum { DEMO_COUNT=4 };
+enum { DEMO_CHIP=4, DEMO_COUNT };
 typedef struct {const char *name,*genre;int bpm;} DemoInfo;
 extern const DemoInfo demos[DEMO_COUNT];
 int make_demo(Project *p,int index);

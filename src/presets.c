@@ -744,6 +744,12 @@ void load_preset(Project *p,int id,int i) {
     }
     if(q->engine==KIT && q->variant==3) p->pad[id][0].decay=q->dec;
     if(preset_is_classic(i)) program_classic(p,id,(i-ORIGINAL_COUNT)%CLASSICS_PER_ENGINE);
+    if(q->engine==KIT) {
+        static const uint8_t drive[KIT_COUNT]={28,21,35,18,32,26};
+        static const uint8_t accent[KIT_COUNT]={69,59,73,53,78,67};
+        p->timbre[id].drum_color.drive=drive[p->kit[id]];
+        p->timbre[id].drum_color.accent=accent[p->kit[id]];
+    }
     if(q->engine>=KICK && q->engine<=HAT) program_drum(p,id,q);
 
 }

@@ -1074,6 +1074,37 @@ int demo_check(int full) {
 }
 
 
+/* Use the post-insert, post-fader tap with the whole band playing. Solo would
+   change the signal seen by the keyed compressor on the bass. */
+int demo_stems_check(void) {
+    blank(&song);engine_init();
+    int ok=1;
+    for(int id=0;ok && id<DEMO_COUNT;id++) {
+        stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);home_pick(HOME_DEMOS,id,1);
+        if(ui.modal!=NONE || strcmp(song.name,demos[id].name)) {ok=0;break;}
+        for(int t=0;t<TRACKS && song.lane_name[t][0];t++) {
+            int sc=4;
+            if(!song.clip[sc][t].length) {
+                for(sc=0;sc<6 && !song.clip[sc][t].length;sc++) {}
+            }
+            if(sc==6) {ok=0;break;}
+            song.order[0]=sc;song.order_length=1;
+            reset_transport();reset_master_history();
+            if(!resample_begin(1+t,deck_id())) {ok=0;break;}
+            transport();
+            int frames=lround(4.*240*SR/song.bpm);
+            while(frames>0) {
+                int n=bound(frames,1,512);render(block,n);frames-=n;
+            }
+            double power=resample_mean_square();
+            resample_finish(0);
+            printf("STEM %s / %s / %.1f dBFS RMS\n",song.name,track_name(&song,t),10*log10(fmax(1e-12,power)));
+            if(!isfinite(power) || power<1e-7) ok=0;
+        }
+    }
+    reset_transport();decks_close();free_samples();return ok;
+}
+
 /* Identical performance through the project mixer, before preview normalization. */
 int level_check(void) {
     if(!load_factory_sources()) return 0;

@@ -1,6 +1,6 @@
 # Relay on TRIMUI Brick Pro
 
-In the current preview, **Projects → Demos** opens four editable arrangements. Press **START** to play. **New project** offers an empty session and your saved templates.
+In the current preview, **Projects → Demos** opens five editable arrangements. Press **START** to play. **New project** offers an empty session and your saved templates.
 
 [Install the current portable preview](portable-preview.md#install-a-preview) · [Check for an update in Relay](portable-preview.md#language-and-updates)
 

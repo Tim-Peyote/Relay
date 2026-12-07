@@ -8,26 +8,27 @@
    change without being mechanically transposed with the bass. */
 const DemoInfo demos[DEMO_COUNT]={
     {"Redline Ritual","Acid techno",142}, {"Afterimage FM","Night-drive synthwave",94},
-    {"Iron Matinee","Darksynth",126}, {"Glass Canopy","Jungle",168}
+    {"Iron Matinee","Darksynth",126}, {"Glass Canopy","Jungle",168},
+    {"Latchkey","8-bit / chip",146}
 };
 enum { DRUMS, TOPS, BASS, KEYS, LEAD, BED, ANSWER, LANES };
 typedef struct {const char *name,*preset;int level,pan,delay,space;} LaneSound;
-static const LaneSound instruments[DEMO_COUNT][LANES]={
-    {{"Kick","Warehouse 909",94,50,0,0},{"909 tops","909 Motor City",72,54,0,30},
-     {"Acid line","Psy Saw 303",65,50,9,0},{"Dub keys","House Drawbars",58,42,62,32},
+static const LaneSound instruments[DEMO_CHIP][LANES]={
+    {{"Kick","Warehouse 909",88,50,0,0},{"909 tops","909 Motor City",79,54,0,30},
+     {"Acid line","Psy Saw 303",76,50,9,0},{"Dub keys","House Drawbars",58,42,62,32},
      {"Signal","Three VCO Solo",49,51,30,18},{"Air","Vox Humana",45,56,0,35},
      {"Rim throw","Drum Machine Rim",54,63,69,11}},
     {{"Linn","Linn Night Drive",87,50,0,16},{"Shaker","Bossa Shaker",47,62,0,10},
-     {"Motor bass","101 Rubber Bass",73,50,0,0},{"Dyno keys","Studio Tines",61,43,14,24},
+     {"Motor bass","101 Rubber Bass",73,50,0,0},{"Dyno keys","Studio Tines",68,43,14,24},
      {"Neon lead","Poly Brass 1-1",65,50,27,19},{"String bed","PWM Ensemble",49,56,0,33},
      {"Chimes","Kalimba Gourd",49,65,41,20}},
-    {{"707","707 Jack House",91,50,0,9},{"Ride","Detroit Ride",48,61,0,10},
-     {"VCO bass","Taurus Pedal",72,50,0,0},{"Brass hit","Rave Orchestra",56,42,9,26},
-     {"Octaves","Rave Octaves",69,52,28,21},{"Wire","Phase Clavinet",49,65,33,13},
-     {"Gate snare","Gated Arena",55,49,9,53}},
-    {{"Break cuts","Stab cut",89,50,0,6},{"Pedal","Motorik Pedal",48,65,0,12},
-     {"Reese","Reese Pair",73,50,0,0},{"Rhodes","Studio Tines",62,43,16,24},
-     {"Reed","Vox Humana",58,52,37,28},{"Breath","Tape Flute Trio",43,62,0,42},
+    {{"707","707 Jack House",98,50,0,9},{"Ride","Detroit Ride",51,62,0,14},
+     {"VCO bass","Taurus Pedal",56,50,0,0},{"Brass hit","Rave Orchestra",71,42,9,26},
+     {"Octaves","Rave Octaves",78,52,37,29},{"Razor","Reese Pair",52,58,9,7},
+     {"Gate snare","Gated Arena",59,49,14,68}},
+    {{"Break cuts","Stab cut",98,50,0,8},{"Pedal","Motorik Pedal",48,65,0,12},
+     {"Reese","Reese Pair",63,50,0,0},{"Rhodes","Studio Tines",66,43,16,24},
+     {"Glass lead","Poly Brass 1-1",57,51,26,23},{"Breath","Tape Flute Trio",43,62,0,42},
      {"Rim echo","Dub Rim Shell",53,37,73,23}}
 };
 typedef struct {uint8_t row,pitch,velocity,length;} Note;
@@ -44,29 +45,33 @@ static const Note motor[]={
     {48,40,107,4},{54,40,89,2},{59,47,94,2},{62,44,84,1}
 };
 static const Note iron[]={
-    {2,40,106,2},{6,40,90,1},{9,47,101,2},{14,40,83,1},
-    {18,40,106,2},{22,40,91,1},{25,47,98,2},{30,43,86,1},
-    {34,36,109,2},{38,36,92,1},{41,43,100,2},{46,43,79,1},
-    {50,38,106,2},{54,38,92,1},{57,45,100,2},{62,39,88,1}
+    {0,40,118,2},{3,40,86,1},{6,52,109,2},{10,47,94,1},{12,40,110,2},{15,43,78,1},
+    {16,40,115,3},{22,52,104,1},{25,50,91,2},{30,47,100,1},
+    {32,36,117,3},{38,48,104,2},{42,43,90,1},{44,36,106,2},
+    {48,38,116,2},{51,38,86,1},{54,50,107,2},{58,45,95,2},{62,39,89,1}
 };
 static const Note jungle[]={
-    {2,38,110,7},{11,45,87,3},{17,34,105,6},{26,41,93,4},
-    {33,43,107,8},{44,38,84,2},{50,33,107,6},{58,45,93,3},{63,37,77,1}
+    {1,38,113,8},{11,50,89,2},{15,36,75,1},{18,34,107,6},{27,41,95,3},
+    {32,43,110,5},{39,38,88,2},{43,46,99,3},{50,33,111,6},{59,45,90,2},{62,37,77,1}
 };
-static const Note alarm[]={{0,74,103,3},{10,72,81,1},{24,69,89,2},{32,74,104,4},{58,77,89,3}};
-static const Note neon[]={{2,73,99,6},{10,71,82,2},{13,69,92,4},{22,66,97,5},{30,69,79,2},
-    {34,73,101,6},{42,76,91,3},{47,73,78,2},{52,71,97,6},{60,68,85,3}};
-static const Note octaves[]={{0,64,106,3},{6,67,86,2},{10,71,99,5},{20,69,88,3},{26,67,91,4},
-    {32,64,104,3},{38,67,84,2},{42,72,103,5},{52,69,92,3},{58,66,85,3}};
-static const Note reed[]={{3,69,94,7},{12,65,80,3},{20,69,92,5},{28,72,79,3},
-    {35,70,95,6},{44,67,84,3},{52,64,90,5},{61,61,79,2}};
+static const Note alarm[]={{0,74,108,3},{6,74,88,1},{10,72,97,2},{16,69,101,5},
+    {30,72,80,1},{32,74,110,3},{38,77,95,2},{43,74,84,1},{52,69,97,4},{62,72,78,1}};
+static const Note neon[]={{1,73,102,5},{7,71,81,1},{10,69,96,4},{18,66,100,6},{27,69,85,2},
+    {33,73,103,5},{40,76,97,4},{46,73,79,2},{51,71,96,5},{58,68,88,4}};
+/* Two short calls, then a held response. The final D chord answers in thirds. */
+static const Note octaves[]={{0,64,116,3},{5,64,91,1},{7,67,103,2},{10,71,111,4},
+    {18,70,95,1},{19,71,110,5},{28,67,89,2},
+    {32,64,115,3},{37,64,87,1},{39,67,104,2},{42,72,109,4},
+    {50,69,102,5},{57,66,95,3},{62,62,80,1}};
+static const Note reed[]={{2,69,99,4},{9,72,90,2},{12,74,103,5},{22,72,87,3},{28,65,84,2},
+    {34,70,97,4},{41,74,92,3},{46,77,80,2},{51,76,98,4},{59,73,84,3}};
 typedef struct {const Note *data;int count;} Phrase;
 #define PHRASE(a) {a,sizeof(a)/sizeof(*(a))}
 static const Phrase bass_lines[]={PHRASE(acid),PHRASE(motor),PHRASE(iron),PHRASE(jungle)};
 static const Phrase hooks[]={PHRASE(alarm),PHRASE(neon),PHRASE(octaves),PHRASE(reed)};
 /* Upper voices only. The bass supplies the root; each column can move
    independently and common tones stay in the same register. */
-static const uint8_t chords[DEMO_COUNT][4][3]={
+static const uint8_t chords[DEMO_CHIP][4][3]={
     {{65,69,76},{65,69,76},{65,69,74},{64,67,72}},
     {{57,61,68},{57,61,66},{59,61,64},{56,59,66}},
     {{55,59,64},{55,59,64},{55,60,64},{54,57,62}},
@@ -74,11 +79,11 @@ static const uint8_t chords[DEMO_COUNT][4][3]={
 };
 typedef struct {const char *name;uint8_t bars,lanes;} Section;
 /* Bit order follows the seven mixer channels: drums through answer. */
-static const Section arrangements[DEMO_COUNT][6]={
-    {{"Ignition",4,0x0b},{"Pressure",8,0x0f},{"Signal",4,0x57},{"Cutout",4,0x2c},{"Redline",8,0x5f},{"Runout",4,0x4b}},
-    {{"Streetlit",4,0x29},{"Mirrors",8,0x0f},{"Overpass",8,0x37},{"Coast",4,0x68},{"Last light",8,0x7f},{"Dawn",4,0x29}},
-    {{"The gate",4,0x2d},{"Overdrive",8,0x0f},{"Floodlit",4,0x57},{"Blackout",4,0x28},{"Full beam",8,0x7f},{"Credits",4,0x19}},
-    {{"Canopy",4,0x29},{"Ghosts",8,0x0f},{"Switch",4,0x57},{"Still air",4,0x38},{"Break run",8,0x5f},{"Distant",4,0x69}}
+static const Section arrangements[DEMO_CHIP][6]={
+    {{"Ignition",4,0x0f},{"Pressure",8,0x0f},{"Signal",4,0x57},{"Cutout",4,0x2c},{"Redline",8,0x5f},{"Runout",4,0x4b}},
+    {{"Streetlit",4,0x39},{"Mirrors",8,0x0f},{"Overpass",8,0x37},{"Coast",4,0x68},{"Last light",8,0x7f},{"Dawn",4,0x29}},
+    {{"The gate",4,0x1d},{"Overdrive",8,0x0f},{"Floodlit",4,0x57},{"Blackout",4,0x28},{"Full beam",8,0x7f},{"Credits",4,0x19}},
+    {{"Canopy",4,0x19},{"Ghosts",8,0x0f},{"Switch",4,0x57},{"Still air",4,0x38},{"Break run",8,0x5f},{"Distant",4,0x69}}
 };
 static void hit(Project *p,int sc,int lane,int row,int note,int velocity,int length) {
     Clip *c=&p->clip[sc][lane];
@@ -102,18 +107,31 @@ static void chord(Project *p,int sc,int lane,int row,const uint8_t *notes,int co
     }
 }
 static void drums(Project *p,int id,int sc,int bar,int active) {
-    static const char *breaks[]={"0123456789ABCDEF","012345.789ABC.ED","0123456709ABCDEF","012345.789A.C7F4"};
+    static const char *breaks[]={"01.3456789ABC.EF","012.4567890BC7E.","0.234.6709ABCDEF","017345.9A.27C7F4"};
     int fill=bar==3 && sc!=0 && sc!=5;
     for(int beat=0;beat<16;beat++) {
         int row=bar*16+beat;
         if(sc==5 && bar==3 && beat>0) break;
         if(active&1) {
             if(id==0 && beat%4==0) hit(p,sc,DRUMS,row,36,beat?114:120,1);
-            if(id==1 || id==2) {
+            if(id==1) {
                 int snare=beat==4 || beat==12;
-                int kick=beat==0 || beat==8 || (beat==10 && (bar&1)) || (id==2 && (beat==6 || (fill && beat==14)));
+                int kick=beat==0 || beat==8 || (beat==10 && (bar&1));
                 if(kick || snare) hit(p,sc,DRUMS,row,snare?38:36,snare?107:kick && beat%4?87:116,1);
                 if(fill && beat==15) hit(p,sc,DRUMS,row,38,55,1);
+            }
+            if(id==2) {
+                int stomp=sc==1 || sc==4;
+                int kick=beat==0 || beat==8 || (stomp && beat%4==0) ||
+                         (bar%2 && beat==6) || (fill && beat==14);
+                int snare=beat==4 || beat==12;
+                if(kick || snare) hit(p,sc,DRUMS,row,kick?36:38,kick?117:111,1);
+                if(kick && snare) {
+                    p->chord[sc][DRUMS][row][0]=38;
+                    p->chord_velocity[sc][DRUMS][row][0]=beat==12?114:105;
+                }
+                if(fill && beat==15) hit(p,sc,DRUMS,row,40,71,1);
+                if((sc==2 || sc==4) && beat==11 && !(bar%2)) hit(p,sc,DRUMS,row,37,74,1);
             }
             if(id==3) {
                 char c=breaks[sc==0?0:bar][beat];
@@ -124,6 +142,7 @@ static void drums(Project *p,int id,int sc,int bar,int active) {
                     hit(p,sc,DRUMS,row,60+slice,vel,1);
                     p->clip[sc][DRUMS].steps[row].gate=100;
                     if(ghost) p->timing[sc][DRUMS][row]=1;
+                    if(fill && beat==13) {p->clip[sc][DRUMS].steps[row].repeat=2;p->clip[sc][DRUMS].steps[row].vel=76;}
                 }
             }
         }
@@ -149,7 +168,8 @@ static void upper_parts(Project *p,int id,int sc,int bar,int active) {
             chord(p,sc,KEYS,r+(bar%2?7:3),notes,3,bar%2?76:88,1);
             if(bar==2) chord(p,sc,KEYS,r+13,notes,2,70,1);
         } else if(id==2) {
-            if(bar==0 || bar==2 || (sc==3 && bar==3)) hit(p,sc,KEYS,r,notes[2]-12,102,3);
+            if(bar==0 || bar==2) hit(p,sc,KEYS,r,notes[2]-12,104,3);
+            if(sc==3 || (sc==4 && bar==3)) hit(p,sc,KEYS,r+10,bar==3?62:59,86,2);
         } else {
             chord(p,sc,KEYS,r+(id==3?2:0),notes,3,sc==3?89:83,id==3?6:8);
             if((bar==1 || bar==3) && !(active&16)) chord(p,sc,KEYS,r+11,notes,2,68,2);
@@ -157,9 +177,9 @@ static void upper_parts(Project *p,int id,int sc,int bar,int active) {
     }
     if(active&32) {
         if(id==2) {
-            /* The clav answers the lead during its held note. */
-            hit(p,sc,BED,r+5,notes[0]+12,82,1);
-            if(bar%2==0) hit(p,sc,BED,r+13,notes[1]+12,72,1);
+            /* Midrange Reese replies in the gaps rather than doubling the sub. */
+            if(bar%2) hit(p,sc,BED,r+9,bar==3?57:59,100,2);
+            else {hit(p,sc,BED,r+13,bar?55:52,89,1);hit(p,sc,BED,r+15,bar?60:55,78,1);}
         } else if(id==3) {
             if(!(bar%2)) hit(p,sc,BED,r+8,bar==0?77:74,77,10);
         } else {
@@ -223,6 +243,61 @@ static void resolve(Project *p,int id,int sc) {
     else chord(p,sc,KEYS,48,endings[id],id==0?2:3,76,id==0?2:7);
     if(id==3) hit(p,sc,BASS,48,38,81,4);
 }
+/* Compose the transitions at their actual bar positions so they remain
+   playable when launched as clips. Send tails continue across the rests. */
+static void section_edits(Project *p,int id) {
+    if(id==0) {
+        /* Answer the first acid phrase with a single dub stab. The second
+           eight has a rim pickup where the kick falls away. */
+        const uint8_t stab[]={62,69};
+        chord(p,0,KEYS,46,stab,2,99,2);
+        hit(p,1,ANSWER,119,50,94,1);
+        p->clip[1][ANSWER].length=128;
+        hit(p,3,LEAD,59,69,92,2);
+        hit(p,3,LEAD,62,72,80,1);
+        memset(p->clip[3][BASS].steps+54,0,10*sizeof(Step));
+    } else if(id==1) {
+        /* Open on the keys and the hook, let the Linn enter in bar two.
+           The middle eight answers the lead an octave below the last chord. */
+        memset(p->clip[0][DRUMS].steps,0,16*sizeof(Step));
+        hit(p,2,LEAD,67,66,95,5);hit(p,2,LEAD,76,69,83,3);
+        const uint8_t suspension[]={57,61,66};
+        chord(p,3,KEYS,48,suspension,3,89,6);
+        hit(p,3,ANSWER,58,73,92,2);
+        hit(p,4,LEAD,123,73,90,3);
+    } else if(id==2) {
+        /* Half-time entrance. The filtered version of the hook returns as
+           a bare pickup before the tutti downbeat in Full beam. */
+        memset(p->clip[0][DRUMS].steps,0,8*sizeof(Step));
+        hit(p,0,DRUMS,0,36,120,1);
+        const uint8_t open_fifth[]={47,54};
+        chord(p,3,KEYS,32,open_fifth,2,93,6);
+        hit(p,3,LEAD,42,59,86,3);hit(p,3,LEAD,48,62,95,3);
+        hit(p,3,LEAD,53,66,107,2);
+        memset(p->clip[3][BED].steps+48,0,16*sizeof(Step));
+        memset(p->clip[3][KEYS].steps+52,0,12*sizeof(Step));
+        hit(p,3,ANSWER,55,50,112,1); /* plate rings into the drop */
+        hit(p,4,ANSWER,91,50,64,1);
+        hit(p,4,ANSWER,92,50,108,1);
+        hit(p,4,BED,111,67,86,1);
+    } else {
+        /* Establish the harmonies over a half-time break before the first
+           full chop. The bridge gives the sampler its own pickup into bar 1. */
+        for(int row=0;row<32;row++) {
+            if(row%16==0 || row%16==8) hit(p,0,DRUMS,row,row%16?72:60,row%16?113:119,1);
+            else p->clip[0][DRUMS].steps[row]=(Step){0};
+        }
+        hit(p,2,BASS,52,33,96,7);
+        hit(p,2,ANSWER,61,50,84,1);
+        const uint8_t suspension[]={55,62,65};
+        chord(p,3,KEYS,48,suspension,3,82,5);
+        chord(p,3,KEYS,55,(const uint8_t[]){55,61,64},3,75,3);
+        hit(p,3,DRUMS,58,67,64,1);hit(p,3,DRUMS,60,72,110,1);
+        hit(p,3,DRUMS,62,69,76,1);
+        p->clip[3][DRUMS].steps[62].repeat=2;
+        hit(p,4,ANSWER,114,50,95,1);
+    }
+}
 static void voices(Project *p,int id) {
     /* Make the bass transient leave room for the downbeat. Restrict harmonics
        and sustain according to the part, including the underlying generators. */
@@ -232,29 +307,43 @@ static void voices(Project *p,int id) {
         p->bank[BASS].contour=72;p->play[BASS].glide=20;
         lead->cutoff=46;lead->attack=5;lead->release=18;
         p->bank[LEAD].level[1]=27;p->bank[LEAD].level[2]=0;p->bank[LEAD].fine[1]=55;
-        p->patch[KEYS].release=9;p->patch[KEYS].cutoff=63;
+        p->patch[KEYS].release=13;p->patch[KEYS].cutoff=59;
+        p->bank[LEAD].wave[1]=2;p->bank[LEAD].pulse=21;p->bank[LEAD].contour=74;
+        p->patch[TOPS].tone=58;p->pad[TOPS][2]=(DrumPad){25,57,92};mark_preset_edit(p,TOPS);
     } else if(id==1) {
         bass->cutoff=43;bass->release=8;p->timbre[BASS].sub=23;
         lead->cutoff=61;lead->attack=7;lead->release=24;lead->shape=33;
         p->pwm_depth[LEAD]=18;p->play[LEAD].width=52;p->sound[LEAD].detune=39;
         p->patch[BED].attack=25;p->patch[BED].cutoff=48;p->play[BED].width=78;
-        p->sound[KEYS].dx[16]=66;p->sound[KEYS].dx[2*21+16]=80;
+        p->sound[KEYS].dx[16]=69;p->sound[KEYS].dx[2*21+16]=81;
+        p->timbre[LEAD].filter_env.depth=64;p->timbre[LEAD].filter_env.attack=24;
+        p->timbre[LEAD].filter_env.decay=51;lead->cutoff=48;
+        p->patch[BED].release=36;p->pad[DRUMS][1]=(DrumPad){22,65,89};mark_preset_edit(p,DRUMS);
     } else if(id==2) {
-        p->bank[BASS].level[2]=18;p->bank[BASS].fine[1]=55;bass->release=9;
+        p->bank[BASS].level[2]=32;p->bank[BASS].fine[1]=58;bass->release=12;
+        p->bank[BASS].wave[1]=2;p->bank[BASS].pulse=27;p->play[BASS].glide=9;
+        p->pad[DRUMS][0]=(DrumPad){22,64,99};p->pad[DRUMS][1]=(DrumPad){25,64,95};
+        p->timbre[DRUMS].drum_color.drive=48;mark_preset_edit(p,DRUMS);
         bass->cutoff=50;p->bank[BASS].contour=58;
         Sound *s=&p->sound[LEAD];s->unison=3;s->detune=26;s->warp=9;s->blend=28;s->sub=0;
-        lead->cutoff=60;lead->attack=4;lead->release=16;p->play[LEAD].width=52;
+        lead->cutoff=42;lead->attack=2;lead->release=18;p->play[LEAD].width=55;
+        p->timbre[LEAD].filter_env.depth=84;p->timbre[LEAD].filter_env.attack=8;p->timbre[LEAD].filter_env.decay=37;
+        p->sound[BED].sub=0;p->sound[BED].detune=63;p->timbre[BED].filter_env.depth=78;
+        p->timbre[BED].filter_env.attack=12;p->timbre[BED].filter_env.decay=20;
         p->patch[BED].release=8;p->patch[BED].cutoff=68;
     } else {
         p->sound[BASS].detune=37;p->sound[BASS].sub=12;p->play[BASS].width=0;
         bass->cutoff=47;bass->release=12;p->sound[BASS].lfo_depth=11;
-        lead->attack=9;lead->release=31;lead->cutoff=63;p->timbre[LEAD].bend=14;
-        p->articulation[LEAD].wave_motion=28;p->sound[KEYS].dx[16]=59;
-        strcpy(p->patch[DRUMS].sample,"Factory/Relay spring break.wav");
+        lead->attack=7;lead->release=28;lead->cutoff=48;p->play[LEAD].width=61;
+        p->timbre[LEAD].filter_env.depth=55;p->timbre[LEAD].filter_env.attack=21;p->timbre[LEAD].filter_env.decay=57;
+        p->sound[BASS].unison=2;p->sound[BASS].warp=21;p->timbre[BASS].filter_env.depth=65;
+        p->timbre[BASS].filter_env.attack=17;p->timbre[BASS].filter_env.decay=48;
+        p->pwm_depth[LEAD]=24;p->sound[KEYS].dx[16]=62;
+        strcpy(p->patch[DRUMS].sample,"Factory/Rivet break.wav");
         p->sample_edit[DRUMS]=SAMPLE_EDIT_DEFAULT;p->sample_edit[DRUMS].mode=SAMPLE_SLICES;
         p->sample_edit[DRUMS].slices=3;p->sample_opts[DRUMS].root=60;p->patch[DRUMS].sample_start=0;
         p->sample_opts[DRUMS].end=100;p->patch[DRUMS].cutoff=97;p->patch[DRUMS].resonance=4;
-        p->patch[DRUMS].sustain=100;p->output_trim[DRUMS]=57;mark_preset_edit(p,DRUMS);
+        p->patch[DRUMS].sustain=100;p->output_trim[DRUMS]=61;mark_preset_edit(p,DRUMS);
     }
     mark_preset_edit(p,BASS);mark_preset_edit(p,LEAD);
     if(id!=2) mark_preset_edit(p,KEYS);
@@ -262,7 +351,7 @@ static void voices(Project *p,int id) {
 }
 static void mix(Project *p,int id) {
     /* Match chorus playback levels while leaving headroom for live FX. */
-    p->output_limiter=(PeakSettings){(uint8_t[]){7,16,13,10}[id],216,34};
+    p->output_limiter=(PeakSettings){(uint8_t[]){7,16,4,8}[id],216,34};
     p->delaytype=(int[]){DUB,TAPE,DUCK,PING}[id];
     p->division=(int[]){3,3,2,3}[id];p->feedback=(int[]){51,35,33,52}[id];
     p->damping=(int[]){69,56,45,62}[id];p->return_a=(int[]){61,51,49,62}[id];
@@ -276,10 +365,40 @@ static void mix(Project *p,int id) {
     p->rack[KEYS][0].eq[0]=(Band){24,13,35};
     p->rack[KEYS][0].eq[1]=(Band){46,16,36};
     if(id==1) p->rack[BED][0].device=(Insert){CHORUS,29,18};
-    if(id==2) p->rack[BASS][1].device=(Insert){DRIVE,26,17};
-    if(id==3) p->rack[DRUMS][0].device=(Insert){COMP,21,26};
+    if(id==2) {
+        p->return_a=66;p->return_b=67;p->room=45;p->return_predelay[1]=27;
+        p->rack[BASS][1].device=(Insert){DRIVE,34,24};
+        p->rack[BED][0].device=(Insert){HIGHPASS,42,100};
+        p->rack[BED][1].device=(Insert){DRIVE,41,32};
+        p->rack[LEAD][0].device=(Insert){EQ_DEVICE,0,100};
+        p->rack[LEAD][0].eq[0]=(Band){24,12,30};
+    }
+    if(id==3) {
+        p->rack[DRUMS][0].device=(Insert){COMP,54,30};
+        p->rack[DRUMS][1].device=(Insert){DRIVE,21,17};
+        p->room=49;p->return_predelay[1]=18;p->division=2;
+    }
 }
+static void scene_timbres(Project *p,int id) {
+    int t=id==0?BASS:LEAD;
+    int slot=TRACKS;
+    load_preset(p,slot,patch_preset(p,t));
+    Patch *v=&p->patch[slot];v->cutoff=(uint8_t[]){25,44,32,47}[id];
+    v->attack=id==0?0:8;v->release=id==0?8:27;
+    if(id==0) {v->resonance=53;p->bank[slot].contour=55;p->articulation[slot].acid_accent=57;}
+    else {
+        p->timbre[slot].filter_env.depth=id==2?54:32;
+        p->timbre[slot].filter_env.attack=id==2?2:24;
+        p->timbre[slot].filter_env.decay=39;
+    }
+    mark_preset_edit(p,slot);
+    p->track[t].free_mode=1;
+    for(int sc=0;sc<6;sc++) p->clip[sc][t].patch=(sc==0 || sc==3 || sc==5)?slot:t;
+}
+#include "chip_demo.inc"
+
 int make_demo(Project *p,int id) {
+    if(id==DEMO_CHIP) return make_chip_demo(p);
     if(id<0 || id>=DEMO_COUNT) return 0;
     blank(p);
     snprintf(p->name,sizeof p->name,"%s",demos[id].name);
@@ -314,5 +433,7 @@ int make_demo(Project *p,int id) {
         if(s.bars==8) second_phrase(p,id,sc,s.lanes);
         if(sc==5) resolve(p,id,sc);
     }
+    section_edits(p,id);
+    scene_timbres(p,id);
     return valid(p);
 }

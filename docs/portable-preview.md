@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.10)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.11)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -24,10 +24,13 @@ Open **Projects → Demos**, choose a title and press START. Each set has seven 
 
 | Project | Tempo | Inside the session |
 | --- | ---: | --- |
-| [Redline Ritual](../preview/demos/redline-ritual.m4a) | 142 | D-pedal acid bass and a four-on-the-floor kick. Short organ stabs and rim throws feed a dotted dub echo. |
-| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 94 | An F-sharp minor brass hook over Linn drums, warm FM keys and two detuned PWM oscillators. Plate with pre-delay and a tape echo. |
-| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 126 | An E pedal, octave lead and single orchestral hits. A dry clav answers the sustained lead and the gated backbeat feeds a short plate. |
-| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 168 | A sliced 168 BPM break, clipped ghost notes and a centred Reese. Rhodes guide tones move through Dm9, B-flat major, Gm and A7. The rim has a separate ping-pong throw. |
+| [Redline Ritual](../preview/demos/redline-ritual.m4a) | 142 | A darker opening acid patch gives way to accented slides and a two-call oscillator hook. Organ stabs and rim throws feed a dotted dub echo. |
+| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 94 | FM tines and Linn drums under an F-sharp minor brass hook. Velocity opens the brass filter while the PWM strings swell behind it. |
+| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 126 | An octave bass riff, shared kick and snare downbeats, pitched brass hits and a high-passed Reese response. The lead opens into a brighter filter contour at the drop. |
+| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 168 | An original stereo break cut into sixteen slices, ghost-snare doubles, centred Reese, Rhodes and a pulsed glass lead. An eighth-note throw answers the backbeat. |
+| [Latchkey](../preview/demos/latchkey.m4a) | 146 | Seven Chip patches play a pitched triangle kick, LFSR snare and hat, triangle bass, pulse arpeggio, melody and counterline. Six scenes take the opening motif into a different bridge and back. |
+
+In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
 ## Hear the synths
 
@@ -43,11 +46,11 @@ In the [24-second dry comparison](../preview/voice-comparison.wav), the bass sta
 
 ## Browse by touch on RG DS Plus
 
-The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. Tap **Demos** for the four scores or **New project** for Empty Session and your own templates. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
+The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. Tap **Demos** for the five scores or **New project** for Empty Session and your own templates. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
 
 | Touch library | Application settings |
 | --- | --- |
-| [![Four demo scores on the lower display](../preview/rg-ds-plus-project-library.png)](../preview/rg-ds-plus-project-library.png) | [![Japanese settings and the native language picker](../preview/rg-ds-plus-settings.png)](../preview/rg-ds-plus-settings.png) |
+| [![Demo project library on the lower display](../preview/rg-ds-plus-project-library.png)](../preview/rg-ds-plus-project-library.png) | [![Japanese settings and the native language picker](../preview/rg-ds-plus-settings.png)](../preview/rg-ds-plus-settings.png) |
 
 ## Edit below the Session
 
@@ -85,7 +88,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.10/Relay-021-alpha10-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.11/Relay-021-alpha11-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

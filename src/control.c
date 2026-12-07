@@ -291,6 +291,19 @@ int fields(Field *fs) {
             F("PWM LFO depth",&song.pwm_depth[id],0,100,PERCENT);
         }
         Articulation *art=&song.articulation[id];
+        if(p->type==ANALOG || p->type==WAVE || p->type==VECTOR) {
+            F("Filter env depth",&song.timbre[id].filter_env.depth,0,100,PERCENT);
+            F("Filter env attack",&song.timbre[id].filter_env.attack,0,100,PERCENT);
+            F("Filter env decay",&song.timbre[id].filter_env.decay,0,100,PERCENT);
+        }
+        if(p->type==KIT) {
+            F("Kit drive",&song.timbre[id].drum_color.drive,0,100,PERCENT);
+            F("Stick accent",&song.timbre[id].drum_color.accent,0,100,PERCENT);
+        }
+        if(p->type==CHIP) {
+            F("Pitch drop",&song.timbre[id].pitch_env.depth,0,100,PERCENT);
+            F("Pitch fall time",&song.timbre[id].pitch_env.time,0,100,PERCENT);
+        }
         if(p->type==PLUCK) F("Pick position",&art->pick_position,0,100,PERCENT);
         if(p->type>=KICK && p->type<=HAT) {
             DrumVoice *d=&song.percussion[id];
@@ -455,6 +468,10 @@ void value_text(char *buf, int cap, Field f) {
         snprintf(buf,cap,"%+d%%",2*(v-50));return;
     }
     if(!strcmp(f.label,"WT envelope")) {snprintf(buf,cap,"%+d%%",(v-50)*2);return;}
+    if(!strcmp(f.label,"Filter env attack")) {snprintf(buf,cap,"%.1f ms",.35+.10*v*v);return;}
+    if(!strcmp(f.label,"Filter env decay")) {snprintf(buf,cap,"%.0f ms",9+.19*v*v);return;}
+    if(!strcmp(f.label,"Pitch fall time")) {snprintf(buf,cap,"%.1f ms",1+.025*v*v);return;}
+    if(!strcmp(f.label,"Pitch drop")) {snprintf(buf,cap,"%.1f st",12*log2(1+.0007*v*v));return;}
     if(!strcmp(f.label,"WT env decay")) {snprintf(buf,cap,"%.0f ms",5+.25f*v*v);return;}
     if(!strcmp(f.label,"Velocity layer")) {snprintf(buf,cap,"%s",v?"Hard":"Soft");return;}
     if(!strcmp(f.label,"Sample zone")) {snprintf(buf,cap,"%d / %d",ui.zone+1,SAMPLE_ZONES);return;}

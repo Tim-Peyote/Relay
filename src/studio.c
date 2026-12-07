@@ -35,7 +35,7 @@ static int group_for(Field f) {
     if(!strcmp(s,"Voices") || !strncmp(s,"Kit ",4)) return 1;
     if(!strcmp(s,"Attack") || !strcmp(s,"Decay") || !strcmp(s,"Sustain") || !strcmp(s,"Release") ||
        !strncmp(s,"Rate ",5) || !strncmp(s,"Level ",6) || !strncmp(s,"Pitch rate",10) || !strncmp(s,"Pitch level",11)) return 3;
-    if(!strcmp(s,"Filter mode") || !strcmp(s,"Cutoff") || !strcmp(s,"Resonance") || !strcmp(s,"Contour amount") || !strcmp(s,"Key tracking")) return 4;
+    if(!strncmp(s,"Filter env ",11) || !strcmp(s,"Filter mode") || !strcmp(s,"Cutoff") || !strcmp(s,"Resonance") || !strcmp(s,"Contour amount") || !strcmp(s,"Key tracking")) return 4;
     if(!strcmp(s,"Velocity to cutoff") || strstr(s,"LFO") || strstr(s,"mod ") || !strcmp(s,"Triangle ring mod") || !strcmp(s,"Sync osc 1 to 3")) return 5;
     if(!strcmp(s,"Sample microphone") || !strcmp(s,"Playback") || !strncmp(s,"Slice ",6) || !strcmp(s,"Marker offset") || !strcmp(s,"Detect attacks") || !strcmp(s,"Transpose") || !strcmp(s,"Fine tune") || !strncmp(s,"Loop ",5)) return 6;
     if(strstr(s,"WAV") || strstr(s,"table A") || strstr(s,"table B") || strstr(s,"SysEx") || strstr(s,"Bank voice") ||

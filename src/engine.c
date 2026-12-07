@@ -23,6 +23,8 @@ typedef struct {
     PercussionState percussion;
     DrumPad current_pad;
     int kit_origin,kit_tone,kit_shape;
+    float sweep_depth, sweep_attack, sweep_decay, sweep_rise, sweep_tail;
+    float kit_drive, kit_accent, kit_band, kit_side_band, kit_strike;
     float sample_base_rate, impact, fm_bandwidth, wave_motion, wave_target;
     float grain_gain[3], grain_width;
     int grain_pairs, grain_render_pairs, grain_input_stereo;
@@ -543,6 +545,25 @@ static void prepare_voice(Voice *v, int onset) {
         int limit=(int)(SR*.46f/(v->hz*v->bend_target*(1.f+TAU*v->wave_bend)));
         v->wave_table=limit>=11?waves:high_waves[bound(limit,1,7)-1];
     }
+    if(p->type==ANALOG || p->type==VECTOR || p->type==WAVE) {
+        const int depth=song.timbre[id].filter_env.depth;
+        v->sweep_depth=depth*.064f*(.35f+.65f*v->velocity);
+        if(depth) {
+            float rise=song.timbre[id].filter_env.attack,fall=song.timbre[id].filter_env.decay;
+            v->sweep_attack=1.f/(1+SR*(.00035f+.0001f*rise*rise));
+            v->sweep_decay=1.f/(1+SR*(.009f+.00019f*fall*fall));
+        }
+        if(onset) {v->sweep_rise=0;v->sweep_tail=1;}
+    } else if(p->type==CHIP) {
+        float depth=song.timbre[id].pitch_env.depth*.01f,time=song.timbre[id].pitch_env.time;
+        v->sweep_depth=7*depth*depth;
+        v->sweep_decay=1.f/(1+SR*(.001f+.000025f*time*time));
+        if(onset) v->sweep_tail=1;
+    } else if(p->type==KIT) {
+        v->kit_drive=song.timbre[id].drum_color.drive*.025f;
+        v->kit_accent=song.timbre[id].drum_color.accent*.01f;
+        if(onset) v->kit_strike=1;
+    }
     const VoiceMod *m=&song.modulation[id];
     v->mod_active=m->cutoff || m->amplitude || (v->type==WAVE && song.articulation[id].wave_motion);
     v->mod_wave=m->shape;
@@ -913,6 +934,10 @@ static float trio(Voice *v) {
     }
     const int sid=v->type==CHIP;
     int acid=!sid && art->acid_wave;
+    if(sid && v->sweep_depth>0) {
+        pitch_ratio*=1+v->sweep_depth*v->sweep_tail;
+        v->sweep_tail-=v->sweep_tail*v->sweep_decay;
+    }
     if(sid && v->arp_speed>0) {
         pitch_ratio*=v->arp_ratio[v->arp_step];
         v->arp_clock+=v->arp_speed;
@@ -1297,6 +1322,27 @@ static float voice_sample(Voice *v) {
         v->mod_gain+=.09f*(v->target_gain-v->mod_gain);
         v->mod_pole+=.09f*(v->target_pole-v->mod_pole);
         pole*=v->mod_pole;
+    }
+    if(v->sweep_depth>0 && (v->type==ANALOG || v->type==VECTOR || v->type==WAVE)) {
+        v->sweep_rise+=(1-v->sweep_rise)*v->sweep_attack;
+        v->sweep_tail-=v->sweep_tail*v->sweep_decay;
+        pole=fminf(1.30f,pole*(1+v->sweep_depth*v->sweep_rise*v->sweep_tail));
+    }
+    if(v->kit_origin && (v->kit_accent>0 || v->kit_drive>0)) {
+        /* Soften the stick on a ghost hit; preserve its body. The short
+           accent envelope lifts high-frequency attack on hard hits. */
+        float edge=v->kit_accent*(-.84f*(1-v->velocity)+.76f*v->velocity*v->kit_strike);
+        v->kit_strike*=.9983f;
+        v->kit_band+=.16f*(x-v->kit_band);
+        x+=edge*(x-v->kit_band);
+        if(v->stereo_sample) {
+            v->kit_side_band+=.16f*(side-v->kit_side_band);side+=edge*(side-v->kit_side_band);
+        }
+        if(v->kit_drive>0) {
+            float left=x+side,right=x-side,drive=v->kit_drive,gain=1+.38f*drive;
+            left*=gain/(1+drive*fabsf(left));right*=gain/(1+drive*fabsf(right));
+            x=.5f*(left+right);side=.5f*(left-right);
+        }
     }
     // Two half-rate coefficient updates keep the state-variable filter stable at high cutoff.
     for (int i = 0; i < 2; i++) {

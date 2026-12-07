@@ -371,6 +371,7 @@ int main(int argc, char **argv) {
     if(argc==2 && (!strcmp(argv[1],"--setcheck") || !strcmp(argv[1],"--stage-soak"))) {extern int setcheck(int);return setcheck(!strcmp(argv[1],"--stage-soak"))?0:2;}
     if(argc==2 && !strcmp(argv[1],"--drum-storage-check")) {extern int drum_storage_check(void);return drum_storage_check()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--drum-check")) {extern int drum_check(void);return drum_check()?0:2;}
+    if(argc==2 && !strcmp(argv[1],"--demo-stems")) {extern int demo_stems_check(void);return demo_stems_check()?0:2;}
     if(argc==2 && (!strcmp(argv[1],"--demo-check") || !strcmp(argv[1],"--render-demos"))) {
         extern int demo_check(int full);return demo_check(!strcmp(argv[1],"--render-demos"))?0:2;
     }

@@ -39,6 +39,9 @@ static void program_classic(Project *p,int id,int v) {
     OscBank *bank=&p->bank[id];
     switch(patch->type) {
     case ANALOG:
+        p->timbre[id].filter_env.depth=(uint8_t[]){21,59,68,16}[v];
+        p->timbre[id].filter_env.attack=(uint8_t[]){36,1,16,5}[v];
+        p->timbre[id].filter_env.decay=(uint8_t[]){82,27,42,37}[v];
         play->width=(uint8_t[]){72,0,39,0}[v];s->detune=(uint8_t[]){59,0,34,0}[v];
         p->pwm_depth[id]=(uint8_t[]){57,4,13,0}[v];p->pwm_rate[id]=(uint8_t[]){12,19,21,0}[v];
         p->timbre[id].sub=(uint8_t[]){9,56,8,0}[v];p->mono[id]=v==1 || v==3;
@@ -60,6 +63,9 @@ static void program_classic(Project *p,int id,int v) {
             {{4,4},2,55,34,0,32,7,4,26,5,21},{{2,3},3,18,49,6,0,10,57,83,25,77},
             {{4,5},4,38,56,28,23,22,13,69,48,34},{{1,5},2,13,61,14,0,14,28,60,78,43}
         };
+        p->timbre[id].filter_env.depth=(uint8_t[]){56,24,52,15}[v];
+        p->timbre[id].filter_env.attack=(uint8_t[]){4,39,8,2}[v];
+        p->timbre[id].filter_env.decay=(uint8_t[]){46,78,38,31}[v];
         set_voice_table(&s->osc[0],design[v].wt[0]);set_voice_table(&s->osc[1],design[v].wt[1]);
         s->unison=design[v].unison;s->detune=design[v].detune;s->blend=design[v].blend;
         s->warp=design[v].warp;s->sub=design[v].sub;s->lfo_rate=design[v].rate;s->lfo_depth=design[v].depth;
