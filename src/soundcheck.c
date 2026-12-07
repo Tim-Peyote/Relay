@@ -1002,9 +1002,9 @@ static int template_auditions(void) {
 }
 /* Play the full arrangements through the same project loader and transport as
    the handheld. Record four bars from each final section for the release reel. */
-int demo_check(void) {
+int demo_check(int full) {
     blank(&song);engine_init();
-    if(!record_start()) return 0;
+    if(!full && !record_start()) return 0;
     int ok=1;
     for(int id=0;ok && id<DEMO_COUNT;id++) {
         stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);
@@ -1019,32 +1019,58 @@ int demo_check(void) {
         for(int i=0;i<song.order_length;i++) {total+=song.bars[i];if(i<4) before+=song.bars[i];}
         double bar=(double)SR*240/song.bpm;
         int first=lround(bar*before),last=lround(bar*(before+4)),end=lround(bar*total);
-        int sections=0;double peak=0,energy[6]={0};
+        int sections=0;double peak=0,energy[6]={0},bass_reduction=1;
+        /* Measure A and B at the actual post-effect mixer taps over the
+           first and second halves of the chorus. Compare each to that mix. */
+        int split=lround(bar*(before+2)),tap=-1,frames[2]={0};
+        double bus_energy[2]={0},full_energy[2]={0};
+        if(full && !record_start()) {ok=0;break;}
         transport();
         for(int frame=0;ok && frame<end;) {
-            int n=bound(end-frame,1,512);render(block,n);
+            int bus=frame<first || frame>=last?-1:frame<split?0:1;
+            if(bus!=tap) {
+                if(tap>=0) {bus_energy[tap]=resample_mean_square();resample_finish(0);}
+                tap=bus;
+                if(tap>=0 && !resample_begin(TRACKS+1+tap,deck_id())) {ok=0;break;}
+            }
+            int boundary=frame<first?first:frame<split?split:frame<last?last:end;
+            int n=bound(boundary-frame,1,512);render(block,n);
+            if(tap>=0) {
+                frames[tap]+=n;
+                for(int j=0;j<2*n;j++) full_energy[tap]+=(double)block[j]*block[j];
+            }
             Meter m;meters(&m);
             if(m.order_pos<0 || m.order_pos>=6) {ok=0;break;}
             sections|=1<<m.order_pos;
+            if(m.order_pos==4) bass_reduction=fmin(bass_reduction,m.rack_reduction[2][0]);
             for(int j=0;j<2*n;j++) {
                 double x=block[j];if(!isfinite(x)) {ok=0;break;}
                 energy[m.order_pos]+=x*x;peak=fmax(peak,fabs(x));
             }
-            int from=bound(first-frame,0,n),to=bound(last-frame,0,n);
+            int start=full?0:first,stop=full?end:last;
+            int from=bound(start-frame,0,n),to=bound(stop-frame,0,n);
             for(int j=from;j<to;j++) {
-                float gain=fminf(1.f,fminf((frame+j-first)/480.f,(last-frame-j-1)/1440.f));
+                float gain=fminf(1.f,fminf((frame+j-start)/480.f,(stop-frame-j-1)/1440.f));
                 block[2*j]*=gain;block[2*j+1]*=gain;
             }
             if(to>from) capture_block(block+2*from,to-from);
             frame+=n;
         }
+        if(tap>=0) resample_finish(0);
+        for(int b=0;b<2;b++) {
+            double ratio=bus_energy[b]*2*frames[b]/fmax(1e-12,full_energy[b]);
+            printf("RETURN %s / %c / %.2f dB relative to mix\n",song.name,'A'+b,10*log10(fmax(1e-12,ratio)));
+            if(ratio<.00006 || ratio>.8) ok=0;
+        }
         for(int i=0;i<6;i++) if(energy[i]<.0001*bar*song.bars[i]) ok=0;
-        if(sections!=63 || peak>.999 || peak<.08) ok=0;
+        printf("KEY %s / bass detector / %.2f dB\n",song.name,20*log10(fmax(1e-8,bass_reduction)));
+        if(sections!=63 || peak>.999 || peak<.08 || bass_reduction>.985 || bass_reduction<.10) ok=0;
         printf("DEMO %s / %d BPM / %d bars / scenes %02x / peak %.2f dBFS / %s\n",
                song.name,song.bpm,total,sections,20*log10(fmax(peak,.00001)),ok?"PASS":"FAIL");
+        if(full && strncmp(record_stop(),"recordings/",11)) ok=0;
         reset_transport();
     }
-    unlink("demo-check.rly");if(strncmp(record_stop(),"recordings/",11)) ok=0;decks_close();free_samples();return ok;
+    unlink("demo-check.rly");if(!full && strncmp(record_stop(),"recordings/",11)) ok=0;decks_close();free_samples();return ok;
 }
 
 
@@ -1055,7 +1081,7 @@ int level_check(void) {
     for(int id=0;id<preset_count();id++) {
         blank(&song);load_preset(&song,0,id);reset_transport();reset_master_history();
         int type=song.patch[0].type;
-        int note=type==KIT || type==KICK?36:type==HAT?74:preset_role(id)==ROLE_BASS?43:60;
+        int note=preset_role(id)==ROLE_BASS?43:instrument_key(type);
         midi_note(0,note,105);
         double peak=0,loudest=0,energy=0;int window=0;
         for(int frame=0;frame<SR*2;frame+=256) {

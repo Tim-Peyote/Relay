@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.9)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.10)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -24,10 +24,10 @@ Open **Projects → Demos**, choose a title and press START. Each set has seven 
 
 | Project | Tempo | Inside the session |
 | --- | ---: | --- |
-| Redline Ritual | 142 | A sliding acid line, 909 kick and clap, organ stabs and a frozen orchestral hit. |
-| Afterimage FM | 94 | Electric piano, a pulsing bass and a square lead against wide PWM strings and Linn drums. |
-| Iron Matinee | 126 | An octave-stack lead, pedal bass, short orchestral accents and a fast picked ostinato. |
-| Glass Canopy | 168 | A 16-slice original break, rearranged ghost notes, Reese bass and suspended ninths. |
+| [Redline Ritual](../preview/demos/redline-ritual.m4a) | 142 | D-pedal acid bass and a four-on-the-floor kick. Short organ stabs and rim throws feed a dotted dub echo. |
+| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 94 | An F-sharp minor brass hook over Linn drums, warm FM keys and two detuned PWM oscillators. Plate with pre-delay and a tape echo. |
+| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 126 | An E pedal, octave lead and single orchestral hits. A dry clav answers the sustained lead and the gated backbeat feeds a short plate. |
+| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 168 | A sliced 168 BPM break, clipped ghost notes and a centred Reese. Rhodes guide tones move through Dm9, B-flat major, Gm and A7. The rim has a separate ping-pong throw. |
 
 ## Hear the synths
 
@@ -62,7 +62,9 @@ Select a clip with the D-pad. The lower display follows the clip. Touch **Live F
 
 Open Mixer and select a track. The lower display follows the channel with level, pan, four named send destinations, mute and solo. Pick a fader up at its current position. Moving to another channel releases the old gesture. The instrument envelope editor has three handles for attack, decay/sustain and release. SID Trio and Ladder Mono show the oscillator bank beside the parameter controls. [Mixer on both panels](../preview/touch-mixer.png)
 
-Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Alpha 9 reads earlier projects and user sounds. Projects that use a Classics sound save as RELAY020 and need alpha 9 or later. Sessions using only the earlier bank still save as RELAY019. User presets retain the RELAYPS6 format.
+Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Earlier projects and user sounds keep their saved drum settings. A session with a remodeled drum saves as RELAY021 and a custom preset with that voice saves as RELAYPS7. Both open in alpha 10 and later. Other sessions continue to use RELAY019 or RELAY020 according to their factory IDs.
+
+**Kick, Snare and Hi-hat.** Open the instrument's factory bank and move between sounds to hear a regular hit, a ghost and an accent. In the voice editor, **Drum model** selects the sound source. Use **Drum tune** for pitch and the instrument’s **Decay** for the tail. Kicks have a separate pitch sweep and beater tone. Snares have shell time and wire tone, with dedicated clap, rim, brush and gated models. Hats have independently tunable metal decay and tone, including pedal, ride and shaker models. A pedal hit closes an open hat on the same lane, including when a Free step selects another patch. [Hear the three dry patterns before and after the update](../preview/drums-before-after.wav). Each pair starts with alpha 9, then alpha 10, at matched loudness.
 
 ## Language and updates
 
@@ -83,7 +85,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.9/Relay-021-alpha9-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.10/Relay-021-alpha10-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

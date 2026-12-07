@@ -390,10 +390,10 @@ int engine_presets(int engine, int *ids) {
    percussion targets and a -6 dBFS single-note peak budget. */
 static const uint8_t factory_trim[]={
     54,56,59,61,58,63,50,61,59,53,56,74,59,63,41,40,
-    57,67,59,55,70,51,47,55,51,49,67,67,52,68,64,56,
+    57,67,59,55,70,51,47,55,51,49,63,59,59,70,48,56,
     56,55,57,52,48,54,54,53,55,52,62,47,51,50,55,57,
-    62,52,52,66,52,67,61,49,54,50,51,64,67,76,60,77,
-    60,69,59,65,69,61,56,38,46,31,37,69,65,58,62,46,
+    62,52,52,66,52,67,61,48,67,47,54,60,66,66,56,76,
+    36,62,42,65,69,61,56,38,46,31,37,69,65,58,62,46,
     63,69,58,66,57,48,64,52,60,53,53,53,64,65,48,56,
     58,55,51,53,56,54,56,60,51,61,59,54,57,56,56,57,
     59,51,57,57,60,57,57,55,57,50,55,51,49,56,49,58,
@@ -402,9 +402,9 @@ static const uint8_t factory_trim[]={
     62,54,55,68,57,70,60,59,73,65,54,67,59,57,63,58,
     60,65,59,66,67,67,59,56,59,68,62,88,66,65,60,76,
     61,73,64,59,65,61,63,69,58,62,60,65,76,57,49,58,
-    53,47,69,54,65,56,54,52,49,56,49,51,49,51,51,51,
-    52,53,50,55,63,74,71,65,72,74,67,77,60,70,78,76,
-    70,71,68,76,60,66,73,58,75,70,67,70,55,62,64,
+    53,47,69,54,65,56,54,52,48,63,47,54,48,52,56,55,
+    46,56,49,55,67,67,71,56,64,59,76,79,48,62,73,66,
+    66,74,62,86,66,42,65,30,60,70,59,44,55,62,64,
 };
 _Static_assert(sizeof factory_trim==sizeof library/sizeof *library,"calibrate new presets");
 static const uint8_t classic_trim[ENGINES][CLASSICS_PER_ENGINE]={
@@ -412,9 +412,9 @@ static const uint8_t classic_trim[ENGINES][CLASSICS_PER_ENGINE]={
     [FM]={47,52,56,54},
     [WAVE]={58,65,51,50},
     [PLUCK]={53,52,69,51},
-    [KICK]={49,50,48,53},
-    [SNARE]={55,61,57,76},
-    [HAT]={77,56,72,58},
+    [KICK]={48,54,53,62},
+    [SNARE]={64,55,53,72},
+    [HAT]={71,32,70,45},
     [SAMPLE]={63,57,53,64},
     [DX]={46,47,44,33},
     [VECTOR]={61,62,63,63},
@@ -533,9 +533,11 @@ static void program_tines(Sound *s,int suitcase) {
     }
 }
 
+#include "drum_presets.inc"
+
 void load_preset(Project *p,int id,int i) {
     const Preset *q=record_for(i);
-    p->articulation[id]=ARTICULATION_DEFAULT;
+    p->articulation[id]=ARTICULATION_DEFAULT;p->percussion[id]=DRUM_VOICE_DEFAULT;
     play_defaults(&p->play[id]);p->expression[id]=EXPRESSION_DEFAULT;
     if(q->engine==VECTOR) p->expression[id].wheel_target=EXPR_POSITION;
     if(q->engine==VECTOR) p->play[id].width=60;
@@ -742,5 +744,6 @@ void load_preset(Project *p,int id,int i) {
     }
     if(q->engine==KIT && q->variant==3) p->pad[id][0].decay=q->dec;
     if(preset_is_classic(i)) program_classic(p,id,(i-ORIGINAL_COUNT)%CLASSICS_PER_ENGINE);
+    if(q->engine>=KICK && q->engine<=HAT) program_drum(p,id,q);
 
 }

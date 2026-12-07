@@ -188,6 +188,8 @@ int valid(const Project *p) {
         if(m->rate>100 || m->shape>3 || m->cutoff>100 || m->amplitude>100 || m->velocity>100 ||
            !memchr(p->user_sound[k],0,sizeof p->user_sound[k])) return 0;
         const Articulation *a=&p->articulation[k];
+        const DrumVoice *dr=&p->percussion[k];
+        if(dr->model>last_drum_model(p->patch[k].type) || dr->tune>48 || dr->contour>100 || dr->color>100) return 0;
         if(p->output_trim[k]>96 || a->grain_pairs<1 || a->grain_pairs>3 ||
            a->grain_width>100 || a->pick_position>100 || a->impact>100 || a->wave_motion>100 || a->acid_wave>2 ||
            a->acid_accent>100 || a->loop_snap>1 || a->arp_rate>60 || a->arp_third>24 || a->arp_fifth>24) return 0;
@@ -328,7 +330,8 @@ int read_file(const char *name, Project *out) {
             size = offsetof(Project,output_trim);
         if (!memcmp(tag,"RELAY018",8)) {size=offsetof(Project,articulation);legacy=0;}
         if (!memcmp(tag,"RELAY019",8)) {size=offsetof(Project,factory_id_high);legacy=0;}
-        if (!memcmp(tag,"RELAY020",8)) {size=sizeof(Project);legacy=0;}
+        if (!memcmp(tag,"RELAY020",8)) {size=offsetof(Project,percussion);legacy=0;}
+        if (!memcmp(tag,"RELAY021",8)) {size=sizeof(Project);legacy=0;}
     }
     Project *tmp = calloc(1, sizeof *tmp);
     if (tmp)
@@ -390,9 +393,13 @@ int write_file(const char *dest, const Project *p) {
     FILE *f=fdopen(fd,"wb");
     if(!f) {close(fd);unlink(temp);return 0;}
     size_t size=offsetof(Project,factory_id_high);
-    for(int k=0;k<PATCHES;k++) if(p->factory_id_high[k]) {size=sizeof *p;break;}
+    const char *tag="RELAY019";
+    for(int k=0;k<PATCHES;k++) {
+        if(drum_voice_changed(p->percussion[k])) {size=sizeof *p;tag="RELAY021";break;}
+        if(p->factory_id_high[k]) {size=offsetof(Project,percussion);tag="RELAY020";}
+    }
     uint32_t hash = checksum(p,size);
-    int ok = fwrite(size==sizeof *p?"RELAY020":"RELAY019", 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
+    int ok = fwrite(tag, 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
              fwrite(p, size, 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (fclose(f))
         ok = 0;

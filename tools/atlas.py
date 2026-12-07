@@ -63,6 +63,7 @@ def put(font,c,size):
     draw.text((x,y),c,font=font,fill=255)
     ret=(x,y,w,cell,advance);x+=w;h=max(cell,h);return ret
 shared={}
+regional_shapes={}
 records=[]
 for face,(family,size) in enumerate([('Mono-Regular',16),('Mono-Regular',20),('Sans-SemiBold',24),('Sans-SemiBold',42)]):
     font=ImageFont.truetype(str(root/'vendor/fonts'/('IBMPlex'+family+'.ttf')),size)
@@ -71,7 +72,12 @@ for face,(family,size) in enumerate([('Mono-Regular',16),('Mono-Regular',20),('S
         if i<len(latin) or ord(c)<0x3000 and not (0x1100<=ord(c)<0x1200):
             record=put(font,c,size)
         else:
-            if i not in shared:shared[i]=put(cjk[i>=len(latin)+len(extra)],c,26)
+            if i not in shared:
+                font_region=cjk[i>=len(latin)+len(extra)]
+                # Identical Chinese and Japanese outlines can share one cell.
+                shape=(c,font_region.getbbox(c),font_region.getlength(c),bytes(font_region.getmask(c)))
+                if shape not in regional_shapes:regional_shapes[shape]=put(font_region,c,26)
+                shared[i]=regional_shapes[shape]
             record=shared[i]
         records.append(struct.pack('<5H',*record))
 height=1<<(y+h-1).bit_length()

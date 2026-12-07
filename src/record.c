@@ -51,6 +51,14 @@ int resample_source(int deck) {
     return source_route;
 }
 int resample_frames(void) {return SDL_AtomicGet(&captured);}
+/* Inspect an offline mixer tap between render calls, before discarding it. */
+double resample_mean_square(void) {
+    int frames=resample_frames();
+    if(!resampled || !frames) return 0;
+    double sum=0;
+    for(int i=0;i<2*frames;i++) {double x=resampled[i]/32768.;sum+=x*x;}
+    return sum/(2*frames);
+}
 int resample_begin(int source,int deck) {
     if(resampled || source<0 || source>TRACKS+4) return 0;
     resampled=malloc((size_t)TAKE_FRAMES*2*sizeof *resampled);

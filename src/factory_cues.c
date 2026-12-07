@@ -19,13 +19,16 @@ int render_patch_cue(int16_t *take) {
     int engine=song.patch[0].type;
     int id=patch_preset(&song,0);
     int bass=id>=0 ? preset_role(id)==ROLE_BASS : engine==LADDER;
-    int note=bass || engine==KICK?43:engine==HAT?74:60;
+    int note=bass?43:instrument_key(engine);
     reset_transport();
     reset_master_history();
     int peak=0;double loudest=0;
     for(int offset=0;offset<2*CUE_FRAMES;offset+=512) {
         if(engine==KIT && offset%12288==0) audition_patch(0,0,hits[offset/12288]);
-        else if(engine!=KIT && !offset) midi_note(0,note,105);
+        else if(engine>=KICK && engine<=HAT && song.percussion[0].model) {
+            if(offset==0 || offset==24576 || offset==36864)
+                midi_note(0,note,offset==0?101:offset==24576?54:118);
+        } else if(engine!=KIT && !offset) midi_note(0,note,105);
         else if(engine!=KIT && offset==49152) midi_note(0,note,0);
         float out[1024];int16_t *pcm=take+offset/2;double energy=0;
         render(out,512);

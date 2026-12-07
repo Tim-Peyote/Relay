@@ -465,3 +465,24 @@ Classics|经典|클래식|クラシック|Klasika|Classiques
 Four playable projects|四个演示项目|데모 프로젝트 4개|4つのデモプロジェクト|Čtyři ukázkové projekty|Quatre projets de démo
 START  Play after opening|START 打开后播放|START 열고 재생|START 開いて再生|START Přehrát po otevření|START Lire après ouverture
 A  Open     B  Projects|A 打开   B 项目|A 열기   B 프로젝트|A 開く   B プロジェクト|A Otevřít   B Projekty|A Ouvrir   B Projets
+Drum model|鼓模型|드럼 모델|ドラムモデル|Model bubnu|Modèle de batterie
+Drum tune|鼓调音|드럼 튜닝|チューニング|Ladění bubnu|Accordage
+Sweep time|扫频时间|피치 감쇠|ピッチ減衰|Doba poklesu|Déclin de hauteur
+Body time|鼓身衰减|울림 감쇠|胴鳴りの減衰|Dozvuk těla|Déclin du fût
+Metal decay|金属衰减|금속 감쇠|金属音の減衰|Dozvuk kovu|Déclin du métal
+Beater tone|槌头音色|비터 음색|ビーター音色|Barva paličky|Timbre de batte
+Wire tone|响弦音色|스내피 음색|響き線の音色|Barva struníku|Timbre du timbre
+Metal tone|金属音色|금속 음색|金属音の音色|Barva kovu|Couleur du métal
+Classic|经典|클래식|クラシック|Klasický|Classique
+Sub sine|超低正弦|서브 사인|サブサイン|Sub sinus|Sinus grave
+Membrane|鼓膜|헤드|膜鳴り|Blána|Membrane
+Driven|过载|드라이브|ドライブ|Přebuzení|Saturé
+Two skins|双鼓膜|더블 헤드|二枚胴|Dvě blány|Deux peaux
+Handclap|拍手|핸드클랩|手拍子|Tlesknutí|Clap
+Rimshot|边击|림샷|リムショット|Rimshot|Rimshot
+Brush|鼓刷|브러시|ブラシ|Metlička|Balai
+Gated shell|门控鼓身|게이트 셸|ゲート胴鳴り|Korpus s bránou|Fût avec gate
+Oscillator metal|振荡金属|금속 발진기|金属発振器|Kovové oscilátory|Oscillateurs métal
+Pedal|踏板|페달|ペダル|Pedál|Pédale
+Ride bell|叮叮镲帽|라이드 벨|ライドベル|Pupík činelu|Cloche ride
+Shaker|沙锤|셰이커|シェイカー|Šejkr|Shaker

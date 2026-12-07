@@ -59,6 +59,15 @@ typedef struct {Insert device; uint8_t tone, character, release; Band eq[4];} Fx
 typedef struct { uint8_t wave[3], level[3], tune[3], fine[3], pulse, sync, ring, contour; } OscBank;
 static inline float trio_pulse_width(int setting) {return .03f+.0094f*setting;}
 typedef struct { uint8_t tune, decay, level; } DrumPad;
+typedef struct { uint8_t model, tune, contour, color; } DrumVoice;
+#define DRUM_VOICE_DEFAULT ((DrumVoice){0,24,50,50})
+static inline int last_drum_model(int type) {return type==SNARE?5:4;}
+static inline int drum_voice_changed(DrumVoice d) {
+    return d.model || d.tune!=24 || d.contour!=50 || d.color!=50;
+}
+static inline int instrument_key(int type) {
+    return type==KICK || type==KIT ? 36 : type==SNARE ? 50 : type==HAT ? 76 : 60;
+}
 typedef struct {
     uint8_t grain_pairs, grain_width, pick_position, impact, wave_motion;
     uint8_t acid_wave, acid_accent, arp_rate, arp_third, arp_fifth, sid_pulse[3], loop_snap;
@@ -147,6 +156,7 @@ typedef struct {
     uint8_t output_trim[PATCHES]; /* Half-dB steps, 48 is unity. */
     Articulation articulation[PATCHES];
     uint8_t factory_id_high[PATCHES]; /* Upper byte of the one-based factory ID, since RELAY020. */
+    DrumVoice percussion[PATCHES];
 } Project;
 /* Stable ordering keeps media-00..31 in older project packs valid. */
 static inline const char *project_media(const Project *p,int index) {

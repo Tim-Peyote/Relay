@@ -78,7 +78,7 @@ enum {
     NUM,
     PERCENT,
     PULSE_DUTY,
-    DX_BREAK, DX_CURVE, MOD_SHAPE, MOD_HZ, BANKNO, WAVE_SHAPE, OSC_TUNE, OSC_FINE, PAD_INDEX, FILTER_MODE, LFO_SHAPE, DX_TUNE, KIT_MODEL, VOICE_MODE, FX_TARGET,
+    DX_BREAK, DX_CURVE, MOD_SHAPE, MOD_HZ, BANKNO, WAVE_SHAPE, OSC_TUNE, OSC_FINE, PAD_INDEX, FILTER_MODE, LFO_SHAPE, DX_TUNE, KIT_MODEL, DRUM_MODEL, VOICE_MODE, FX_TARGET,
     TYPE,
     MODE,
     BOOL,
@@ -284,13 +284,24 @@ int fields(Field *fs) {
             F("Mod decay",&song.timbre[id].decay,0,100,PERCENT);
         }
         if(p->type==ANALOG) {
+            F("Unison width",&play->width,0,100,PERCENT);
+            F("Unison detune",&s->detune,0,100,PERCENT);
             F("Sub octave",&song.timbre[id].sub,0,100,PERCENT);
             F("PWM LFO rate",&song.pwm_rate[id],0,100,PERCENT);
             F("PWM LFO depth",&song.pwm_depth[id],0,100,PERCENT);
         }
         Articulation *art=&song.articulation[id];
         if(p->type==PLUCK) F("Pick position",&art->pick_position,0,100,PERCENT);
-        if(p->type>=KICK && p->type<=HAT) F("Impact",&art->impact,0,100,PERCENT);
+        if(p->type>=KICK && p->type<=HAT) {
+            DrumVoice *d=&song.percussion[id];
+            F("Drum model",&d->model,0,last_drum_model(p->type),DRUM_MODEL);
+            if(d->model) {
+                F("Drum tune",&d->tune,0,48,OSC_TUNE);
+                F(p->type==KICK?"Sweep time":p->type==SNARE?"Body time":"Metal decay",&d->contour,0,100,PERCENT);
+                F(p->type==KICK?"Beater tone":p->type==SNARE?"Wire tone":"Metal tone",&d->color,0,100,PERCENT);
+            }
+            F("Impact",&art->impact,0,100,PERCENT);
+        }
         if(p->type==GRANULAR) {
             F("Grain overlap",&art->grain_pairs,1,3,NUM);
             F("Grain width",&art->grain_width,0,100,PERCENT);
@@ -501,6 +512,14 @@ void value_text(char *buf, int cap, Field f) {
     case LFO_SHAPE: s = (const char *[]){"Triangle","Saw down","Saw up","Square","Sine","Sample & hold"}[v]; break;
     case DX_TUNE: snprintf(buf, cap, "%+d st", v-24); return;
     case FILTER_MODE: s = (const char *[]){"Low-pass", "Band-pass", "High-pass", "Notch"}[v]; break;
+    case DRUM_MODEL: {
+        static const char *const names[3][6]={
+            {"Classic","Sub sine","Punch","Membrane","Driven"},
+            {"Classic","Two skins","Handclap","Rimshot","Brush","Gated shell"},
+            {"Classic","Oscillator metal","Pedal","Ride bell","Shaker"}
+        };
+        s=tr(names[song.patch[selected_patch()].type-KICK][v]);break;
+    }
     case KIT_MODEL: s = kit_names[v]; break;
     case VOICE_MODE: s = v ? "Mono" : "Poly"; break;
     case TYPE:

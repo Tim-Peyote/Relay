@@ -17,6 +17,7 @@ void sound_defaults(Project *p) {
     for (int i=0;i<2;i++) p->master_ins[i] = (Insert){BYPASS,40,60};
     for (int i = 0; i < PATCHES; i++) {
         p->articulation[i]=ARTICULATION_DEFAULT;
+        p->percussion[i]=DRUM_VOICE_DEFAULT;
         play_defaults(&p->play[i]);p->expression[i]=EXPRESSION_DEFAULT;
         p->sample_opts[i].end = 100;
         p->sample_opts[i].root = 60;

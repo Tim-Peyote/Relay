@@ -39,6 +39,7 @@ static void program_classic(Project *p,int id,int v) {
     OscBank *bank=&p->bank[id];
     switch(patch->type) {
     case ANALOG:
+        play->width=(uint8_t[]){72,0,39,0}[v];s->detune=(uint8_t[]){59,0,34,0}[v];
         p->pwm_depth[id]=(uint8_t[]){57,4,13,0}[v];p->pwm_rate[id]=(uint8_t[]){12,19,21,0}[v];
         p->timbre[id].sub=(uint8_t[]){9,56,8,0}[v];p->mono[id]=v==1 || v==3;
         p->modulation[id]=(VoiceMod){.rate=14,.velocity=(uint8_t[]){21,78,67,18}[v]};

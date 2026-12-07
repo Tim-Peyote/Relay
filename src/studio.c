@@ -451,7 +451,7 @@ static void browse_instrument(int k) {
                 if(!ready) {notice(error);return;}
                 stop_factory_cue();ui.cue_started=0;user_apply(&song,id);
                 if(engine==VECTOR) vector_prepare(deck_id(),id,&song.sound[id]);
-                patch_samples();ui.dirty=1;open_editor();audition_patch(ui.track,id,engine==KIT?36:60);
+                patch_samples();ui.dirty=1;open_editor();audition_patch(ui.track,id,instrument_key(engine));
             }
             if(k!=B) return;
         }
@@ -486,7 +486,7 @@ static void browse_instrument(int k) {
         load_preset(&song,id,ids[row]);
         if(engine==VECTOR) vector_prepare(deck_id(),id,&song.sound[id]);
         patch_samples();ui.dirty=1;open_editor();
-        audition_patch(ui.track,id,engine==KIT?36:60);
+        audition_patch(ui.track,id,instrument_key(engine));
         notice(preset_name(ids[row]));
     }
 }
@@ -545,7 +545,7 @@ void studio_input(int k) {
     if(k==X && instrument) {
         int id=selected_patch();
         ui.pad_flash_until=SDL_GetTicks()+150;
-        int note=song.patch[id].type==KIT?drumnotes[ui.drum]:60;
+        int note=song.patch[id].type==KIT?drumnotes[ui.drum]:instrument_key(song.patch[id].type);
         if(song.patch[id].type==SAMPLE) {
             const SampleEdit *e=&song.sample_edit[id];note=song.sample_opts[id].root;
             if(e->mode==SAMPLE_SLICES && ui.panel) {

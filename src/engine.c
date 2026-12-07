@@ -4,6 +4,12 @@
 #define TABLE 2048
 #define TAU 6.28318530718f
 typedef struct {
+    DrumVoice spec;
+    int tone, burst_spacing, gate_frame;
+    float base_inc, sweep, sweep_fall, transient, transient_fall, shell, shell_fall;
+    float hp,lp,low,band,phase[5],ramp;
+} PercussionState;
+typedef struct {
     int live, type, age, held, stage, plucklen, index, sample, program, uid, key, midi_sent, band_index,
         start_sample, end_sample, loop_sample, filter_ramp, unison, detune;
     float filter_mix[3], filter_delta[5], string_coeff, string_input, string_output;
@@ -14,6 +20,7 @@ typedef struct {
     float trim_gain, trim_target, transient, transient_fall, shell_phase, body;
     int trim_setting, sample_tuning, sample_loop_controls, sample_gate_loop;
     float sample_side_gain, sample_side_target;
+    PercussionState percussion;
     DrumPad current_pad;
     int kit_origin,kit_tone,kit_shape;
     float sample_base_rate, impact, fm_bandwidth, wave_motion, wave_target;
@@ -410,6 +417,14 @@ static void update_sample_loop(Voice *v,const SampleEdit *e,int snap) {
     }
     v->loop_from=first;v->loop_to=end;v->loop_fade=bound(e->fade*48,0,(end-first)/2);
 }
+#include "percussion.inc"
+
+static float analog_wave(float phase,float increment,float width,float blend) {
+    float saw=2*phase-1-blep(phase,increment),offset=phase-width;
+    if(offset<0) offset+=1;
+    float pulse=(phase<width?1.f:-1.f)+blep(phase,increment)-blep(offset,increment)-(2*width-1);
+    return saw+(pulse-saw)*blend;
+}
 static void prepare_voice(Voice *v, int onset) {
     int id = v->program;
     const Patch *p = &song.patch[id];
@@ -421,7 +436,10 @@ static void prepare_voice(Voice *v, int onset) {
     if(p->type==v->type && p->type!=KIT) {
         if(p->type>=KICK && p->type<=HAT) {
             v->impact=.02f*song.articulation[id].impact;
-            v->release=(v->type==KICK?.00018f:v->type==SNARE?.00030f:.00065f)/(.25f+p->tone*.02f);
+            if(onset || v->percussion.spec.model==song.percussion[id].model) {
+                if(song.percussion[id].model) prepare_drum(v,song.percussion[id],p->tone,onset);
+                else v->release=(v->type==KICK?.00018f:v->type==SNARE?.00030f:.00065f)/(.25f+p->tone*.02f);
+            }
         } else {
             v->attack=1.f/(1+SR*.00014f*p->attack*p->attack);
             v->decay=1.f/(1+SR*(.008f+.00017f*p->decay*p->decay));
@@ -512,6 +530,12 @@ static void prepare_voice(Voice *v, int onset) {
         if(onset) v->fm_envelope=1;
     } else if(v->type==ANALOG) {
         v->sub_mix=song.timbre[id].sub*.008f;
+        v->width_target=song.play[id].width*.01f;
+        v->osc_inc[1]=1.f+.000075f*song.sound[id].detune;
+        if(onset) {
+            v->stereo_width=v->width_target;
+            v->osc_phase[1]=.5f+.45f*bipolar(&v->seed);
+        }
         v->pwm_inc=(.05f+.0012f*song.pwm_rate[id]*song.pwm_rate[id])/SR;
     }
     else if(v->type==WAVE) {
@@ -639,6 +663,15 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         glide_to(v,step.note,held,step.vel);
         if(song.midi_out && !lane[t].midi_blocked && DECK==deck_id()) {midi_emit(t,step.note,step.vel);v->midi_sent=1;}
         return v;
+    }
+    if(p->type==HAT && song.percussion[prog].model==2) {
+        /* A pedal closes the cymbals on this lane, including free-mode steps
+           using a different patch. Ride bells and shakers ring independently. */
+        for(int i=0;i<POLY;i++) {
+            Voice *hat=&voices[t][i];
+            if(hat->live && hat->type==HAT && hat->percussion.spec.model==1)
+                hat->release=fmaxf(hat->release,.008f);
+        }
     }
     if(p->type==KIT && zone>=0 && play->zone[zone].choke) {
         for(int i=0;i<POLY;i++) {
@@ -821,7 +854,7 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         v->env = 1;
         v->stage = 2;
         v->held = 0;
-        v->release = (v->type == KICK    ? .00018f
+        if(!v->percussion.spec.model) v->release = (v->type == KICK    ? .00018f
                       : v->type == SNARE ? .00030f
                                          : .00065f) /
                      (0.25f + v->tone * 2);
@@ -1102,13 +1135,18 @@ static float voice_sample(Voice *v) {
             pw=fmaxf(.03f,fminf(.97f,pw+.0045f*song.pwm_depth[v->program]*sine(v->pwm_phase)));
             v->pwm_phase+=v->pwm_inc;if(v->pwm_phase>=1) v->pwm_phase-=1;
         }
-        float saw=2*p-1-blep(p,inc),offset=p-pw;
-        if (offset < 0)
-            offset++;
-        float pulse = (p < pw ? 1.f : -1.f) + blep(p, inc) - blep(offset, inc);
-        /* Centre asymmetric pulses so low notes retain headroom. */
-        pulse-=2*pw-1;
-        x = saw + (pulse - saw) * v->shape;
+        x=analog_wave(p,inc,pw,v->shape);
+        /* A second band-limited VCO beats against the first. Keep the sub in
+           the centre and crossfade the extra voice when editing a held note. */
+        if(v->width_target>0 || v->stereo_width>.0001f) {
+            v->stereo_width+=.004f*(v->width_target-v->stereo_width);
+            float detuned=fminf(.45f,inc*v->osc_inc[1]),phase=v->osc_phase[1];
+            float other=analog_wave(phase,detuned,.82f*pw+.09f,v->shape);
+            v->osc_phase[1]=phase+detuned-floorf(phase+detuned);
+            float difference=(other-x)*(.42f*v->stereo_width);
+            x+=difference;side=-difference*(1-v->sub_mix);
+            v->stereo_sample=1;
+        } else v->stereo_sample=0;
         if(v->sub_mix>0) {
             x+=(sine(v->subphase)-x)*v->sub_mix;
         }
@@ -1155,12 +1193,14 @@ static float voice_sample(Voice *v) {
         break;
     }
     case KICK:
+        if(v->percussion.spec.model) {x=drum_kick(v,p,&inc);break;}
         inc = v->hz*v->bend / SR * (1 + 5 * v->env * v->env * v->shape);
         v->transient*=v->transient_fall;
         x = sine(p)*1.5f + v->impact*v->transient*(.08f+.23f*v->shape)*sine(4*p);
         break;
     case SNARE:
     case HAT: {
+        if(v->percussion.spec.model) {x=v->type==SNARE?drum_snare(v,p,&inc):drum_hat(v,p,&inc);break;}
         float n = bipolar(&v->seed);
         v->noise += .22f * (n - v->noise);
         v->transient*=v->transient_fall;
