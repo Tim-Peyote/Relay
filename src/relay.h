@@ -231,6 +231,7 @@ int engine_presets(int engine, int *ids);
 int patch_preset(const Project *p, int id);
 void mark_preset_edit(Project *p, int id);
 const char *preset_name(int i);
+int preset_by_name(const char *name);
 void load_preset(Project *p, int patch, int preset);
 void studio_defaults(Project *p);
 void sound_defaults(Project *p);

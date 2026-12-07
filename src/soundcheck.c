@@ -997,6 +997,49 @@ int level_check(void) {
     }
     decks_close();free_samples();return 1;
 }
+/* Four seconds per instrument. Identical notes and gate times make comparisons
+   between releases reproducible. All sends and inserts are dry. */
+int voice_demo(void) {
+    static const char *const names[]={"Round ladder bass","Porcelain keys","Orbit pad"};
+    static const int bass[]={36,36,43,39,36,48,43,34};
+    static const int chords[][3]={{53,60,67},{51,58,65},{48,55,62},{50,57,64}};
+    blank(&song);
+    engine_init();
+    if(!record_start()) return 0;
+    for(int patch=0;patch<3;patch++) {
+        int id=preset_by_name(names[patch]);
+        if(id<0) {record_stop();return 0;}
+        blank(&song);
+        load_preset(&song,0,id);
+        song.track[0].aux[0]=song.track[0].aux[1]=0;
+        memset(song.send_cd[0],0,sizeof song.send_cd[0]);
+        reset_transport();
+        reset_master_history();
+        for(int tick=0;tick<32;tick++) {
+            int group=tick/(patch==0?4:8), pos=tick%(patch==0?4:8);
+            int velocity=(int[]){78,112,89,118}[group%4];
+            if(patch==0 && (pos==0 || pos==3))
+                midi_note(0,bass[group],pos==0?velocity:0);
+            if(patch && (pos==0 || pos==6))
+                for(int n=0;n<3;n++) midi_note(0,chords[group][n],pos==0?velocity:0);
+            for(int frame=0;frame<SR/8;) {
+                int count=bound(SR/8-frame,1,512);
+                render(block,count);
+                for(int n=0;n<count;n++) {
+                    int left=(31-tick)*(SR/8)+SR/8-frame-n-1;
+                    float gain=fminf(1.f,left/240.f);
+                    block[n*2]*=gain;block[n*2+1]*=gain;
+                }
+                capture_block(block,count);
+                frame+=count;
+            }
+        }
+    }
+    printf("Voice demo: %s\n",record_stop());
+    decks_close();
+    return !record_failed();
+}
+
 int soundcheck(void) {
     for (int i=0;i<SR;i++)
         source[i]=.55f*sinf(i*.025f + 2*sinf(i*.053f))*(.6f+.4f*sinf(i*.00027f));

@@ -369,6 +369,7 @@ int main(int argc, char **argv) {
 #endif
     frequency = SDL_GetPerformanceFrequency();
     if(argc==2 && (!strcmp(argv[1],"--setcheck") || !strcmp(argv[1],"--stage-soak"))) {extern int setcheck(int);return setcheck(!strcmp(argv[1],"--stage-soak"))?0:2;}
+    if(argc==2 && !strcmp(argv[1],"--voice-demo")) {extern int voice_demo(void);return voice_demo()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--levels")) {extern int level_check(void);return level_check()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--settingscheck")) {extern int settings_check_run(void);return settings_check_run()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--surfacecheck")) return surface_check()?0:2;

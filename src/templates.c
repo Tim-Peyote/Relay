@@ -105,7 +105,7 @@ static void setup_performance(Project *p,int genre) {
             /* The Reese uses two static saws, with no alternate table frames. */
             int static_pair=p->sound[id].osc[0].frames==1 && p->sound[id].osc[1].frames==1;
             map->wheel_target=static_pair?EXPR_FILTER:EXPR_POSITION;
-            if(!static_pair) {play->wt_env=60;play->wt_decay=38;}
+            if(!static_pair && patch_preset(p,id)<0) {play->wt_env=60;play->wt_decay=38;}
             mark_preset_edit(p,id);
         } else if(patch->type==LADDER && p->mono[id]) {
             play->legato=1;play->glide=genre==SETUP_BIG_BEAT?24:18;
@@ -164,26 +164,28 @@ int make_template(Project *p, int id) {
         tr->pan = c->pan;
         tr->aux[0] = c->echo;
         tr->aux[1] = c->reverb;
-        if (c->voice == SAWS || c->voice == PAD) {
+        const char *factory_voice=NULL;
+        if(c->voice==EP) factory_voice="Suitcase tine";
+        if(c->voice==PAD && id==SETUP_DEEP_HOUSE) factory_voice="Orbit pad";
+        if(c->voice==PAD && id==SETUP_TRANCE) factory_voice="Polar choir";
+        if(factory_voice) {
+            int preset=preset_by_name(factory_voice);
+            if(preset<0) return 0;
+            load_preset(p,t,preset);
+        } else if (c->voice == SAWS || c->voice == PAD) {
             s->unison = c->voice == SAWS ? 4 : 2;
             s->detune = c->voice == SAWS ? 48 : 31;
             s->lfo_rate = c->voice == SAWS ? 10 : 7;
             s->lfo_depth = c->voice == SAWS ? 15 : 41;
             s->sub = 0;
         }
-        if (c->voice == EP || c->voice == ORGAN) {
-            int organ = c->voice == ORGAN;
-            s->dx[134] = organ ? 31 : 4;
-            s->dx[135] = organ ? 0 : 3;
-            const int ratios[] = {1, 2, 3, 4, 6, 8};
-            for (int op = 0; op < 6; op++) {
-                uint8_t *o = s->dx + 21 * op;
-                o[18] = organ ? ratios[op] : (int[]){1, 1, 2, 1, 7, 1}[op];
-                o[16] = organ ? 98 - op * 8 : (int[]){80, 91, 74, 94, 72, 99}[op];
-                o[1] = organ ? 85 : 48;
-                o[5] = organ ? 96 : 65;
-                o[6] = organ ? 96 : 28;
-                o[3] = organ ? 83 : 60;
+        if (c->voice == ORGAN) {
+            s->dx[134]=31;s->dx[135]=0;
+            const int ratios[]={1,2,3,4,6,8};
+            for(int op=0;op<6;op++) {
+                uint8_t *o=s->dx+21*op;
+                o[18]=ratios[op];o[16]=98-op*8;
+                o[1]=85;o[5]=96;o[6]=96;o[3]=83;
             }
         }
     }

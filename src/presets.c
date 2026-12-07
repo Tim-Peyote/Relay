@@ -1,5 +1,6 @@
 #include "relay.h"
 #include <string.h>
+#include <math.h>
 
 static const OscBank initial = {{1,2,0},{85,58,36},{24,24,12},{50,54,50},50,0,0,38};
 void studio_defaults(Project *p) {
@@ -295,15 +296,15 @@ int engine_presets(int engine, int *ids) {
 /* Half-dB trims from direct stereo renders at velocity 105, with separate
    percussion targets and a -6 dBFS single-note peak budget. */
 static const uint8_t factory_trim[]={
-    54,56,59,56,56,60,50,61,59,53,56,67,62,63,32,40,
+    54,56,59,61,58,63,50,61,59,53,56,67,59,63,41,40,
     57,61,59,55,70,51,47,55,51,49,67,67,52,68,64,56,
-    56,55,57,52,61,53,51,53,55,52,62,47,51,50,55,57,
+    56,55,57,52,64,54,54,53,55,52,62,47,51,50,55,57,
     62,52,52,70,52,67,61,49,54,50,51,64,67,70,66,77,
-    60,69,59,65,69,61,56,38,46,31,37,60,65,58,62,46,
+    60,69,59,65,69,61,56,38,46,31,37,69,65,58,62,46,
     57,69,58,66,57,48,64,52,60,53,53,53,64,65,48,56,
-    55,53,49,52,54,50,54,56,48,59,56,53,57,56,56,57,
+    58,55,51,53,56,54,56,60,51,61,59,54,57,56,56,57,
     59,51,57,57,60,57,57,55,57,50,55,51,49,56,49,58,
-    48,62,58,53,60,57,51,38,36,62,55,63,38,66,55,41,
+    48,62,58,53,40,57,51,38,36,62,55,63,38,66,55,41,
     57,59,58,52,60,56,57,61,60,60,52,61,63,66,58,61,
     62,54,55,68,57,70,60,59,73,65,54,67,59,57,63,58,
     60,65,59,66,67,67,59,56,59,68,62,88,66,65,60,76,
@@ -328,6 +329,11 @@ void mark_preset_edit(Project *p, int id) {
     else p->preset_ref[id] = 0;
 }
 const char *preset_name(int i) { return library[i].name; }
+int preset_by_name(const char *name) {
+    for(int id=0;id<preset_count();id++)
+        if(!strcmp(library[id].name,name)) return id;
+    return -1;
+}
 static const char *preset_source(const char *name) {
     static const struct {const char *name; int source;} assignments[]={
         {"Tape keys",1},{"Dry key",1},{"Dust keys",1},{"Soft sampler",1},{"Stab cut",1},
@@ -341,6 +347,70 @@ static const char *preset_source(const char *name) {
         if(!strcmp(name,assignments[i].name)) return factory_sources[assignments[i].source];
     return factory_sources[0];
 }
+/* Each frame is one cycle described by its first twelve partials. The patch
+   stores the resulting PCM, so projects and user presets carry their waves. */
+typedef struct {
+    const char *name;
+    uint8_t harmonics[4][12];
+} VoiceTable;
+static const VoiceTable voice_tables[]={
+    {"Bowed reed",{{90,8,36,3,14,2,6,0,2},{82,17,48,8,24,3,9,2,4},
+                   {73,27,42,18,44,12,16,5,8,2,4},{64,29,30,27,39,22,32,12,13,6,9,3}}},
+    {"Glass halo",{{79,1,7,0,15,0,32,1,12,0,5},{72,2,11,0,25,2,20,0,23,1,11},
+                   {78,2,26,0,31,2,9,1,14,2,21},{89,3,34,2,19,1,7,0,8,0,14}}},
+    {"Open vowel",{{72,56,22,6,5,12,23,10,3},{60,49,47,19,5,5,13,23,12,4},
+                   {69,16,42,53,24,7,2,6,17,17,5},{81,9,18,38,47,21,5,2,4,11,13,5}}},
+    {"Air column",{{90,6,29,2,8,1,3},{83,3,34,3,26,1,11,1,4},
+                   {70,5,49,5,19,3,24,1,11,1,4},{77,3,34,2,33,1,12,1,16,1,9}}}
+};
+static void set_voice_table(WaveBank *bank,int index) {
+    const VoiceTable *design=&voice_tables[index];
+    float cycle[WTSIZE];
+    for(int i=0;i<WTSIZE;i++) cycle[i]=sinf(6.283185307f*i/WTSIZE);
+    bank->frames=4;
+    strcpy(bank->name,design->name);
+    for(int frame=0;frame<bank->frames;frame++) {
+        float wave[WTSIZE],peak=1;
+        for(int i=0;i<WTSIZE;i++) {
+            float value=0;
+            for(int h=0;h<12;h++) {
+                int phase=(i*(h+1)+h*h*(3+index))%WTSIZE;
+                value+=design->harmonics[frame][h]*cycle[phase];
+            }
+            wave[i]=value;peak=fmaxf(peak,fabsf(value));
+        }
+        for(int i=0;i<WTSIZE;i++) {
+            int16_t pcm=(int16_t)lrintf(wave[i]*(30000.f/peak));
+            memcpy(bank->pcm[frame][i],&pcm,sizeof pcm);
+        }
+    }
+}
+
+/* Algorithm 5 gives three independent modulator/carrier pairs. Voice the
+   strike, vibrating tine and quieter body with different envelopes. */
+typedef struct {
+    uint8_t coarse,fine,detune,level,velocity,rates[4],levels[3];
+} KeyOperator;
+static void program_tines(Sound *s,int suitcase) {
+    static const KeyOperator keys[2][6]={
+        {{7,14,7,83,7,{99,81,66,79},{99,41,0}},   {2,1,8,83,3,{99,74,51,75},{99,59,12}},
+         {3,0,7,84,5,{99,63,42,65},{99,59,10}},    {1,0,7,97,2,{97,54,34,66},{99,83,47}},
+         {1,0,7,66,3,{95,50,37,56},{99,63,30}},    {1,0,6,89,1,{93,49,32,59},{99,85,51}}},
+        {{11,2,7,77,7,{99,88,69,82},{99,34,0}},   {1,0,7,77,4,{99,76,50,70},{99,55,14}},
+         {1,0,7,89,6,{98,67,44,68},{99,70,23}},    {1,0,7,98,2,{98,52,36,66},{99,85,51}},
+         {3,0,8,72,4,{96,60,37,58},{99,65,21}},    {2,0,6,82,2,{94,53,36,61},{99,78,43}}}
+    };
+    s->dx[134]=4;s->dx[135]=suitcase?3:1;
+    for(int op=0;op<6;op++) {
+        const KeyOperator *key=&keys[suitcase][op];
+        uint8_t *v=s->dx+op*21;
+        memcpy(v,key->rates,4);memcpy(v+4,key->levels,3);v[7]=0;
+        v[8]=47;v[10]=op%2?7:19;v[12]=0;v[13]=op%2?1:2;v[14]=0;
+        v[15]=key->velocity;v[16]=key->level;v[17]=0;
+        v[18]=key->coarse;v[19]=key->fine;v[20]=key->detune;
+    }
+}
+
 void load_preset(Project *p,int id,int i) {
     const Preset *q=&library[i];
     play_defaults(&p->play[id]);p->expression[id]=EXPRESSION_DEFAULT;
@@ -494,6 +564,27 @@ void load_preset(Project *p,int id,int i) {
     if(q->engine==SAMPLE && !strcmp(q->name,"Folded tail") && !strcmp(a->sample,factory_sources[2])) {
         p->sample_opts[id].end=64;
         p->output_trim[id]=80;
+    }
+    if(q->engine==LADDER && !strcmp(q->name,"Round ladder bass")) {
+        *o=(OscBank){.wave={1,2,0},.level={86,42,67},.tune={24,24,12},
+                     .fine={50,46,50},.pulse=37,.contour=83};
+        a->cutoff=49;a->resonance=52;a->shape=58;a->decay=29;
+        p->keytrack[id]=42;
+    }
+    if(q->engine==VECTOR && (!strcmp(q->name,"Orbit pad") || !strcmp(q->name,"Polar choir"))) {
+        int choir=!strcmp(q->name,"Polar choir");
+        set_voice_table(&s->osc[0],choir?2:0);
+        set_voice_table(&s->osc[1],choir?3:1);
+        s->unison=3;s->detune=choir?16:22;s->warp=choir?8:14;
+        s->blend=choir?36:31;s->sub=0;s->lfo_rate=choir?12:9;s->lfo_depth=choir?48:57;
+        a->tone=choir?45:53;a->shape=choir?21:15;
+        p->play[id].wt_env=choir?26:19;p->play[id].wt_decay=choir?80:70;
+    }
+    if(q->engine==DX && (!strcmp(q->name,"Porcelain keys") || !strcmp(q->name,"Suitcase tine"))) {
+        int suitcase=!strcmp(q->name,"Suitcase tine");
+        program_tines(s,suitcase);
+        a->attack=0;a->decay=63;a->sustain=87;a->release=suitcase?43:48;
+        p->modulation[id]=(VoiceMod){.velocity=16};
     }
     if(q->engine==KIT && q->variant==3) p->pad[id][0].decay=q->dec;
 

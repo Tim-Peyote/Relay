@@ -13,6 +13,7 @@ typedef struct {
     float tone_step,shape_step,pwm_phase, pwm_inc, tracking, osc_phase[3], osc_inc[3], ladder[4], contour, contour_decay;
     float trim_gain, trim_target, transient, transient_fall, shell_phase, body;
     int trim_setting;
+    uint64_t oscillator_frame;
     unsigned sid_noise[3];
     uint8_t noise_dac[3];
     const int16_t *drum;
@@ -82,7 +83,7 @@ static float waves[4][TABLE + 1], pitch[121], cutoff_freq[101];
 static float high_waves[7][4][TABLE+1];
 static int zone_ids[PATCHES][SAMPLE_ZONES][2];
 static int sample_ids[PATCHES], playing, orderpos, barsleft;
-static uint64_t tick;
+static uint64_t tick, rendered_frames;
 static double musical_beat;
 static double remaining, step_frames;
 typedef struct { double start; uint8_t scene_plus_one, row, key_up; } HeldNote;
@@ -230,7 +231,7 @@ void reset_transport(void) {
     memset(&meter, 0, sizeof meter);
     scope_voice=NULL;
     tempo_override = 0;
-    tick = 0;musical_beat=0;
+    tick = 0;musical_beat=0;rendered_frames=0;
     remaining = 0;
     playing = 0;
     orderpos = -1;
@@ -244,7 +245,7 @@ void reset_transport(void) {
     reset_mix();
     patch_samples();
     for (int k = 0; k < PATCHES; k++)
-        vector_prepare(DECK, k, &song.sound[k]);
+        if(song.patch[k].type==VECTOR) vector_prepare(DECK,k,&song.sound[k]);
 }
 void engine_init(void) {
     dx_init();
@@ -547,6 +548,15 @@ static Voice *note_on(int t, int prog, Step step, int held) {
             }
         }
     if(v==scope_voice) scope_voice=NULL;
+    float starting_phase[3]={0,.13f,.37f};
+    if(p->type==LADDER && v->type==LADDER && v->program==prog) {
+        /* Advance a silent oscillator bank only when this voice plays again. */
+        double idle=(double)(rendered_frames-v->oscillator_frame);
+        for(int osc=0;osc<3;osc++) {
+            double phase=v->osc_phase[osc]+idle*fminf(.45f,v->osc_inc[osc]*v->bend);
+            starting_phase[osc]=(float)(phase-floor(phase));
+        }
+    }
     float tail = v->live ? v->output : 0;
     float side_tail=v->live?v->side_output:0;
     release_midi(v);
@@ -571,7 +581,8 @@ static Voice *note_on(int t, int prog, Step step, int held) {
     if (v->type==CHIP || v->type==LADDER) {
         for(int j=0;j<3;j++) {v->sid_noise[j]=0x7ffff8;v->noise_dac[j]=252;} v->contour=1;
         v->contour_decay=1.f/(1+SR*(.018f+.00012f*p->decay*p->decay));
-        v->osc_phase[1]=.13f; v->osc_phase[2]=.37f;
+        memcpy(v->osc_phase,starting_phase,sizeof starting_phase);
+        if(p->type==LADDER) v->contour=.38f+.62f*v->velocity;
     }
     v->key = step.note;
     v->uid = DECK * TRACKS * POLY + t * POLY + (int)(v - voices[t]);
@@ -776,10 +787,20 @@ static float trio(Voice *v) {
     if(v->type==CHIP) return mix;
     v->contour-=v->contour*v->contour_decay;
     float g=fminf(.73f,.02f+v->tracking*v->freq*(.50f+v->contour*o->contour*.025f));
+    /* Four trapezoidal one-poles. Solve the feedback loop at this sample;
+       delaying feedback by one sample shifts the resonance as cutoff rises. */
+    float pole=.5f*g, g2=pole*pole;
     float resonance=fmaxf(0,1.5f-v->damp);
-    float z=mix*(1+v->shape*1.6f+.42f*resonance)-v->ladder[3]*resonance*2.7f;
-    z=z/(1+.5f*fabsf(z));
-    for(int j=0;j<4;j++) {v->ladder[j]+=g*(z-v->ladder[j]);z=v->ladder[j];}
+    float feedback=2.85f*resonance;
+    float memory=(1-pole)*(v->ladder[3]+pole*v->ladder[2]+g2*(v->ladder[1]+pole*v->ladder[0]));
+    float input=mix*(1+v->shape*1.6f+.42f*resonance);
+    float driven=input/(1+.40f*fabsf(input));
+    float z=(driven-feedback*memory)/(1+feedback*g2*g2);
+    for(int stage=0;stage<4;stage++) {
+        float change=pole*(z-v->ladder[stage]);
+        z=v->ladder[stage]+change;
+        v->ladder[stage]=z+change;
+    }
     return z*1.7f;
 }
 static float pcm_at(const float *pcm,int i,int next,float frac,int lo,int hi) {
@@ -1284,6 +1305,7 @@ static int render_sources(MixJob *job,int length,int capture) {
                     }
                     i++;
                 }
+                if(v->type==LADDER) v->oscillator_frame=rendered_frames+i;
                 if(i==span) live++;
             }
             if(l->clip_blocked || l->clip_gain<1.f) {
@@ -1300,6 +1322,7 @@ static int render_sources(MixJob *job,int length,int capture) {
             float *dst=lanes+song.mic_track*MIX_FRAMES+offset;
             for(int i=0;i<span;i++) dst[i]+=mic_frame()*song.mic_gain*.01f;
         }
+        rendered_frames+=span;
         if(playing) remaining-=span;
         offset+=span;
     }
