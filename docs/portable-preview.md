@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.2)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.3)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -37,14 +37,14 @@ In a project, open **FILE** and scroll below **Display theme**. Choose **Languag
 
 Relay shows the available version. **A (Update)** downloads it and verifies its SHA-256 against the GitHub release asset. **B (Later)** returns to the project. During a set the automatic check only shows a notice. Open FILE to review the offer. A downloaded version starts on the next launch. If it fails before opening its interface and audio output, the next launch uses the last working version.
 
-The updater stages program files, fonts, licenses and factory sounds in `.relay-updates/`. Projects, drafts, recordings, user samples, templates, presets, exported packs and settings stay in the application folder. Start Relay through its launcher for update activation. Builds up to 021 alpha 1 need a one-time manual installation of this updater. When upgrading an existing folder, copy `relay`, `relay-update`, `release.id`, `launch.sh`, `text.atlas`, `factory/` and `licenses/` from the package for that device. The top-level BananaOS port entry is `Relay.sh`.
+The updater stages program files, fonts, licenses and factory sounds in `.relay-updates/`. Projects, drafts, recordings, user samples, templates, presets, exported packs and settings stay in the application folder. Start Relay through its launcher for update activation. Builds up to 021 alpha 1 need a one-time manual installation of this updater. When upgrading an existing folder, copy `relay`, `relay-update`, `release.id`, `launch.sh`, `text.atlas`, `factory/` and `licenses/` from the package for that device. On BananaOS the entry lives in `store/tiles/Relay.sh`.
 
 ## Install a preview
 
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | For a separate install, extract the Relay folder into an empty directory on internal storage, e.g. `/mnt/UDISK/Apps/Relay-Preview`. Run its launcher. The folder contains its own projects, samples and settings. |
-| RG DS Plus BananaOS archive | On BananaOS 0.6.0.1, extract both `Relay.sh` and the `Relay` directory under `/data/roms/ports`. Launch Relay from Ports. The launcher restores the lower panel and selects the firmware's stacked SDL driver. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.3/Relay-021-alpha3-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)
@@ -65,12 +65,22 @@ The Brick Pro run covers all 14 sound engines, 255 factory presets, six drum kit
 
 The BananaOS AArch64 application ran on a Linux VM with the 0.6.0.1 firmware libraries. Tests exercised language persistence, the Update/Later actions, touch mixer and envelope gestures, the sound library, sampler, project round-trips and two-deck Performance. On all four package formats or targets, updater tests passed for a changed release, a damaged download, activation after a readiness signal and crash recovery. Test projects, templates, recordings, presets, samples and preferences remained byte-identical.
 
-A clean install on a physical RG DS Plus put `Relay.sh` beside PortMaster in `/data/roms/ports`. The app and its factory content matched the published package after transfer. For a first installation over Wi-Fi, enable **Settings → Network → File sharing** in BananaOS, open its `banana` share on your computer and copy the extracted files into `roms/ports`. Open **Ports → Relay** on the handheld.
+For Wi-Fi installation, turn on **Settings → Network → File sharing** in BananaOS and open its `banana` share on the computer. Copy the application, tile and cover into the matching folders, keeping other apps in place. If moving an alpha 2 installation, exit Relay and move its **whole** `roms/ports/Relay` directory to `store/apps/Relay` before updating the program files. Once the Apps tile works, remove the old `roms/ports/Relay.sh`. All personal projects, settings, templates and recordings move with the directory.
 
 A test updater configured with the previous version number fetched this release from public GitHub after approval. The downloaded program started on the firmware libraries in a Linux VM. Checksums matched for the project, sample, recording, template, preset and settings before and after the first launch.
 
 The accelerated `--setcheck` rendered a 30-minute set (86,400,000 stereo frames at 48 kHz), reopened saved projects and completed 30 deck transitions with the master recorder running. `--stage-soak` runs the same musical test against a real-time audio callback and needs about 350 MB of writable space. `--performancecheck` reports median and p95 punch latency plus separate maxima for lock wait, edit time and the next callback. Physical speaker latency and DS Plus touch alignment still require an on-device measurement.
 
+## Native RG DS Plus controls in alpha 3
+
+The Apps tile leaves both panels active. The upper panel shows projects, Session or a mix overview. The lower panel offers project actions, the piano roll or drum grid, the mixer, EQ and live pads. In Projects, tap **Exit Relay** below. The confirmation can save an edited project or return to the session. Hold **Select** and press **Start** to reach it from an editor. The Back button goes up a level on a tap and opens the exit dialog on a hold. The firmware retains its volume, power and lid controls.
+
+| Session and touch drum grid | Mixer and channel sends |
+| --- | --- |
+| [![Physical RG DS Plus Session and drum editor](../preview/rg-ds-plus-session.png)](../preview/rg-ds-plus-session.png) | [![Physical RG DS Plus mixer and touch channel](../preview/rg-ds-plus-mixer.png)](../preview/rg-ds-plus-mixer.png) |
+
+These are the two active KMS framebuffers read from the RG DS Plus running BananaOS 0.6.0.1. DSI-2 and DSI-1 each scanned a separate 1024 × 768 framebuffer. Input events delivered through the handheld's gamepad, Goodix touchscreen and dedicated Back input exercised clip editing, the mixer, exit confirmation and return to BananaOS. The normal application opened ALSA at 48 kHz with a 512-frame buffer. The firmware did not expose an ALSA sequencer endpoint in this test.
+
 ### Publishing an update
 
-Build the four Relay executables with their firmware SDKs. Set `RELAY_BUILD` in the source to the new version before building. Run `tools/package-release.py` with the release tag, an empty output directory and `--brick`, `--banana`, `--arm64`, `--armhf` binary paths. It builds static update helpers with Go and writes the four named archives plus SHA256SUMS.txt. Publish those files as GitHub release assets on the matching tag. Stable tags take the form `build-022` and preview tags `portable-022-alpha.1`.
+Build the four Relay executables with their firmware SDKs. Set `RELAY_BUILD` in the source to the new version before building. Run `tools/package-release.py` with the release tag, an empty output directory and `--brick`, `--banana`, `--arm64`, `--armhf` binary paths. It builds static update helpers with Go and writes five archives plus SHA256SUMS.txt. The BananaOS Apps archive contains the shelf entry and art. The separate BananaOS RG DS Plus runtime archive lets existing updaters install the same executable. Publish those files as GitHub release assets on the matching tag. Stable tags take the form `build-022` and preview tags `portable-022-alpha.1`.

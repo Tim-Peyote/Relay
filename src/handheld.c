@@ -67,6 +67,10 @@ void handheld_init(void) {
             SDL_setenv("RELAY_SD_ROOT","/data/roms",0);
         }
     }
+    if(handheld_model==RG_DS_PLUS && getenv("SDL_BANANA_PANELS")) {
+        // The firmware's window-surface presenter sends each half to a separate KMS framebuffer.
+        SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION,"0",SDL_HINT_OVERRIDE);
+    }
     card = getenv("RELAY_SD_ROOT");
     if (!card || !*card) {
         const char *locations[] = {"/mnt/mmc", "/mnt/sdcard", "/roms", "/mnt/SDCARD"};
@@ -140,6 +144,22 @@ int mapped_axis(int axis) {
 
 void open_handheld_pad(HandheldPad *pad) {
     if (pad->joy) return;
+    if(handheld_model==RG_DS_PLUS) {
+        for(int i=0;i<SDL_NumJoysticks();i++) {
+            const char *name=SDL_JoystickNameForIndex(i);
+            if(!name || !strstr(name,"retrogame_joypad")) continue;
+            char guid[40],mapping[420];
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i),guid,sizeof guid);
+            // SDL positions are south/east/west/north. Relay labels them B/A/Y/X.
+            snprintf(mapping,sizeof mapping,"%s,RG DS Plus,a:b0,b:b1,x:b3,y:b2,"
+                "leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,"
+                "back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,"
+                "dpup:b13,dpdown:b14,dpleft:b15,dpright:b16,leftx:a0,lefty:a1,platform:Linux,",guid);
+            SDL_GameControllerAddMapping(mapping);
+            pad->mapped=SDL_GameControllerOpen(i);
+            break;
+        }
+    }
     if (!brick_controls) {
         for (int i = 0; i < SDL_NumJoysticks() && !pad->mapped; i++)
             if (SDL_IsGameController(i)) pad->mapped = SDL_GameControllerOpen(i);

@@ -229,7 +229,8 @@ static int load_atlas(void) {
     return ok;
 }
 static int load_renderer(SDL_Window *w) {
-    ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_ACCELERATED);
+    int separate_buffers=handheld_model==RG_DS_PLUS && getenv("SDL_BANANA_PANELS");
+    ren = separate_buffers ? NULL : SDL_CreateRenderer(w, -1, SDL_RENDERER_ACCELERATED);
     if (!ren)
         ren = SDL_CreateRenderer(w, -1, SDL_RENDERER_SOFTWARE);
     if (!ren)
@@ -252,6 +253,11 @@ int graphics(SDL_Window *w) {
         joined_panels=stack?1:side?2:0;
     }
     if(joined_panels && SDL_RenderSetLogicalSize(ren,side?2048:1024,stack?1536:768)<0) return 0;
+    if(joined_panels) {
+        SDL_RendererInfo info={0};
+        SDL_GetRendererInfo(ren,&info);
+        fprintf(stderr,"Relay panels: %dx%d, %s, renderer %s\n",width,height,side?"side":"stack",info.name?info.name:"unknown");
+    }
     return 1;
 }
 void open_touch_window(void) {

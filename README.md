@@ -34,8 +34,8 @@ A handheld live sequencer with a tracker, synthesizers and a two-deck mixer. Lau
 | Anbernic RG40XX H | Linux preview · compact 640 × 480 layout and two-stick controls |
 | Anbernic RG CubeXX | Linux preview · square Session grid and Performance view |
 | Anbernic RG35XX Plus | Linux preview · 640 × 480 and button-only live controls |
-| Anbernic RG DS Plus | BananaOS preview · Session above a touch piano roll, drum grid, mixer, EQ or live pads |
+| Anbernic RG DS Plus | [BananaOS Apps download](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.3/Relay-021-alpha3-BananaOS-Apps.tar.gz) · Session above a touch piano roll, drum grid, mixer, EQ or live pads |
 
-**[Portable preview downloads](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.2)** · [Touch controls and install guide](docs/portable-preview.md) · [Hardware verification status](docs/devices.md). The RG DS Plus package has been installed and verified on a BananaOS handheld. Touch accuracy and speaker latency still need measurement.
+**[Portable preview downloads](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.3)** · [Touch controls and install guide](docs/portable-preview.md) · [Hardware verification status](docs/devices.md). [Both RG DS Plus screens captured on hardware](docs/portable-preview.md#native-rg-ds-plus-controls-in-alpha-3).
 
 [Language and updates](docs/portable-preview.md#language-and-updates) · [Build from source](docs/brick-pro.md#build-from-source) · [Руководство на русском](docs/brick-pro.ru.md)

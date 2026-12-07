@@ -2,7 +2,7 @@
 # Stage a Linux test build with the same factory library as the tracked app.
 set -eu
 if { [ "$#" -ne 2 ] && [ "$#" -ne 3 ]; } || [ ! -x "$1" ]; then
-    echo "Usage: $0 /path/to/relay /path/to/new-archive.tar.gz [banana]" >&2
+    echo "Usage: $0 /path/to/relay /path/to/new-archive.tar.gz [banana|banana-update]" >&2
     exit 2
 fi
 binary=$1
@@ -18,14 +18,20 @@ mv "$stage/app" "$stage/Relay"
 cp "$binary" "$stage/Relay/relay"
 platform=${RELAY_PLATFORM:-}
 if [ -z "$platform" ]; then
-    case "${3:-linux}" in banana) platform=banana ;; *) case "$(file -b "$binary")" in *64-bit*) platform=arm64 ;; *32-bit*) platform=armhf ;; *) exit 2 ;; esac ;; esac
+    case "${3:-linux}" in banana|banana-update) platform=banana ;; *) case "$(file -b "$binary")" in *64-bit*) platform=arm64 ;; *32-bit*) platform=armhf ;; *) exit 2 ;; esac ;; esac
 fi
-"$repo/tools/build-updater.sh" "$platform" "${RELAY_TAG:-portable-021-alpha.2}" "$stage/Relay"
+"$repo/tools/build-updater.sh" "$platform" "${RELAY_TAG:-portable-021-alpha.3}" "$stage/Relay"
 cp "$repo/ports/linux/launch.sh" "$stage/Relay/launch.sh"
 chmod +x "$stage/Relay/relay" "$stage/Relay/launch.sh"
 case "${3:-linux}" in
-    linux) set -- Relay ;;
-    banana) cp "$repo/ports/banana/Relay.sh" "$stage/Relay.sh"; set -- Relay Relay.sh ;;
+    linux|banana-update) set -- Relay ;;
+    banana)
+        mkdir -p "$stage/store/apps" "$stage/store/tiles/media/box"
+        mv "$stage/Relay" "$stage/store/apps/Relay"
+        cp "$repo/ports/banana/Relay.sh" "$stage/store/tiles/Relay.sh"
+        cp "$stage/store/apps/Relay/icon.png" "$stage/store/tiles/media/box/Relay.png"
+        set -- store
+        ;;
     *) echo "Unknown port profile" >&2; exit 2 ;;
 esac
 COPYFILE_DISABLE=1 tar -czf "$stage/Relay.tar.gz" -C "$stage" "$@"

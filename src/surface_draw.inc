@@ -61,9 +61,62 @@ static void draw_touch_roll(const Meter *m,int h) {
     label(28,h-77,1,MUTED,"Velocity");
     control_slider(g.velocity,voice>=0?roll_display_velocity(ui.row,voice):0,127,voice>=0?CORAL:LINE);
 }
+// Physical controls and the touch dock use the same project and save dialogs.
+static int dock_page(void) {
+    return ui.modal==HOME && !ui.cue_library ? HOME :
+           ui.modal==EXIT_APP ? EXIT_APP :
+           ui.modal==RENAME && ui.rename_kind==NAME_SAVE_EXIT ? RENAME :
+           ui.modal==UPDATE_PROMPT ? UPDATE_PROMPT : 0;
+}
+static SDL_Rect dock_button(int i,int h) {
+    return (SDL_Rect){32+(i%2)*488,h-326+(i/2)*139,472,119};
+}
+static const char *dock_label(int page,int i) {
+    if(page==HOME) {
+        const char *labels[]={"Previous","Next","Open selection","Exit Relay"};
+        return labels[i];
+    }
+    if(i==0) return page==UPDATE_PROMPT?"Update":page==RENAME?"Save and exit":ui.dirty?"Save and exit":"Exit Relay";
+    if(i==1) return page==UPDATE_PROMPT?"Later":"Back";
+    return page==EXIT_APP && i==2 && ui.dirty?"Discard changes":NULL;
+}
+static void draw_dock(int page,int h) {
+    label(32,34,2,MUTED,page==HOME?"Projects":page==UPDATE_PROMPT?"Update":"Relay");
+    rect(32,114,960,2,LINE);
+    const char *title=page==HOME?home_item(ui.homepos):page==RENAME?ui.editname:page==UPDATE_PROMPT?offered_version():"Exit Relay";
+    int own=page==RENAME || (page==HOME && !ui.homecat && ui.homepos>0 && ui.homepos<=project_count);
+    label_raw(32,180,3,TEXT,own?title:tr(title));
+    for(int i=0;i<4;i++) {
+        const char *name=dock_label(page,i);
+        if(!name)continue;
+        SDL_Rect r=dock_button(i,h);
+        box(r,CELL);rect(r.x,r.y,5,r.h,(page==HOME?i==2:i==0)?LIME:LINE);
+        label(r.x+18,r.y+39,2,TEXT,name);
+    }
+}
+static int dock_touch(const SDL_TouchFingerEvent *f,int x,int y,int h,int page) {
+    static SDL_FingerID owner;
+    static int held=-1,original;
+    int hit=-1;
+    SDL_Point point={x,y};
+    for(int i=0;i<4;i++) {
+        SDL_Rect r=dock_button(i,h);
+        if(dock_label(page,i) && SDL_PointInRect(&point,&r)) hit=i;
+    }
+    if(f->type==SDL_FINGERDOWN) {owner=f->fingerId;held=hit;original=page;return 1;}
+    if(f->type!=SDL_FINGERUP || owner!=f->fingerId) return 1;
+    int fire=hit>=0 && hit==held && page==original;held=-1;
+    if(!fire) return 1;
+    if(page==HOME) {
+        if(hit==3) request_exit(); else stage_input(hit==0?UP:hit==1?DOWN:A);
+    } else if(page==UPDATE_PROMPT) input(hit==0?A:B);
+    else stage_input(hit==1?B:hit==2?X:page==RENAME?START:A);
+    return 1;
+}
 static void draw_surface(const Meter *m,int h,int page) {
     SurfaceLayout l=surface_layout(h);
     rect(0,0,1024,h,BG);
+    if(companion_active() && dock_page()) {draw_dock(dock_page(),h);return;}
     if(page==SURFACE_MIXER){
         label_raw(28,24,3,TEXT,track_name(&song,ui.track));
         txt(780,38,1,MUTED,"T%02d / MIX",ui.track+1);
@@ -199,6 +252,7 @@ int handle_surface_event(const SDL_TouchFingerEvent *f) {
         if(*axis<.5f && f->type==SDL_FINGERDOWN) return 0;
         *axis=fmaxf(0.f,*axis*2.f-1.f);
     }
+    if(companion_active() && dock_page()) return dock_touch(f,(int)lroundf(x*1023),(int)lroundf(y*(h-1)),h,dock_page());
     SurfaceLayout layout=surface_layout(h);
     if(!companion_active() && ui.modal==PERFORM && (ui.fx_tab || ui.xy)) {
         layout=(SurfaceLayout){0};h=768;

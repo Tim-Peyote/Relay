@@ -54,6 +54,10 @@ for platform, suffix in assets.items():
                     z.writestr(entry, src.read_bytes())
     else:
         env = dict(os.environ, RELAY_TAG=args.tag, RELAY_PLATFORM=platform)
-        subprocess.run([root / "tools/package-linux.sh", binary, asset] + (["banana"] if platform == "banana" else []), env=env, check=True)
+        subprocess.run([root / "tools/package-linux.sh", binary, asset] + (["banana-update"] if platform == "banana" else []), env=env, check=True)
+    if platform == "banana":
+        app = out / (prefix + "-BananaOS-Apps.tar.gz")
+        subprocess.run([root / "tools/package-linux.sh", binary, app, "banana"], env=env, check=True)
+        checksums.append(f"{hashlib.sha256(app.read_bytes()).hexdigest()}  {app.name}")
     checksums.append(f"{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}")
 (out / "SHA256SUMS.txt").write_text("\n".join(sorted(checksums, key=lambda x: x.split()[1])) + "\n")

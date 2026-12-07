@@ -54,17 +54,22 @@ static void dispatch(int k) {
 }
 static int rawbutton(int b) {
     if(brick_controls && b>=9 && b<=12) return (int[]){QUICK_ENGINE,QUICK_LIVE,QUICK_MIX,QUICK_SEND}[b-9];
+    if(handheld_model==RG_DS_PLUS) {
+        const int ds[]={B,A,X,Y,L,R,PREV_TRACK,NEXT_TRACK,SELECT,START,MENU,QUICK_ENGINE,QUICK_LIVE,UP,DOWN,LEFT,RIGHT};
+        return b>=0 && b<(int)SDL_arraysize(ds)?ds[b]:-1;
+    }
     const int btn[] = {B, A, Y, X, L, R, SELECT, START, MENU};
     return b >= 0 && b < 9 ? btn[b] : -1;
 }
 void controls_open(void) {
+    if(handheld_model==RG_DS_PLUS) ds_back_open();
     const char *map_file=getenv("RELAY_CONTROLLER_DB");
     if(map_file && *map_file && SDL_GameControllerAddMappingsFromFile(map_file)<0)
         fprintf(stderr,"Controller mappings: %s\n",SDL_GetError());
     open_handheld_pad(&pad);
     last_jog=SDL_GetTicks();
 }
-void controls_close(void) { close_handheld_pad(&pad); }
+void controls_close(void) { ds_back_close(); close_handheld_pad(&pad); }
 
 int controls_event(SDL_Event e) {
     int redraw=0;
@@ -153,6 +158,13 @@ int controls_event(SDL_Event e) {
             selectdown = 1;
             selectused = 0;
             k = -1;
+        } else if (selectdown && k == START) {
+            selectused = 1;
+            request_exit();
+            k = -1;
+            redraw = 1;
+        } else if(handheld_model==RG_DS_PLUS && k==MENU) {
+            request_exit();k=-1;redraw=1;
         } else if(selectdown && ui.modal==PERFORM && !cue_loading() && (ui.fx_tab || ui.xy) &&
                   (k==LEFT || k==RIGHT || (!ui.fx_tab && (k==UP || k==DOWN)))) {
             int dx=(k==RIGHT)-(k==LEFT),dy=(k==UP)-(k==DOWN);
@@ -172,11 +184,6 @@ int controls_event(SDL_Event e) {
                    !(k == X && (ui.modal == STEP_DETAIL || ui.modal == PATTERN_TOOLS || ui.modal == PATTERN_LENGTH))) {
             selectused = 1;
             k = -1;
-        } else if (selectdown && k == START) {
-            selectused = 1;
-            request_exit();
-            k = -1;
-            redraw = 1;
         } else if(!shift_fx && selectdown && !ui.library_only && ui.modal==NONE && ui.page==SESSION &&
                   (k==LEFT || k==RIGHT || k==DOWN)) {
             SDL_LockAudioDevice(device);deck_sync();
@@ -235,7 +242,9 @@ int controls_event(SDL_Event e) {
     return redraw;
 }
 int controls_tick(Uint32 now) {
-    int redraw=0;
+    int back=ds_back_poll(now),redraw=back!=0;
+    if(back==1) dispatch(B);
+    if(back==2) request_exit();
     if(ui.modal!=PERFORM || !ui.fx_tab || shift_fx) jog=0;
     int moving=abs(jog)>=5500;
     int contacts=surface_has_contacts();
