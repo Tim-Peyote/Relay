@@ -70,6 +70,10 @@ static float drum_snare(Voice *v,float p,float *inc) {
     float base=d->base_inc*v->bend;
     *inc=fminf(.4f,base*(1+.28f*v->velocity*d->sweep));
     float wire=drum_band(d,bipolar(&v->seed));
+    /* Low-force strokes couple more to the head and less to the wires. */
+    d->wire_low+=.18f*(wire-d->wire_low);
+    float brightness=.24f+1.05f*v->velocity*v->velocity;
+    wire=d->wire_low+brightness*(wire-d->wire_low);
     float force=(.35f+.65f*v->velocity)*v->impact,shape=v->shape;
     float shell=(sine(p)+.52f*partial(d,0,base*1.587f))*d->shell;
     float x;

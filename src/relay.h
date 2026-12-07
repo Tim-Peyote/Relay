@@ -179,12 +179,15 @@ static inline char *project_media_edit(Project *p,int index) {
 const char *track_name(const Project *p, int track);
 int overdub_note(Project *p, int track, int scene, int row, Step hit);
 int track_accent(const Project *p, int track, int scene, int step);
+enum { SAMPLE_LEVELS=10 };
+typedef struct {float *mid,*side;int count;} SampleLevel;
 typedef struct {
     char name[100];
     float *pcm;
     int count;
     char path[320];
     float *side; /* Optional planar stereo difference. pcm holds the mid channel. */
+    SampleLevel reduced[SAMPLE_LEVELS];
 } Sample;
 enum { SCOPE_BINS=128, SCOPE_STRIDE=16 };
 typedef struct {

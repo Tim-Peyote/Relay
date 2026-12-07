@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "sample_filter.h"
 #include "library.h"
 #include "dynamics.h"
 #include "factory_cues.h"
@@ -1229,13 +1230,81 @@ int character_demo(const char *file) {
     decks_close();free_samples();return ok && !record_failed();
 }
 
+/* Regressions measured at the output, using the same note path as a controller. */
+static int oscillator_balance(void) {
+    blank(&song);
+    song.patch[0]=(Patch){.type=ANALOG,.tone=50,.sustain=100,.cutoff=100};
+    reset_transport();reset_master_history();midi_note(0,45,105);render_channel(dry,16384);
+    song.patch[0].shape=33;
+    reset_transport();reset_master_history();midi_note(0,45,105);render_channel(wet,16384);
+    double ratio=band_amplitude(wet+4096,12288,110)/band_amplitude(dry+4096,12288,110);
+    blank(&song);load_preset(&song,0,preset_by_name("Pocket pulse"));
+    reset_transport();reset_master_history();midi_note(0,57,105);render_channel(wet,26400);
+    double sum=0,power=0;
+    for(int i=7200;i<26400;i++){sum+=wet[i];power+=wet[i]*wet[i];}
+    double dc=sum*sum/(19200*power);
+    printf("Analog morph fundamental %+.2f dB; Pocket pulse DC power %.4f%%\n",20*log10(ratio),100*dc);
+    return ratio>1.0 && ratio<1.6 && dc<.0002;
+}
+static int vector_interval_check(void) {
+    blank(&song);load_preset(&song,0,preset_by_name("Rave Octaves"));
+    if(song.bank[0].tune[1]-song.bank[0].tune[0]!=12) return 0;
+    Sound *s=&song.sound[0];
+    s->unison=1;s->warp=0;s->sub=0;s->lfo_depth=0;
+    song.patch[0].shape=0;song.patch[0].sustain=100;
+    for(int o=0;o<2;o++){
+        s->osc[o].frames=1;song.bank[0].fine[o]=50;
+        for(int i=0;i<WTSIZE;i++) {
+            int16_t pcm=(int16_t)lrint(24000*sin(6.28318530718*i/WTSIZE));
+            memcpy(s->osc[o].pcm[0][i],&pcm,2);
+        }
+    }
+    for(int o=0;o<2;o++){
+        s->blend=o?100:0;reset_transport();reset_master_history();
+        midi_note(0,57,105);render_channel(wet,16384);
+        double a=band_amplitude(wet+4096,12288,220),b=band_amplitude(wet+4096,12288,440);
+        if(o?(b<.001 || b<20*a):(a<.001 || a<20*b)) return 0;
+    }
+    printf("Vector independent oscillator fundamentals: A 220 Hz, B 440 Hz.\n");
+    return 1;
+}
+
+static int transposition_check(void) {
+    /* At +24 semitones, 13 kHz aliases to the same 4 kHz as a true 1 kHz
+       source. They must be rejected and passed respectively. */
+    static float tone[32768];
+    double energy[2][2];
+    for(int high=0;high<2;high++) {
+        for(int i=0;i<32768;i++) tone[i]=.5f*sinf((float)(i%48)*(high?13:1)*6.28318530718f/48);
+        Sample s={.pcm=tone,.count=32768};
+        if(!prepare_sample_levels(&s)) return 0;
+        for(int j=0;j<2;j++) {
+            int speed=j?8:4;
+            SampleFilter filter=sample_filter(&s,speed,0,s.count);
+            double power=0;
+            for(int i=64;i<4000;i++) {
+                float y=filtered_pcm(&s,filter,0,(double)i*speed+.37,0,s.count,0);
+                power+=y*y;
+            }
+            energy[high][j]=power/3936;
+        }
+        free(s.reduced[0].mid);
+    }
+    for(int j=0;j<2;j++) {
+        double residual=10*log10(energy[1][j]/energy[0][j]);
+        printf("Sampler %+d semitones, folded 13 kHz relative to passband %.1f dB\n",j?36:24,residual);
+        if(energy[0][j]<.09 || residual>-55) return 0;
+    }
+    return 1;
+}
+
 int soundcheck(void) {
     for (int i=0;i<SR;i++)
         source[i]=.55f*sinf(i*.025f + 2*sinf(i*.053f))*(.6f+.4f*sinf(i*.00027f));
     nsamples=1; samples[0]=(Sample){.name="Audition",.pcm=source,.count=SR};
     if(!load_factory_sources()) return 0;
     blank(&song); engine_init();
-    if(!template_auditions() || !sid_timing_check() || !chip_patch_check()) return 0;
+    if(!oscillator_balance() || !vector_interval_check() || !transposition_check() || !template_auditions() || !sid_timing_check() || !chip_patch_check()) return 0;
     if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !articulation_checks() || !instrument_controls()) return 0;
     for (int k = 0; k < KIT_COUNT; k++) {
         blank(&song); song.patch[0].type=KIT; song.kit[0]=k;

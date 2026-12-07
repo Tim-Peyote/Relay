@@ -66,6 +66,9 @@ static void program_classic(Project *p,int id,int v) {
         p->timbre[id].filter_env.depth=(uint8_t[]){56,24,52,15}[v];
         p->timbre[id].filter_env.attack=(uint8_t[]){4,39,8,2}[v];
         p->timbre[id].filter_env.decay=(uint8_t[]){46,78,38,31}[v];
+        /* Independent oscillator intervals define the stack before unison. */
+        bank->tune[1]=(uint8_t[]){24,36,36,43}[v];
+        bank->fine[0]=50;bank->fine[1]=(uint8_t[]){43,49,50,53}[v];
         set_voice_table(&s->osc[0],design[v].wt[0]);set_voice_table(&s->osc[1],design[v].wt[1]);
         s->unison=design[v].unison;s->detune=design[v].detune;s->blend=design[v].blend;
         s->warp=design[v].warp;s->sub=design[v].sub;s->lfo_rate=design[v].rate;s->lfo_depth=design[v].depth;

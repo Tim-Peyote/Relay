@@ -244,6 +244,10 @@ int fields(Field *fs) {
             F("Load table B", NULL, 0, 0, ACT);
             F("Wavetable position", &p->tone, 0, 100, PERCENT);
             F("Oscillator A / B", &s->blend, 0, 100, PERCENT);
+            F("Osc A pitch", &song.bank[selected_patch()].tune[0],0,48,OSC_TUNE);
+            F("Osc A fine", &song.bank[selected_patch()].fine[0],0,100,OSC_FINE);
+            F("Osc B pitch", &song.bank[selected_patch()].tune[1],0,48,OSC_TUNE);
+            F("Osc B fine", &song.bank[selected_patch()].fine[1],0,100,OSC_FINE);
             F("Osc B detune", &p->shape, 0, 100, PERCENT);
             F("Unison voices", &s->unison, 1, 4, NUM);
             F("Unison detune", &s->detune, 0, 100, PERCENT);

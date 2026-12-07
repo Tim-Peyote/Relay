@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "sample_filter.h"
 #include "handheld.h"
 #include "interface.h"
 #include <SDL.h>
@@ -56,6 +57,8 @@ static int room_for(int floats) {
         if(pinned[i] || !s->pcm || factory_asset(s->name)) continue;
         usedframes-=s->count*(s->side ? 2 : 1);
         SDL_free(s->pcm);
+        free(s->reduced[0].mid);
+        memset(s->reduced,0,sizeof s->reduced);
         s->pcm=s->side=NULL;
         s->count=0;
     }
@@ -118,6 +121,8 @@ int load_sample_asset(const char *file, const char *name) {
     }
     if(id<0) id=index_sample(file,name);
     if(id<0) {SDL_free(s->pcm);return -1;}
+    if(!prepare_sample_levels(s)) {SDL_free(s->pcm);return -1;}
+    memcpy(samples[id].reduced,s->reduced,sizeof s->reduced);
     samples[id].count=s->count;
     samples[id].side=s->side;
     samples[id].pcm=s->pcm;
@@ -192,10 +197,10 @@ void drop_samples_after(int keep) {
         Sample *s = &samples[--nsamples];
         if(!factory_asset(s->name)) usedframes -= s->count*(s->side?2:1);
         SDL_free(s->pcm);
+        free(s->reduced[0].mid);
         *s = (Sample){0};
     }
 }
 void free_samples(void) {
-    for (int i = 0; i < nsamples; i++)
-        SDL_free(samples[i].pcm);
+    for (int i=0;i<nsamples;i++) {free(samples[i].reduced[0].mid);SDL_free(samples[i].pcm);}
 }

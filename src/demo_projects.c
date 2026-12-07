@@ -20,7 +20,7 @@ static const LaneSound instruments[DEMO_CHIP][LANES]={
      {"Rim throw","Drum Machine Rim",54,63,69,11}},
     {{"Linn","Linn Night Drive",87,50,0,16},{"Shaker","Bossa Shaker",47,62,0,10},
      {"Motor bass","101 Rubber Bass",73,50,0,0},{"Dyno keys","Studio Tines",68,43,14,24},
-     {"Neon lead","Poly Brass 1-1",65,50,27,19},{"String bed","PWM Ensemble",49,56,0,33},
+     {"Neon lead","Poly Brass 1-1",45,50,25,19},{"String bed","PWM Ensemble",49,56,0,33},
      {"Chimes","Kalimba Gourd",49,65,41,20}},
     {{"707","707 Jack House",98,50,0,9},{"Ride","Detroit Ride",51,62,0,14},
      {"VCO bass","Taurus Pedal",56,50,0,0},{"Brass hit","Rave Orchestra",71,42,9,26},
