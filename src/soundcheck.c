@@ -320,6 +320,21 @@ static int modulation_drive_checks(void) {
         if(i>2400) {mid+=(l+r)*(l+r);side+=(l-r)*(l-r);}
     }
     if(!isfinite(side) || side<mid*.004 || side>mid*2) return 0;
+    song.rack[TRACKS][0].device=(Insert){BYPASS,0,0};
+    for(int test=0;test<3;test++) {
+        song.rack[0][1].device=(Insert){test==1?FLANGE:CHORUS,72,test==2?0:65};
+        rack0_reset_mix();rack0_prepare_mix();
+        double middle=0,sides=0;
+        for(int i=0;i<SR/2;i++) {
+            float lanes[TRACKS]={.12f*sinf(i*(6.283185307f*433/SR))},l,r;
+            rack0_mix_tracks(lanes,&l,&r);
+            if(i>2400) {middle+=(l+r)*(l+r);sides+=(l-r)*(l-r);}
+        }
+        if(middle<.01 || (test==2?sides>middle*1e-8:sides<middle*.001)) {
+            fprintf(stderr,"Track modulation %d mid/side energy %.6f / %.6f\n",test,middle,sides);return 0;
+        }
+    }
+    song.rack[0][1].device=(Insert){BYPASS,0,0};
     /* Compare the first folded harmonic to the original static nonlinear curve
        at the same fundamental level. Keep the legitimate overtones below Nyquist. */
     song.rack[TRACKS][0].device=(Insert){BYPASS,0,0};
@@ -903,6 +918,41 @@ static double partial_level(int note,int harmonic) {
     }
     return band_amplitude(dry+SR/8,SR/8,hz);
 }
+static int voice_model_check(void) {
+    blank(&song);load_preset(&song,0,preset_by_name("Drawbar glass"));
+    uint8_t *dx=song.sound[0].dx;
+    /* All carriers and modulators ignore velocity in this program. */
+    for(int op=0;op<6;op++) dx[21*op+15]=0;
+    song.modulation[0]=(VoiceMod){0};
+    double energy[2]={0};
+    for(int n=0;n<2;n++) {
+        reset_transport();reset_master_history();midi_note(0,60,n?112:48);
+        render_channel(dry,8192);
+        for(int i=2048;i<8192;i++) energy[n]+=dry[i]*dry[i];
+    }
+    if(energy[0]<.001 || fabs(10*log10(energy[1]/energy[0]))>.3) {
+        fprintf(stderr,"DX velocity-off output energy %.5f / %.5f\n",energy[0],energy[1]);return 0;
+    }
+    int ids[64];engine_presets(JUNO,ids);load_preset(&song,0,ids[0]);
+    uint8_t *juno=song.sound[0].osc[0].native.data;
+    juno[10]=0;double low_trim=partial_level(57,1);
+    juno[10]=127;double high_trim=partial_level(57,1);
+    if(!(low_trim>.0001 && high_trim>2*low_trim && high_trim<4*low_trim)) {
+        fprintf(stderr,"Juno VCA balance endpoints %.6f / %.6f\n",low_trim,high_trim);return 0;
+    }
+    engine_presets(OB_SIX,ids);load_preset(&song,0,ids[0]);
+    uint8_t *d=song.sound[0].osc[0].native.data;
+    d[7]=110;d[8]=d[9]=d[10]=0;d[5]=128;d[19]=164;d[20]=d[23]=d[26]=0;
+    d[29]=127;d[27]=d[31]=d[40]=120;d[36]=0;
+    d[3]=0;double saw=partial_level(57,1);
+    d[3]=85;double morph=partial_level(57,1);
+    if(!(saw>.01 && morph>.75*saw)) {
+        fprintf(stderr,"OB fundamental at saw and intermediate shape %.5f / %.5f\n",saw,morph);return 0;
+    }
+    printf("PASS velocity-insensitive DX range %.2f dB; OB oscillator fundamental through morph %+.2f dB.\n",
+           10*log10(energy[1]/energy[0]),20*log10(morph/saw));
+    return 1;
+}
 static int native_response_check(void) {
     blank(&song);song.patch[0].type=JP8000;
     uint8_t *d=song.sound[0].osc[0].native.data;
@@ -1379,6 +1429,34 @@ int voice_demo(void) {
 }
 
 /* A dry 12-second performance through the real sequencer and WAV importer. */
+/* Identical MIDI and export path for comparing timbres without a demo mix. */
+int voice_comparison(void) {
+    if(!load_factory_sources()) return 0;
+    blank(&song);engine_init();
+    const int keys[]={48,55,60,55}, velocities[]={72,108,90,116};
+    for(int type=0;type<ENGINES;type++) {
+        if(type==KIT || (type>=KICK && type<=HAT)) continue;
+        int ids[64];
+        if(!engine_presets(type,ids)) return 0;
+        blank(&song);load_preset(&song,0,ids[0]);
+        memset(song.track[0].aux,0,sizeof song.track[0].aux);
+        memset(song.returns,0,sizeof song.returns);
+        reset_transport();reset_master_history();
+        if(!record_start()) return 0;
+        for(int note=0;note<4;note++) {
+            midi_note(0,keys[note],velocities[note]);
+            for(int step=0;step<40;step++) {
+                if(step==28) midi_note(0,keys[note],0);
+                render(block,512);capture_block(block,512);
+            }
+        }
+        const char *path=record_stop();
+        if(record_failed()) return 0;
+        printf("VOICE %s | %s | %s\n",engines[type],preset_name(ids[0]),path);
+    }
+    decks_close();free_samples();return 1;
+}
+
 int character_demo(const char *file) {
     blank(&song);engine_init();
     int asset=ingest_wav(file);
@@ -1507,7 +1585,7 @@ int soundcheck(void) {
     if(!load_factory_sources()) return 0;
     blank(&song); engine_init();
     if(!oscillator_balance() || !vector_interval_check() || !transposition_check() || !template_auditions() || !sid_timing_check() || !chip_patch_check()) return 0;
-    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !native_response_check() || !modern_response_check() || !articulation_checks() || !instrument_controls()) return 0;
+    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !native_response_check() || !voice_model_check() || !modern_response_check() || !articulation_checks() || !instrument_controls()) return 0;
     for (int k = 0; k < KIT_COUNT; k++) {
         blank(&song); song.patch[0].type=KIT; song.kit[0]=k;
         for (int h = 0; h < 9; h++) {

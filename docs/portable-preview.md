@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.21)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.22)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -33,6 +33,8 @@ Open **Projects → Demos**, choose a title and press START. Each set has eight 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
 ## Hear the synths
+
+[Compare the instruments on one MIDI phrase](../preview/voice-comparison.m4a). Each plays for two seconds at matched loudness with the track sends off. The opening twelve seconds move through SID Trio, TB-303, Minimoog D, JP-8000, Six / FM and Club PCM. J-60 and J-106 follow at 0:12 and 0:14.
 
 Open **INST**, choose **Ladder Mono → Round ladder bass**, **Six / FM → Porcelain keys** or **Vector WT → Orbit pad**. X auditions a patch. Press SELECT once in a factory bank to hear its four **Classics**. Filter by role with subsequent presses. Use MENU to pin a favorite.
 
@@ -124,7 +126,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.21/Relay-021-alpha21-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.22/Relay-021-alpha22-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

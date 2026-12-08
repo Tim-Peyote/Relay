@@ -109,6 +109,27 @@ static unsigned seed = 379917;
 static float waves[4][TABLE + 1], pitch[121], cutoff_freq[101];
 /* Only the upper registers need reduced harmonic content. Each band retains
    the partials below the Nyquist margin for that voice's pitch and bend. */
+/* Centered output of a twelve-bit, unterminated R/2R voice DAC.
+   Solve the small resistor network at startup, outside the audio callback. */
+static float sid_dac[4096];
+static void init_sid_dac(void) {
+    double weights[12], total=0;
+    for(int bit=0;bit<12;bit++) {
+        double diagonal[12], rhs[12]={0};
+        for(int i=0;i<12;i++) diagonal[i]=(i==0 || i==11?1.:2.)+1./2.2;
+        rhs[bit]=1./2.2;
+        for(int i=1;i<12;i++) {
+            double inv=1./diagonal[i-1];
+            diagonal[i]-=inv;rhs[i]+=rhs[i-1]*inv;
+        }
+        weights[bit]=rhs[11]/diagonal[11];total+=weights[bit];
+    }
+    for(int word=0;word<4096;word++) {
+        double level=0;
+        for(int bit=0;bit<12;bit++) if(word&(1<<bit)) level+=weights[bit];
+        sid_dac[word]=(float)(2*level/total-1);
+    }
+}
 static float high_waves[7][4][TABLE+1];
 static int zone_ids[PATCHES][SAMPLE_ZONES][2];
 static int sample_ids[PATCHES], playing, orderpos, barsleft;
@@ -280,6 +301,7 @@ void reset_transport(void) {
 void engine_init(void) {
     init_sample_filter();
     dx_init();
+    init_sid_dac();
     static const float partials[4][12]={
         {[1]=1},{[1]=.72f,[3]=.23f,[5]=.05f},{[1]=.44f,[2]=.30f,[4]=.16f,[7]=.10f},
         {[1]=.5f,[3]=.25f,[6]=.15f,[11]=.1f}
@@ -833,7 +855,12 @@ static Voice *note_on(int t, int prog, Step step, int held) {
     v->held = held;
     v->seed = random32(&seed) | 1;
     v->velocity=step.vel/127.f;
-    v->gain=.42f*v->velocity;
+    /* These programs already map strike velocity in their operators,
+       amplifier or individual partials. A second linear VCA flattened
+       soft attacks and defeated zero and inverse velocity sensitivity. */
+    int native_velocity=p->type==DX || p->type==PCM_KEYS || p->type==D50 ||
+                        p->type==OB_SIX || p->type==PROPHET || p->type==JX8P;
+    v->gain=.42f*(native_velocity?100.f/127.f:v->velocity);
     v->hz = pitch[step.note];
     v->increment = v->hz / SR;
     v->tone = p->tone * .01f;
@@ -1090,6 +1117,10 @@ static float trio(Voice *v) {
         default:
             y=sid ? v->noise_dac[j]/127.5f-1 : bipolar(&v->seed);
         }
+        /* A pulse already spans both DAC rails; retain its fractional edge
+           and DC correction. Other waveforms traverse the DAC code ladder. */
+        if(sid && o->wave[j]!=2)
+            y=sid_dac[bound((int)((y+1.f)*2047.5f+.5f),0,4095)];
         mix+=acid?y*.75f:y*(o->level[j]*.005f);
         float next=phase+inc;
         if(sid) {
@@ -1120,31 +1151,41 @@ static float trio(Voice *v) {
         v->accent_charge+=(v->accent_env-v->accent_charge)*v->accent_rise;
         v->accent_env-=v->accent_fall*v->accent_env;
         accent=v->accent_charge*art->acid_accent*.01f;
-        g=fminf(.91f,.009f+v->freq*(.38f+v->contour*o->contour*.063f+accent*3.75f));
+        g=fminf(2.8f,.009f+v->freq*(.38f+v->contour*o->contour*.063f+accent*5.5f));
     }
-    /* Four trapezoidal one-poles. Solve the feedback loop at this sample;
-       delaying feedback by one sample shifts the resonance as cutoff rises. */
-    float pole=.5f*g, g2=pole*pole;
     float resonance=fmaxf(0,1.5f-v->damp);
-    float feedback=2.85f*resonance;
-    float memory=(1-pole)*(v->ladder[3]+pole*v->ladder[2]+g2*(v->ladder[1]+pole*v->ladder[0]));
-    if(acid) {
-        feedback=3.12f*resonance;
-        v->acid_feedback_dc+=.005f*(v->ladder[3]-v->acid_feedback_dc);
-        memory-=.52f*v->acid_feedback_dc;
-        /* Limit resonance in the feedback path. The fundamental sees less
-           compression than the ringing crest of a hard accented sweep. */
-        memory/=1+.72f*resonance*fabsf(memory);
-    }
     float input=mix*(1+v->shape*1.6f+.42f*resonance);
     float driven=input/(1+.40f*fabsf(input));
+    if(acid) {
+        /* The 303 diode ladder loads adjacent stages. Its equivalent
+           small-signal poles are unequal, unlike the transistor ladder.
+           Factor the normalized denominator into four real first-orders,
+           then close the nonlinear, AC-coupled feedback loop at this sample. */
+        static const float rates[4]={.1284f,1.0386f,2.3252f,3.2350f};
+        float coeff[4],memory=0,feed=1;
+        for(int j=0;j<4;j++) {
+            float t=g*rates[j];coeff[j]=t/(1+t);
+            memory+= (1-coeff[j])*(v->ladder[j]-memory);
+            feed*=coeff[j];
+        }
+        v->acid_feedback_dc+=.005f*(v->ladder[3]-v->acid_feedback_dc);
+        memory-=.52f*v->acid_feedback_dc;
+        float feedback=10.4f*resonance/(1+.72f*resonance*fabsf(memory));
+        float z=(driven-feedback*memory)/(1+feedback*feed);
+        for(int j=0;j<4;j++) {
+            float dv=coeff[j]*(z-v->ladder[j]);
+            z=v->ladder[j]+dv;v->ladder[j]=z+dv;
+        }
+        return z*(1.48f+.73f*accent)*(1+.70f*resonance);
+    }
+    float pole=.5f*g,g2=pole*pole,feedback=2.85f*resonance;
+    float memory=(1-pole)*(v->ladder[3]+pole*v->ladder[2]+g2*(v->ladder[1]+pole*v->ladder[0]));
     float z=(driven-feedback*memory)/(1+feedback*g2*g2);
     for(int stage=0;stage<4;stage++) {
         float change=pole*(z-v->ladder[stage]);
-        z=v->ladder[stage]+change;
-        v->ladder[stage]=z+change;
+        z=v->ladder[stage]+change;v->ladder[stage]=z+change;
     }
-    return z*(acid?(1.48f+.73f*accent):1.7f);
+    return z*1.7f;
 }
 static float pcm_at(const float *pcm,int i,int next,float frac,int lo,int hi) {
     float a=pcm[i],b=pcm[next];

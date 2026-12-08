@@ -40,6 +40,7 @@ typedef struct {
 } Reflection;
 enum { RIGHT_TRACK=TRACKS+2, UNIT_ROWS=TRACKS*2+2 };
 static unsigned stereo_active;
+static int stereo_from[TRACKS];
 static Unit *sync_units[UNIT_ROWS*RACK_SLOTS+8];
 static int sync_count;
 static Filter eq[UNIT_ROWS][RACK_SLOTS][4];
@@ -252,7 +253,7 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
     u->tone=tone;
     if(v->type==CHORUS || v->type==FLANGE || v->type==PHASER || v->type==TREMOLO) {
         int shift=v->type==CHORUS?7:v->type==TREMOLO?4:6;
-        u->lfo_inc=(uint32_t)((1u<<(22-shift))*exp2f((release-35)/20.f));
+        u->lfo_inc=(uint32_t)(modulation_hz(v->type,release)*(4294967296.f/SR));
         if(u->prev!=v->type) {
             u->lfo_phase=phase*(1u<<(22-shift));
             if(right && (v->type==CHORUS || v->type==FLANGE)) u->lfo_phase+=0x40000000u;
@@ -356,7 +357,10 @@ void prepare_mix(void) {
                 send_gain[t][b] = (b<2 ? a->aux[b] : song.send_cd[t][b-2]) * .01f;
         }
         prepare_row(t,channel);
-        if(t<TRACKS && (stereo_active&(1u<<t))) prepare_row(RIGHT_TRACK+t,channel);
+        if(t<TRACKS) {
+            stereo_from[t]=first_stereo_modulation(&song,t);
+            if((stereo_active&(1u<<t)) || stereo_from[t]<RACK_SLOTS) prepare_row(RIGHT_TRACK+t,channel);
+        }
     }
     bus_on=num_slots[TRACKS];
     pre_count=wide_count=0;
@@ -791,7 +795,7 @@ static void sum_returns(BusFrame *bus, float *stereo,int frame,int tap,float *ta
 void mix_sources(float *lanes,float *sides,unsigned active,int stride,float *stereo,int frames,float *peaks,double beat,int clock_on) {
     for(unsigned fresh=active&~stereo_active;fresh;fresh&=fresh-1) {
         int t=__builtin_ctz(fresh);
-        prepare_row(RIGHT_TRACK+t,t);
+        if(stereo_from[t]==RACK_SLOTS) prepare_row(RIGHT_TRACK+t,t);
     }
     stereo_active|=active;
     for(int i=0;i<sync_count;i++) {
@@ -814,18 +818,23 @@ void mix_sources(float *lanes,float *sides,unsigned active,int stride,float *ste
     for(int t=0;t<TRACKS;t++) {
         float *audio=lanes+t*stride;
         float lr[2*MIX_FRAMES];
-        int wide=(stereo_active>>t)&1;
+        /* Preserve the mono history of preceding inserts. Expand at the
+           first stereo effect, or at the source for a real stereo voice. */
+        int split=(stereo_active&(1u<<t))?0:stereo_from[t], j=0;
+        while(j<num_slots[t] && active_slots[t][j]<split)
+            slot_block(t,active_slots[t][j++],audio,frames,1);
+        int wide=split<RACK_SLOTS;
         if(wide) {
             for(int i=0;i<frames;i++) {
                 float side=(active&(1u<<t))?sides[t*stride+i]:0;
                 lr[2*i]=audio[i]+side;lr[2*i+1]=audio[i]-side;
             }
-            for(int j=0;j<num_slots[t];j++) {
+            for(;j<num_slots[t];j++) {
                 int slot=active_slots[t][j],type=song.rack[t][slot].device.type;
                 slot_block(t,slot,lr,frames,2);
                 if(type!=LIMITER_DEVICE && type!=UTILITY_DEVICE) slot_block(RIGHT_TRACK+t,slot,lr+1,frames,2);
             }
-        } else for(int j=0;j<num_slots[t];j++) slot_block(t,active_slots[t][j],audio,frames,1);
+        }
         float level=gain[t],peak=0;
         for(int i=0;i<frames;i++) {
             level+=.01f*(levels[t]-level);
@@ -899,7 +908,7 @@ void mix_reduction(Meter *m) {
     for(int t=0;t<=TRACKS;t++) for(int s=0;s<RACK_SLOTS;s++) {
         float g=units[t][s].reduction_gain;
         int type=song.rack[t][s].device.type;
-        if((type==COMP || type==DEESS_DEVICE) && (t==TRACKS || (stereo_active & (1u<<t)))) {
+        if((type==COMP || type==DEESS_DEVICE) && (t==TRACKS || (stereo_active & (1u<<t)) || s>=stereo_from[t])) {
             int right=t==TRACKS?t+1:RIGHT_TRACK+t;
             g=fminf(g,units[right][s].reduction_gain);
         }

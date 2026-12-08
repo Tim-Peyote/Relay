@@ -119,7 +119,15 @@ void native_init_patch(Project *p,int id,int variant,const char *name) {
         d[12]=variant?0:6;d[13]=0;d[71]=86;d[86]=96;d[89]=variant?68:16;
         d[93]=99;d[94]=54;d[95]=99;d[96]=80;d[97]=99;d[98]=variant?28:6;
         break;
-    case JUNO60: case JUNO: {
+    case JUNO60: {
+        /* Separate programs for the 60 panel: moving pulse width and a slow
+           string contour, or a dry divided sub with a short plucked VCF. */
+        const uint8_t strings[]={17,34,2,68,4,79,14,32,5,55,115,74,78,99,69,12,90,24,0};
+        const uint8_t sub[]={8,0,0,58,0,46,36,82,0,44,118,0,57,38,28,106,42,25,0};
+        memcpy(d,variant?sub:strings,sizeof strings);
+        break;
+    }
+    case JUNO: {
         const uint8_t settings[]={32,8,2,45,2,72,30,57,8,47,105,4,50,82,30,35,90,25};
         memcpy(d,settings,sizeof settings);
         if(variant) {d[5]=46;d[6]=60;d[7]=85;d[11]=0;d[12]=36;d[13]=28;d[15]=95;d[16]=42;}

@@ -39,6 +39,10 @@ static void prepare_jp(NativeVoice *v,const uint8_t *d,float hz,int key,int star
     v->chorus=d[62]?1+(d[61]&1):0;v->chorus_level=unit(d[62]);
     v->bass_gain=exp2f(((int)d[59]-64)/64.f)-1;v->treble_gain=exp2f(((int)d[60]-64)/64.f)-1;
     v->stack_mix=unit(d[32]);v->feedback=unit(d[31]);v->osc_kind[0]=d[30];v->osc_kind[1]=d[33];
+    /* Center level falls linearly; the six outside voices rise faster in the
+       first half of the JP mix control (Szabo, Super Saw measurements). */
+    v->stack_center=1.f-.55f*v->stack_mix;
+    v->stack_sides=.04f+v->stack_mix*(1.25f-.72f*v->stack_mix);
     v->pitch[0]=hz/SR*exp2f(((int)d[73]-2));
     v->pitch[1]=v->pitch[0]*exp2f((((int)d[35]-25)+((int)d[36]-50)*.01f)/12.f);
     v->width[0]=clip(.03f+.94f*unit(d[31]),.03f,.97f);v->width[1]=.03f+.94f*unit(d[37]);
@@ -63,9 +67,18 @@ static float jp_source(NativeVoice *v,float p,float inc,float second,float noise
             float step=clip(inc*v->stack_spread[j],.00001f,.45f);
             float x=osc(v->stack_phase[j],step,.5f,1);
             v->stack_phase[j]=tick(v->stack_phase[j],step);
-            spread+=x*(j?v->stack_mix*.31f:1-.23f*v->stack_mix);
+            spread+=x*(j?v->stack_sides:v->stack_center);
         }
-        return spread;
+        /* Only OSC1 Super Saw has this key-tracked high-pass. Pitch bends
+           and the oscillator envelope move the corner with the stack. */
+        if(!(v->ring_pos&15)) {
+            float t=tanf(3.14159265f*clip(inc,.00001f,.45f));
+            v->stack_hp=t/(1+t);
+        }
+        float dv=v->stack_hp*(spread-v->stack_low);
+        float high=spread-(v->stack_low+dv);
+        v->stack_low+=2*dv;
+        return high;
     }
     case 1: {float t=p+v->feedback*.22f*sinf(12.56637f*p);return 1-4*fabsf(t-floorf(t)-.5f);}
     case 2: v->memory+=(.014f+.80f*v->feedback)*(noise-v->memory);return v->memory;

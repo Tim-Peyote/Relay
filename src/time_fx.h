@@ -15,6 +15,8 @@ typedef struct {
     uint8_t *model, *first, *second, *third;
     TimeModel *settings;
 } TimeView;
+int first_stereo_modulation(const Project *p,int track);
+float modulation_hz(int type,int dial);
 const char *time_model_name(int family,int model);
 TimeView time_view(Project *p,int channel,int slot,int bus);
 int time_preset_index(TimeView view);

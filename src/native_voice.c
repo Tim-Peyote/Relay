@@ -138,9 +138,13 @@ void native_prepare(NativeVoice *v,const Project *p,int id,int key,float velocit
         v->fade=1.f/(1+SR*.00012f*d[1]*d[1]);
         v->vibrato=.12f*unit(d[2]);v->filter_lfo=.75f*unit(d[8]);
         v->cutoff=unit(d[5]);v->res=unit(d[6]);v->filter_env=(mode&2?-1:1)*unit(d[7]);
-        v->key_track=unit(d[9])*(key-60)/90.f;v->level=unit(d[10]);
+        v->key_track=unit(d[9])*(key-60)/90.f;
+        /* On the 106, VCA LEVEL is a bipolar patch balance control (-5..+5
+           on the panel). Its bottom position still passes the envelope. */
+        v->level=type==JUNO?.70f*exp2f(((int)d[10]-64)/80.f):unit(d[10]);
         int hp=3-((mode>>3)&3);
         v->highpass_rate=hp<2?0:hp==2?.019f:.051f;
+        v->bass_gain=(type==JUNO && hp==0);
         v->chorus=sw&32?0:sw&64?1:2;
         if(type==JUNO60)
             panel_envelope(v->filter_adsr,d[11],d[12],d[13],d[14],1.f/127,11.55075f,13.28771f,1);
@@ -207,7 +211,9 @@ static float pcm_frame(NativeVoice *v,float bend,int gate) {
     v->ring_pos=(v->ring_pos+1)&511;return mix;
 }
 static float ob_wave(float phase,float increment,float width,float shape,int second) {
-    float saw=osc(phase,increment,width,1),pulse=osc(phase,increment,width,2);
+    /* The pulse comparator shares the rising saw core. Align the polarity
+       at the reset edge so the fundamental survives a continuous shape sweep. */
+    float saw=osc(phase,increment,width,1),pulse=-osc(phase,increment,width,2);
     if(!second) return saw+(pulse-saw)*shape;
     if(shape>.5f) return saw+(pulse-saw)*(2*shape-1);
     float tri=osc(phase,increment,width,4);
@@ -229,7 +235,7 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
     float lfo=1-4*fabsf(v->lfo-.5f);
     v->age=fminf(1,v->age+v->fade);
     float d=clip(v->pitch[0]*bend*(1+v->vibrato*lfo*((v->type==JUNO || v->type==JUNO60)?v->age:1)),.00001f,.45f);
-    float x,p=v->phase[0],pole_mod=0;
+    float x,p=v->phase[0],pole_mod=0,synced_phase=-1;
     if(v->type==JUNO || v->type==JUNO60) {
         x=v->mix[0]*osc(p,d,clip(v->width[0]+v->pwm*((v->flags&64)?-fe:lfo),.025f,.975f),v->mask[0]);
         x+=v->sub*osc(v->phase[1],d*.5f,.5f,2);
@@ -266,7 +272,7 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         if(!jp && v->mod_mode==3) b*=a;
         if(jp && v->ring) b*=a;
         v->phase[1]=tick(v->phase[1],bstep);
-        if(v->flags && p+d>=1) v->phase[1]=0;
+        if(v->flags && p+d>=1) v->phase[1]=bstep*clip((p+d-1)/d,0,1);
         x=v->mix[0]*a+v->mix[1]*b;
         env*=1+.5f*v->amp_lfo*mod;
     } else {
@@ -280,11 +286,16 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         if(v->type==OB_SIX) {v->subphase=tick(v->subphase,d*.5f);x+=v->sub*osc(v->subphase,d*.5f,.5f,2);}
         pole_mod=v->flags&8?.4f*mod:0;
         v->phase[1]=tick(v->phase[1],bstep);
-        if((v->flags&1) && v->phase[1]<bstep) p=0;
+        if((v->flags&1) && v->phase[1]<bstep) synced_phase=d*(v->phase[1]/bstep);
     }
-    v->phase[0]=tick(p,d);v->noise_state=v->noise_state*1664525u+1013904223u;
+    v->phase[0]=synced_phase>=0?synced_phase:tick(p,d);v->noise_state=v->noise_state*1664525u+1013904223u;
     x+=v->noise*((v->noise_state>>8)*(2.f/16777216)-1);
     v->highpass+=v->highpass_rate*(x-v->highpass);x-=v->highpass;
+    if(v->type==JUNO && v->bass_gain) {
+        /* The 106's HPF position zero boosts the bottom; position one is flat. */
+        v->bass_state+=.01236f*(x-v->bass_state);
+        x+=v->bass_state;
+    }
     if(v->type==PROPHET && v->drive>1) fe*=.64f+.36f*fe;
     float dial=clip(v->cutoff+.65f*v->filter_env*fe+v->key_track+.28f*v->filter_lfo*lfo+pole_mod,0,1);
     /* Smooth control changes. Recompute the exponential only at control rate. */

@@ -1,4 +1,17 @@
 #include "time_fx.h"
+#include <math.h>
+
+int first_stereo_modulation(const Project *p,int track) {
+    for(int i=0;i<RACK_SLOTS;i++) {
+        Insert v=p->rack[track][i].device;
+        if((v.type==CHORUS || v.type==FLANGE) && v.mix && v.amount) return i;
+    }
+    return RACK_SLOTS;
+}
+float modulation_hz(int type,int dial) {
+    int period=type==CHORUS?131072:type==TREMOLO?16384:65536;
+    return (SR/(float)period)*exp2f((dial-35)/20.f);
+}
 
 static const char *const echoes[]={"Digital","Analog BBD","Tape","Multi-head"};
 static const char *const spaces[]={"Room","Hall","Plate","Spring","Chamber"};

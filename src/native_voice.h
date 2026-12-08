@@ -14,6 +14,7 @@ typedef struct {
     float layer_level[2],layer_cut[2],layer_state[2],smooth_pole,chorus_phase,chorus_lp,jp_norm[2],subphase;
     int mask[2],source[2],offset[2],period[2],length[2],delay[2];
     int type,amp_stage,filter_stage,chorus,flags,ring_pos;
+    float stack_center,stack_sides,stack_low,stack_hp;
     float stack_phase[7], stack_spread[7], stack_mix, feedback, memory;
     float pitch_env, pitch_coeff[4], osc_lfo[2], osc_env[2], ring, amp_lfo;
     int pitch_stage, lfo_shape, slope, filter_select, osc_kind[2], mod_mode;

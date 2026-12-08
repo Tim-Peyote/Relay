@@ -166,7 +166,8 @@ int studio_knobs(Knob *out) {
             int patch=selected_patch();
             int type=song.patch[patch].type;
             int source=((type==SAMPLE || type==GRANULAR) && song.sample_edit[patch].stereo)?sample_file_index(&song.patch[patch]):-1;
-            int stereo=aux || ui.page==MASTER || (source>=0 && samples[source].side) ||
+            int stereo=aux || ui.page==MASTER || first_stereo_modulation(&song,ui.track)<r ||
+                type==JUNO || type==JUNO60 || type==JX8P || type==JP8000 || (source>=0 && samples[source].side) ||
                 (table_engine(type) && (song.sound[patch].unison>1 || type==ALLOY) && song.play[patch].width);
             if(type==KIT || (type==SAMPLE && song.play[patch].keymap && song.sample_edit[patch].stereo))
                 for(int z=0;!stereo && z<SAMPLE_ZONES;z++) for(int l=0;l<2;l++) {
@@ -203,7 +204,7 @@ int studio_knobs(Knob *out) {
             if(v->type==COMP) {K("Attack",&dyn->attack,100,K_COMP_ATTACK);}
             if(v->type==COMP || v->type==GATEFX) {K("Release time",aux?&song.return_release[r]:&slot->release,100,K_PERCENT);}
             if(v->type==CHORUS || v->type==FLANGE || v->type==PHASER || v->type==TREMOLO) {
-                K("LFO rate",aux?&song.return_release[r]:&slot->release,100,K_PERCENT);
+                out[n++]=(Knob){"LFO rate",aux?&song.return_release[r]:&slot->release,100,K_LFO_RATE,v->type};
             }
             if(v->type==COMP) {K("Makeup gain",&dyn->makeup,96,K_QUARTER_DB);K("Sidechain",&dyn->key,TRACKS,K_SIDECHAIN);
                 K("Key high-pass",&f->key_hp,100,K_KEY_HP);K("Listen to key",&f->key_listen,1,K_BOOL);}
@@ -257,6 +258,7 @@ void knob_text(Knob k,char *buf,int cap) {
     case K_FIELD: {Field fs[FIELD_CAPACITY];fields(fs);value_text(buf,cap,fs[k.index]);return;}
     case K_EFFECT: snprintf(buf,cap,"%s",device_label(v,ui.page==SENDS?ui.rack:-1));return;
     case K_BAND: snprintf(buf,cap,"%d / 4",ui.band+1);return;
+    case K_LFO_RATE: snprintf(buf,cap,"%.2f Hz",modulation_hz(k.index,v));return;
     case K_MS: snprintf(buf,cap,"%d ms",v);return;
     case K_BAND_FREQ: snprintf(buf,cap,"%.0f Hz",30*pow(600,v*.01));return;
     case K_BAND_GAIN: snprintf(buf,cap,"%+d dB",v-18);return;

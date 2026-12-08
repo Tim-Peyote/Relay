@@ -416,6 +416,7 @@ int main(int argc, char **argv) {
         extern int midi_loopback_check(void);
         return midi_loopback_check() ? 0 : 2;
     }
+    if(argc==2 && !strcmp(argv[1],"--voice-comparison")) {extern int voice_comparison(void);return voice_comparison()?0:2;}
     if(argc==3 && !strcmp(argv[1],"--character-demo")) {extern int character_demo(const char *);return character_demo(argv[2])?0:2;}
     if(argc==4 && !strcmp(argv[1],"--render-user")) return render_user_file(argv[2],argv[3])?0:2;
     if (argc==2 && !strcmp(argv[1],"--make-previews")) return make_factory_cues()?0:2;
