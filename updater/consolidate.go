@@ -112,12 +112,12 @@ func consolidate() error {
 // Only retire known factory bytes. An edited copy, or a program in the user
 // library with the same name, can still be opened after the update.
 func removeRetiredContent() error {
-	// Only replace an unchanged local alpha 28 demo once its successor exists.
-	for name, hash := range map[string]string{
-		"Confusion.rly":        "d74ee250c93bf46e5dd4959234281cbe18ae6d7ea4151dc606d0ce47b76ef0af",
-		"Control.rly":          "1df33fc1d723a53b8a797c3ef80409984037baa4f6b9a33d6a78aed7e7122c04",
-		"Show Me Love.rly":     "c3a384bfcc3992d8c3680afc2fc3e79ec13c5636331263055e9c6acd3c7321d8",
-		"The Logical Song.rly": "9c4c42aab17b2ba2ef490bb986635d51433c1d0d40b4c3edeccd1423e5983e20",
+	// Only retire unedited copies after installing their packaged successors.
+	for name, hashes := range map[string][]string{
+		"Confusion.rly":        {"d74ee250c93bf46e5dd4959234281cbe18ae6d7ea4151dc606d0ce47b76ef0af", "d1c5a6e83dc13b6f11e8f9f3bb598df64872997d025d2133e0cddede9d2e34df", "1be4d6384a0a05ebf66f3c50335e25807de0a6d38ac00f6b78d3bb2b4f5e1376"},
+		"Control.rly":          {"1df33fc1d723a53b8a797c3ef80409984037baa4f6b9a33d6a78aed7e7122c04", "50e398cce9715d959d6699fb1fc3d2798cb07d83daaabf8cea83d4bf13256ae1", "07b2a2a4319e7157b3a72cd52fd3d5ec42af81bb9c2966f316ce3f147ae9a254"},
+		"Show Me Love.rly":     {"c3a384bfcc3992d8c3680afc2fc3e79ec13c5636331263055e9c6acd3c7321d8", "9ae9c1e844f1b05a9e22e88a11e75f3bf63375aa98f48b0efe9d74ad0242a32f", "e8c0a9f1a10fd45acf587d397ecebe89b1c147dfd411a046d94d13a3c05c9223"},
+		"The Logical Song.rly": {"9c4c42aab17b2ba2ef490bb986635d51433c1d0d40b4c3edeccd1423e5983e20", "2ff351ae7536d837424581de392f4676148af50f86b7f8450f07669080768ede", "6fafb6819d6551eece1b8a568b3517e42868500f32fff12eca091ac39b3f3c5d"},
 	} {
 		st, err := os.Stat(filepath.Join("factory", "sessions", name))
 		if os.IsNotExist(err) {
@@ -127,7 +127,7 @@ func removeRetiredContent() error {
 			return err
 		}
 		if st.Mode().IsRegular() {
-			if err := removeFactoryFiles(filepath.Join("projects", "demos"), map[string][]string{name: {hash}}); err != nil {
+			if err := removeFactoryFiles(filepath.Join("projects", "demos"), map[string][]string{name: hashes}); err != nil {
 				return err
 			}
 		}

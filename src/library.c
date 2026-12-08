@@ -137,6 +137,30 @@ static int demo_candidate(const struct dirent *entry) {
     return entry->d_name[0]!='.' && ends(entry->d_name,".rly") &&
            (entry->d_type==DT_REG || entry->d_type==DT_UNKNOWN);
 }
+/* Older installers wrote factory arrangements to the user demo folder. The
+   project header carries the payload checksum, which changes on a normal save.
+   Selection is read-only, including during a trial boot before consolidation. */
+static int previous_factory_demo(const char *name) {
+    static const struct {const char *name; uint32_t checksums[3];} copies[]={
+        {"Confusion.rly", {0x5b5180adu, 0x70cfb290u, 0xabe51c07u}},
+        {"Control.rly", {0xf2c74c92u, 0xebc5497bu, 0x4541caabu}},
+        {"Show Me Love.rly", {0x6d0c4df4u, 0xf524d73du, 0x88c10129u}},
+        {"The Logical Song.rly", {0x0ebea594u, 0x2811cbc4u, 0x9aa59d92u}},
+    };
+    for(size_t i=0;i<sizeof copies/sizeof copies[0];i++) {
+        if(strcmp(name,copies[i].name)) continue;
+        char path[512], tag[8];
+        uint32_t hash;
+        snprintf(path,sizeof path,"projects/demos/%s",name);
+        FILE *f=fopen(path,"rb");
+        if(!f) return 0;
+        int valid_header=fread(tag,1,8,f)==8 && !memcmp(tag,"RELAY",5) && fread(&hash,4,1,f)==1;
+        fclose(f);
+        if(valid_header && hash)
+            for(size_t j=0;j<3;j++) if(hash==copies[i].checksums[j]) return 1;
+    }
+    return 0;
+}
 static void scan_demo_folder(const char *folder,int factory) {
     struct dirent **list=NULL;
     int count=scandir(folder,&list,demo_candidate,alphasort);
@@ -149,7 +173,11 @@ static void scan_demo_folder(const char *folder,int factory) {
         if(grown) {
             char path[4096];struct stat st;
             int duplicate=0;
-            for(int j=0;j<prior;j++) if(!strcmp(demo_files[j].file,entry->d_name)) {duplicate=1;break;}
+            for(int j=0;j<prior;j++) if(!strcmp(demo_files[j].file,entry->d_name)) {
+                if(factory && previous_factory_demo(entry->d_name)) demo_files[j].factory=1;
+                duplicate=1;
+                break;
+            }
             int n=snprintf(path,sizeof path,"%s/%s",folder,entry->d_name);
             if(!duplicate && n>0 && (size_t)n<sizeof path &&
                (entry->d_type==DT_REG || (!stat(path,&st) && S_ISREG(st.st_mode)))) {
