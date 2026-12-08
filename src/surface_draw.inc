@@ -327,7 +327,7 @@ int surface_render_check(int width,int height,int dual) {
         SDL_TouchFingerEvent tap={.type=SDL_FINGERDOWN,.touchId=7,.fingerId=27,
             .x=(target.x+target.w*.5f)/1024.f,.y=.5f+.5f*(target.y+target.h*.5f)/768.f};
         handle_surface_event(&tap);tap.type=SDL_FINGERUP;handle_surface_event(&tap);
-        if(ui.homecat!=HOME_DEMOS || home_count()!=DEMO_COUNT+local_demo_count)ok=layout_mismatch(__LINE__);
+        if(ui.homecat!=HOME_DEMOS || home_count()!=local_demo_count)ok=layout_mismatch(__LINE__);
         draw(&meter);draw_touch_window(&meter);
         if(!capture_layout(top,"dual-project-library"))ok=layout_mismatch(__LINE__);
         tap.x=.84f;tap.y=.5f+.5f*61/767.f;tap.type=SDL_FINGERDOWN;handle_surface_event(&tap);

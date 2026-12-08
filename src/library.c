@@ -159,12 +159,11 @@ void refresh_local_demos(void) {
     free(list);
 }
 DemoInfo library_demo_info(int index) {
-    if(index>=local_demo_count) return demos[index-local_demo_count];
+    if(index<0 || index>=local_demo_count) return (DemoInfo){"","",0};
     return (DemoInfo){demo_files[index].title,"Local demo",0};
 }
 const char *library_demo_path(int index,char *buf,size_t cap) {
-    if(index<0 || index>=local_demo_count+DEMO_COUNT) return NULL;
-    if(index>=local_demo_count) return factory_demo_path(index-local_demo_count,buf,cap);
+    if(index<0 || index>=local_demo_count) return NULL;
     int n=snprintf(buf,cap,"projects/demos/%s",demo_files[index].file);
     return n>=0 && (size_t)n<cap?buf:NULL;
 }

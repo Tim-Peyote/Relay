@@ -162,7 +162,7 @@ static void open_primary(int source,int index,const char *path,const char *title
 int home_demo_index(void) {return 1+project_count+has_drafts+has_deleted;}
 int home_settings_index(void) {return home_demo_index()+1;}
 int home_count(void) {
-    if(ui.homecat==HOME_DEMOS) return local_demo_count+DEMO_COUNT;
+    if(ui.homecat==HOME_DEMOS) return local_demo_count;
     if(ui.homecat==HOME_NEW) return 2;
     if(ui.cue_library) return 2+project_count+!!deck_previous();
     return home_settings_index()+2;
@@ -173,10 +173,11 @@ void home_pick(int category,int position,int open_selection) {
     }
     if(ui.homecat!=category || ui.homepos!=position) overwrite_guard=0;
     ui.homecat=category;
-    ui.homepos=bound(position,0,home_count()-1);
+    ui.homepos=bound(position,0,home_count()>0?home_count()-1:0);
     if(open_selection) stage_input(A);
 }
 static void choose(int k) {
+    if(ui.homecat==HOME_DEMOS && !local_demo_count) return;
     if (ui.cue_library) {
         if(ui.homecat==HOME_DEMOS) {
             if(device) start_cue_load(-1,NULL,ui.homepos);
@@ -234,7 +235,7 @@ static void choose(int k) {
 static void home_input(int k) {
     if (k != A)
         overwrite_guard = 0;
-    int last=home_count()-1;
+    int last=home_count()>0?home_count()-1:0;
     if(k==SELECT && !ui.cue_library) {settings_open();return;}
     if (k == UP || k == DOWN || k == L || k == R) {
         int delta = k == L ? -7 : k == R ? 7 : k == DOWN ? 1 : -1;

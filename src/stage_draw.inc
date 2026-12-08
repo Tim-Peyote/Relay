@@ -99,6 +99,11 @@ static void home_draw(const Meter *m) {
         if (sel)
             label(473, y + 11, 1, INK, ">");
     }
+    if(show_demos && !count) {
+        label_raw(29,220,1,MUTED,"projects/demos/*.rly");
+        label(29,700,1,TEXT,"B   Projects");
+        return;
+    }
     int idx = ui.homepos;
     Color accent = CORAL;
     if(!ui.homecat && idx>0 && idx<=project_count) {
@@ -127,7 +132,7 @@ static void home_draw(const Meter *m) {
         txt(561, 501, 1, MUTED, "%.20s", deck_previous());
         label(561, 550, 0, CORAL, "Includes live edits");
     } else if (idx==home_demo_index() && !ui.cue_library) {
-        txt(561,501,0,MUTED,"%d",DEMO_COUNT+local_demo_count);
+        txt(561,501,0,MUTED,"%d",local_demo_count);
     } else if (idx==home_settings_index() && !ui.cue_library) {
         label(561,501,0,MUTED,"Theme, language and updates");
         label_raw(561,550,1,accent,"Relay " RELAY_BUILD);
