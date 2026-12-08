@@ -1168,6 +1168,14 @@ int demo_check(int full) {
         for(int i=0;i<song.order_length;i++) {total+=song.bars[i];if(i<4) before+=song.bars[i];}
         double bar=(double)SR*240/song.bpm;
         int first=lround(bar*before),last=lround(bar*(before+4)),end=lround(bar*total);
+        /* The listening reel takes four bars from the reprise. Keep bus
+           metering on the first chorus so level checks remain comparable. */
+        int reprise_bar=0;
+        for(int i=0;i<6 && i<song.order_length;i++) reprise_bar+=song.bars[i];
+        if(song.order_length>6 && song.bars[6]>4) reprise_bar+=song.bars[6]-4;
+        if(reprise_bar+4>total) reprise_bar=total>4?total-4:0;
+        int listen_start=full?0:lround(bar*reprise_bar);
+        int listen_end=full?end:lround(bar*(reprise_bar+4));
         uint32_t sections=0;double peak=0,energy[32]={0},bass_reduction=1,master_reduction=1;
         /* Measure A and B at the actual post-effect mixer taps over the
            first and second halves of the chorus. Compare each to that mix. */
@@ -1198,7 +1206,7 @@ int demo_check(int full) {
                 double x=block[j];if(!isfinite(x)) {ok=0;break;}
                 energy[m.order_pos]+=x*x;peak=fmax(peak,fabs(x));
             }
-            int start=full?0:first,stop=full?end:last;
+            int start=listen_start,stop=listen_end;
             int from=bound(start-frame,0,n),to=bound(stop-frame,0,n);
             for(int j=from;j<to;j++) {
                 float gain=fminf(1.f,fminf((frame+j-start)/480.f,(stop-frame-j-1)/1440.f));
