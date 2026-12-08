@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.16)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.17)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -20,16 +20,16 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 
 ## Play the demo projects
 
-Open **Projects → Demos**, choose a title and press START. Each of the six factory sets has seven editable tracks and six chained scenes. Local arrangements saved as .rly files in `projects/demos/` appear first in the same chooser. Save from **Project** to keep an editable copy. Each factory set has its own master EQ and stereo bus compressor. Open **Sends** to hear how the echo and reverb returns fit the arrangement. **New project → Empty Session** opens a blank set. **My templates** holds your saved setups. [Listen to four bars from each demo](../preview/demo-reel.wav)
+Open **Projects → Demos**, choose a title and press START. Each factory set has eight editable sections. Select a scene to inspect its drum fills, note lengths and chord voicings. Local arrangements saved as .rly files in `projects/demos/` appear first in the same chooser. Save from **Project** to keep an editable copy. Each factory set has its own master EQ and stereo bus compressor. Open **Sends** to hear how the echo and reverb returns fit the arrangement. **New project → Empty Session** opens a blank set. **My templates** holds your saved setups. [Listen to four bars from each demo](../preview/demo-reel.wav)
 
 | Project | Tempo | Inside the session |
 | --- | ---: | --- |
-| [Redline Ritual](../preview/demos/redline-ritual.m4a) | 142 | A darker opening acid patch gives way to accented slides and a two-call oscillator hook. Short M1 piano stabs and rim throws feed a dotted dub echo behind the dedicated TB-303 and a Minimoog reply. |
-| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 94 | FM tines and Linn drums under an F-sharp minor brass hook. A Minimoog plays the motor bass. The Prophet lead trades phrases with the JUNO-60 strings. |
-| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 126 | Minimoog pedal bass and a 707 back a hard-synced Jupiter-8. A high-passed JP-8000 answers the sync riff as the gated snare rings into the drop. |
-| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 168 | An original stereo break cut into sixteen slices, ghost-snare doubles, centred Reese, FM keys, D-50 bell and JX-8P strings. An eighth-note throw answers the backbeat. |
-| [Latchkey](../preview/demos/latchkey.m4a) | 146 | Seven Chip patches play a pitched triangle kick, LFSR snare and hat, triangle bass, pulse arpeggio, melody and counterline. Independent pulse widths give the lead and counterline different movement. The reply returns as a pickup to the last chorus. |
-| [Last Lift](../preview/demos/last-lift.m4a) | 124 | A 36-bar house set for layered organ bass and piano stabs. D-50 bells and offbeat OB-6 strings leave space for the organ. Clap and hats share a plate, and syncopated keys feed a tape echo. |
+| [Redline Ritual](../preview/demos/redline-ritual.m4a) | 138 | A syncopated G Phrygian acid line leaves gaps for dub piano. A half-time section sets up its final octave answer. |
+| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 102 | Electric piano moves between E major and C-sharp minor. The brass chorus returns over a new JUNO counterline. |
+| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 132 | A three-hit F minor sync riff drives the chase. The second subject moves above the pedal before a two-bar coda. |
+| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 170 | A sliced jungle break plays against ghost notes and a half-time middle. A separate 707 reinforces the last chorus under electric piano ninths. |
+| [Latchkey](../preview/demos/latchkey.m4a) | 152 | Two pulse voices trade a D minor melody over triangle bass and noise percussion. The high variation leads to a short cadence. |
+| [Last Lift](../preview/demos/last-lift.m4a) | 125 | Organ bass anticipates a four-chord turnaround. Offbeat piano and a bell answer trade places across the bridge and final chorus. |
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
@@ -117,7 +117,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.16/Relay-021-alpha16-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.17/Relay-021-alpha17-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

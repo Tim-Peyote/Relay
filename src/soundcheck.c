@@ -1056,7 +1056,7 @@ int demo_check(int full) {
         for(int i=0;i<song.order_length;i++) {total+=song.bars[i];if(i<4) before+=song.bars[i];}
         double bar=(double)SR*240/song.bpm;
         int first=lround(bar*before),last=lround(bar*(before+4)),end=lround(bar*total);
-        int sections=0;double peak=0,energy[6]={0},bass_reduction=1,master_reduction=1;
+        uint32_t sections=0;double peak=0,energy[32]={0},bass_reduction=1,master_reduction=1;
         /* Measure A and B at the actual post-effect mixer taps over the
            first and second halves of the chorus. Compare each to that mix. */
         int split=lround(bar*(before+2)),tap=-1,frames[2]={0};
@@ -1077,8 +1077,8 @@ int demo_check(int full) {
                 for(int j=0;j<2*n;j++) full_energy[tap]+=(double)block[j]*block[j];
             }
             Meter m;meters(&m);
-            if(m.order_pos<0 || m.order_pos>=6) {ok=0;break;}
-            sections|=1<<m.order_pos;
+            if(m.order_pos<0 || m.order_pos>=song.order_length) {ok=0;break;}
+            sections|=UINT32_C(1)<<m.order_pos;
             master_reduction=fmin(master_reduction,m.rack_reduction[TRACKS][1]);
             if(m.order_pos==4) bass_reduction=fmin(bass_reduction,m.rack_reduction[2][0]);
             for(int j=0;j<2*n;j++) {
@@ -1100,10 +1100,11 @@ int demo_check(int full) {
             printf("RETURN %s / %c / %.2f dB relative to mix\n",song.name,'A'+b,10*log10(fmax(1e-12,ratio)));
             if(ratio<.00006 || ratio>.8) ok=0;
         }
-        for(int i=0;i<6;i++) if(energy[i]<.0001*bar*song.bars[i]) ok=0;
+        for(int i=0;i<song.order_length;i++) if(energy[i]<.0001*bar*song.bars[i]) ok=0;
         printf("KEY %s / bass detector / %.2f dB\n",song.name,20*log10(fmax(1e-8,bass_reduction)));
         printf("MASTER %s / bus compressor %.2f dB\n",song.name,20*log10(fmax(1e-8,master_reduction)));
-        if(sections!=63 || peak>.999 || peak<.08 || bass_reduction>.985 || bass_reduction<.10) ok=0;
+        uint32_t expected=UINT32_MAX>>(32-song.order_length);
+        if(sections!=expected || peak>.999 || peak<.08 || bass_reduction>.985 || bass_reduction<.10) ok=0;
         printf("DEMO %s / %d BPM / %d bars / scenes %02x / peak %.2f dBFS / %s\n",
                song.name,song.bpm,total,sections,20*log10(fmax(peak,.00001)),ok?"PASS":"FAIL");
         if(full && strncmp(record_stop(),"recordings/",11)) ok=0;
@@ -1157,13 +1158,16 @@ int demo_stems_check(void) {
     for(int id=0;ok && id<DEMO_COUNT;id++) {
         stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);home_pick(HOME_DEMOS,local_demo_count+id,1);
         if(ui.modal!=NONE || strcmp(song.name,demos[id].name)) {ok=0;break;}
+        uint8_t order[32];
+        int count=song.order_length;
+        memcpy(order,song.order,sizeof order);
         for(int t=0;t<TRACKS && song.lane_name[t][0];t++) {
-            int sc=4;
-            if(!song.clip[sc][t].length) {
-                for(sc=0;sc<6 && !song.clip[sc][t].length;sc++) {}
+            int pos=count>4?4:0;
+            if(!song.clip[order[pos]][t].length) {
+                for(pos=0;pos<count && !song.clip[order[pos]][t].length;pos++) {}
             }
-            if(sc==6) {ok=0;break;}
-            song.order[0]=sc;song.order_length=1;
+            if(pos==count) {ok=0;break;}
+            song.order[0]=order[pos];song.order_length=1;
             reset_transport();reset_master_history();
             if(!resample_begin(1+t,deck_id())) {ok=0;break;}
             transport();
