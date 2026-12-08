@@ -29,7 +29,7 @@ static void starter_levels(Project *p) {
         [SAMPLE]=60,[DX]=48,[VECTOR]=60,[KIT]=54,[GRANULAR]=61,[CHIP]=56,[LADDER]=55
     };
     for(int id=0;id<PATCHES;id++) if(patch_preset(p,id)<0)
-        p->output_trim[id]=level[p->patch[id].type];
+        p->output_trim[id]=level[p->patch[id].type]?level[p->patch[id].type]:48;
 }
 
 void new_empty_project(Project *p) {

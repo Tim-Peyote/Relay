@@ -1,3 +1,5 @@
+#include "native_instruments.h"
+#include "native_pcm.h"
 #include "settings.h"
 #include "handheld.h"
 #include "live_surface.h"
@@ -139,6 +141,7 @@ static int checks(void) {
                 peak = fmaxf(peak, fabsf(buf[i]));
             }
         }
+        if(peak<=.001f) fprintf(stderr,"Silent default voice: %s\n",engines[k]);
         REQUIRE(peak > .001f);
     }
     blank(&song);
@@ -344,6 +347,20 @@ static int load_library(void *unused,SDL_atomic_t *phase) {
     return 1;
 }
 int main(int argc, char **argv) {
+    native_pcm_load();
+    if(argc>=3 && argc<=5 && !strcmp(argv[1],"--check-bank")) {
+        extern int bank_check(const char *,int,int);
+        return bank_check(argv[2],argc>=4?atoi(argv[3]):-1,argc==5?bound(atoi(argv[4]),0,120):60)?0:2;
+    }
+    if(argc==3 && !strcmp(argv[1],"--list-bank")) {
+        NativeBank bank={0};
+        if(!native_bank_read(&bank,argv[2])) {fprintf(stderr,"Unsupported bank format\n");return 2;}
+        for(int i=0;i<bank.count;i++) {
+            BankProgram *v=&bank.programs[i];
+            printf("%s\t%d\t%s\t%s\n",native_model_name(v->model),v->slot,v->name,native_playable(v)?"playable":"catalog only");
+        }
+        native_bank_close(&bank);return 0;
+    }
     settings_boot_init();
     handheld_init();
     if(argc==2 && !strcmp(argv[1],"--device-info")) {

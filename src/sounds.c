@@ -57,7 +57,7 @@ void sound_defaults(Project *p) {
         d[155] = 63;
     }
 }
-static void sanitize(uint8_t *d) {
+void sanitize_dx(uint8_t *d) {
     for (int j = 0; j < 6; j++) {
         uint8_t *o = d + j * 21;
         const int max[] = {99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 3, 3, 7, 3, 7, 99, 1, 31, 99, 14};
@@ -99,7 +99,7 @@ int sounds_ok(const Project *p) {
         const Sound *s = &p->sound[k];
         uint8_t test[156];
         memcpy(test, s->dx, 156);
-        sanitize(test);
+        sanitize_dx(test);
         if (memcmp(test, s->dx, 156))
             return 0;
         if (s->unison < 1 || s->unison > 4 || s->detune > 100 || s->blend > 100 || s->warp > 100 ||
@@ -143,7 +143,7 @@ int dx_from_file(Sound *s, const char *file, int index) {
         memcpy(s->dx, buf + 6, 155);
         s->dx[155] = 63;
     }
-    sanitize(s->dx);
+    sanitize_dx(s->dx);
     return 1;
 }
 int wave_from_file(WaveBank *w, const char *file) {

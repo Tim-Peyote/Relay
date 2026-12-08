@@ -3,7 +3,8 @@
 #include <stdint.h>
 #include <stddef.h>
 enum { TRACKS = 12, SCENES = 24, STEPS = 128, PATCHES = 32, SR = 48000, POLY = 4, FACTORY_SOURCES = 8, BANK = 8192 };
-enum { ANALOG, FM, WAVE, PLUCK, KICK, SNARE, HAT, SAMPLE, DX, VECTOR, KIT, GRANULAR, CHIP, LADDER, ENGINES };
+enum { ANALOG, FM, WAVE, PLUCK, KICK, SNARE, HAT, SAMPLE, DX, VECTOR, KIT, GRANULAR, CHIP, LADDER, PCM_KEYS, JUNO, PROPHET, OB_SIX, JUNO60, JX8P, JP8000, JUPITER, D50, BASS303, MINID, ENGINES };
+static inline int ladder_model(int type) {return type==LADDER || type==BASS303 || type==MINID;}
 enum { BYPASS, DRIVE, CRUSH, LOWPASS, HIGHPASS, CHORUS, COMP, ECHO, FLANGE, PHASER, TREMOLO, FOLD, RINGMOD, GATEFX, DIFFUSER, FXCOUNT };
 enum { MONO, STEREO, PING, TAPE, MULTI, REVERSE, DUB, DUAL, DUCK, DIFFUSE, GRAINS, SHIMMER, DELAYS };
 extern const char *const engines[], *const fxnames[], *const delaynames[];
@@ -47,7 +48,10 @@ typedef struct {
 enum { WTFRAMES = 16, WTSIZE = 256 };
 typedef struct {
     uint8_t frames;
-    uint8_t pcm[WTFRAMES][WTSIZE][2];
+    union {
+        uint8_t pcm[WTFRAMES][WTSIZE][2];
+        struct { uint8_t data[1024]; char name[24]; uint8_t tag[4]; } native;
+    };
     char name[18];
 } WaveBank;
 typedef struct {
@@ -262,10 +266,12 @@ int preset_by_name(const char *name);
 void load_preset(Project *p, int patch, int preset);
 void studio_defaults(Project *p);
 void sound_defaults(Project *p);
+void native_init_patch(Project *p,int id,int variant,const char *name);
+const char *native_patch_name(const Project *p,int id);
 int sounds_ok(const Project *p);
 void new_empty_project(Project *p);
 void clear_performance(Project *p);
-enum { DEMO_CHIP=4, DEMO_COUNT };
+enum { DEMO_CHIP=4, DEMO_HOUSE, DEMO_COUNT };
 typedef struct {const char *name,*genre;int bpm;} DemoInfo;
 extern const DemoInfo demos[DEMO_COUNT];
 int make_demo(Project *p,int index);
@@ -273,6 +279,7 @@ void dx_init(void);
 void dx_trigger(int id,const unsigned char *p,int n,int vel,uint64_t frame);
 void dx_refresh(int id,const unsigned char *p);
 float dx_sample(int id,int held,int32_t bend);
+void sanitize_dx(uint8_t *d);
 void dx_unpack(const unsigned char *p, unsigned char *dst);
 void files_scan(void);
 extern int nsyx, nwave, npacks;

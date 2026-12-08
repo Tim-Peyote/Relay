@@ -17,7 +17,7 @@ int step_field_count(void) {
         int override=clip->steps[ui.row].patch;
         patch=override?override-1:clip->patch;
     }
-    return song.patch[patch].type==LADDER && song.articulation[patch].acid_wave?STEP_FIELDS:ACID_ACCENT;
+    return ladder_model(song.patch[patch].type) && song.articulation[patch].acid_wave?STEP_FIELDS:ACID_ACCENT;
 }
 static Event clipboard;
 static int copied;

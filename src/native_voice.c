@@ -1,0 +1,325 @@
+#include "native_voice.h"
+#include "native_bank.h"
+#include <math.h>
+#include <string.h>
+extern const int16_t relay_keys_pcm[];
+static float clip(float x,float low,float high) {return fminf(high,fmaxf(low,x));}
+static float unit(int v) {return clip(v/127.f,0,1);}
+static float pole_time(int setting) {
+    return 1.f-expf(-1.f/(SR*(.001f*exp2f(setting*.099f))));
+}
+static void envelope(float *eg,int a,int d,int s,int r) {
+    eg[0]=pole_time(a);eg[1]=pole_time(d);eg[2]=unit(s);eg[3]=pole_time(r);
+}
+static float advance(float *level,int *stage,const float *eg,int gate) {
+    if(!gate) *stage=2;
+    if(*stage==0) {
+        *level+=eg[0]*(1.1f-*level);
+        if(*level>=1.f){*level=1;*stage=1;}
+    } else *level+=(*stage==1?eg[1]:eg[3])*((*stage==1?eg[2]:0)-*level);
+    return *level;
+}
+static float tick(float p,float d) {p+=d;return p-floorf(p);}
+static float edge(float x,float d) {
+    if(x<d){x/=d;return 2*x-x*x-1;}
+    if(x>1-d){x=(x-1)/d;return x*x+2*x+1;}
+    return 0;
+}
+static float osc(float p,float d,float width,int mask) {
+    float x=0;
+    if(mask&1) x+=2*p-1-edge(p,d);
+    if(mask&2) {
+        float e=p-width;if(e<0)e++;
+        x+=(p<width?1.f:-1.f)+edge(p,d)-edge(e,d);
+    }
+    if(mask&4) x+=1-4*fabsf(p-.5f);
+    return x;
+}
+/* M1 EG stages are attack, decay to breakpoint, slope to sustain and
+   release. The slope can rise again after a descending segment. */
+typedef __typeof__(((NativeVoice *)0)->vda[0]) LayerEnvelope;
+static void pcm_envelope(LayerEnvelope *e,const uint8_t *d,int bipolar,float scale) {
+    for(int i=0;i<4;i++) {
+        int time=d[i*2];float seconds=.002f*exp2f(.133f*clip(time*scale,0,110));
+        e->slope[i]=1.f-expf(-5.f/(SR*seconds));
+        e->target[i]=i==3?(bipolar?(int8_t)d[7]/99.f:0):(bipolar?(int8_t)d[1+2*i]:d[1+2*i])/99.f;
+    }
+}
+static float layer_step(LayerEnvelope *e,int gate) {
+    if(!gate) e->stage=3;
+    int stage=e->stage;
+    float diff=e->target[stage]-e->level;e->level+=e->slope[stage]*diff;
+    if(stage<2 && fabsf(diff)<.002f) {e->level=e->target[stage];e->stage++;}
+    return e->level;
+}
+static void prepare_pcm(NativeVoice *v,const uint8_t *d,int key,float velocity,int start) {
+    v->pcm_hold=!!(d[11]&2);v->drum_pan=0;
+    static const int periods[]={367,183,92,46,23}, offsets[]={0,132120,198000,231120,247680};
+    for(int i=0;i<2;i++) {
+        const uint8_t *env=d+40*i;
+        int source=d[12+2*i];v->source[i]=source;
+        v->layer_level[i]=(i && d[10]!=1)?0:clip(env[86]/99.f,0,1);
+        int target=key+12*(int8_t)d[13+2*i]+(i?(int8_t)d[16]:0);
+        float cents=i?(int8_t)d[17]:0;
+        /* NT multisounds keep a fixed pitch across the keyboard. */
+        static const uint8_t fixed[100]={[24]=1,[43]=1,[47]=1,[49]=1,[53]=1,[55]=1,
+            [57]=1,[59]=1,[62]=1,[65]=1,[67]=1,[68]=1,[75]=1,[76]=1};
+        if(source<100 && fixed[source]) target+=60-key;
+        int zone=(int)clip(floorf((target-36+6)/12.f),0,4);
+        v->period[i]=periods[zone];v->offset[i]=source==0?255960+96000*zone:offsets[zone];
+        v->length[i]=source==0?96000:periods[zone]*360;
+        v->pitch[i]=440.f/SR*exp2f((target-69+cents*.01f)/12.f);
+        v->external[i]=native_pcm_source(BANK_M1,source);
+        const NativePCM *wave=v->external[i];
+        v->rate[i]=wave?(float)wave->rate/SR*exp2f((target-(int)wave->root+cents*.01f-wave->fine)/12.f):v->pitch[i]*v->period[i];
+        v->layer_base[i]=clip((env[71]+(key-(int)env[72])*(int8_t)env[73]*.01f)/99.f,0,1);
+        v->layer_depth[i]=env[74]/99.f*clip(1+(velocity-1)*(int8_t)env[77]/99.f,0,2);
+        pcm_envelope(&v->vdf[i],env+78,1,1);
+        pcm_envelope(&v->vda[i],env+92,0,1);
+        v->layer_level[i]*=clip(1+(velocity-1)*(int8_t)env[89]*.01f,0,1.8f);
+        if(d[10]==2 && !i) {
+            const uint8_t *best=NULL;
+            for(int j=0;j<30;j++) {
+                const uint8_t *r=d+143+7*j;
+                if(r[0] && r[1]>=key && (!best || r[1]<best[1])) best=r;
+            }
+            if(!best || !(v->external[i]=native_pcm_source(PCM_M1_DRUM,best[0]))) v->layer_level[i]=0;
+            else {
+                float tune=(int8_t)best[3]*.1f+key-best[1];
+                v->rate[i]=v->external[i]->rate/(float)SR*exp2f(tune/12);
+                v->layer_level[i]*=exp2f((int8_t)best[4]*.035f);
+                v->vda[i].slope[2]*=exp2f(-(int8_t)best[5]*.04f);
+                v->drum_pan=best[2]<=10?(5-(int)best[2])*.2f:0;
+            }
+        }
+        if(start) v->delay[i]=i?(int)(.0002f*d[18]*d[18]*SR):0;
+    }
+}
+#include "roland_voice.inc"
+void native_prepare(NativeVoice *v,const Project *p,int id,int key,float velocity,int start,unsigned seed) {
+    int type=p->patch[id].type;
+    const uint8_t *d=p->sound[id].osc[0].native.data;
+    static const uint8_t initial_pcm[143]={[12]=6,[71]=99,[86]=99,[93]=99,[95]=99,[97]=99,[98]=20};
+    static const uint8_t initial_j[19]={[5]=100,[10]=110,[13]=120,[16]=50,[17]=24};
+    static const uint8_t initial_ob[128]={[0]=24,[1]=24,[2]=127,[3]=127,[7]=110,[12]=1,[19]=145,[27]=110,[29]=128,[31]=127,[40]=120};
+    static const uint8_t initial_p[133]={[0]=24,[1]=24,[3]=1,[12]=1,[14]=110,[17]=110,[48]=120,[51]=1};
+    if(memcmp(p->sound[id].osc[0].native.tag,"RBN1",4)) d=type==PCM_KEYS?initial_pcm:(type==JUNO || type==JUNO60)?initial_j:type==OB_SIX?initial_ob:initial_p;
+    int juno=type==JUNO || type==JUNO60;
+    v->type=type;
+    if(start) {v->noise_state=seed|1;v->phase[1]=type==PROPHET?(seed&65535)/65536.f:0;}
+    if(type==PCM_KEYS) {prepare_pcm(v,d,key,velocity,start);return;}
+    float hz=440.f*exp2f((key-69)/12.f);
+    static const uint8_t init_jx[59]={[11]=32,[12]=32,[13]=64,[16]=32,[17]=32,[19]=64,[20]=64,[28]=113,[34]=105,[41]=120,[54]=117};
+    static const uint8_t init_jp[239]={[25]=64,[27]=64,[31]=57,[32]=86,[35]=25,[36]=50,[39]=2,[40]=1,[41]=107,[44]=64,[46]=64,[51]=119,[52]=64,[56]=119,[59]=64,[60]=64,[73]=2};
+    static const uint8_t init_jup[61]={[16]=2,[17]=1,[18]=128,[19]=128,[20]=1,[23]=225,[28]=220,[31]=220,[35]=220,[48]=1};
+    static const uint8_t init_la[448]={[0]=24,[1]=50,[2]=11,[6]=1,[8]=50,[13]=92,[35]=98,[36]=50,[44]=100,[45]=100,[46]=100,[47]=100,[174]=1,[406]=24,[407]=24,[408]=50,[409]=50,[416]=100,[417]=50};
+    if(type>=JX8P && memcmp(p->sound[id].osc[0].native.tag,"RBN1",4))
+        d=type==JP8000?init_jp:type==JX8P?init_jx:type==JUPITER?init_jup:init_la;
+    if(type==JP8000) {prepare_jp(v,d,hz,key,start,seed);return;}
+    if(type==JX8P) {prepare_jx(v,d,hz,key,velocity);return;}
+    if(type==JUPITER) {prepare_jupiter(v,d,hz,key);return;}
+    if(type==D50) {prepare_la(v,d,key,velocity);return;}
+    if(juno) {
+        unsigned sw=d[16],mode=d[17];
+        v->pitch[0]=hz/SR*(sw&1?.5f:sw&4?2.f:1.f);
+        v->mask[0]=((sw>>4)&1)|(((sw>>3)&1)<<1);
+        v->mix[0]=.56f;v->sub=.65f*unit(d[15]);v->noise=.42f*unit(d[4]);
+        v->width[0]=.5f-(mode&1?.47f*unit(d[3]):0);v->pwm=mode&1?0:.46f*unit(d[3]);
+        v->flags=mode|((type==JUNO60 && d[18])?64:0);v->delta=(.08f+23.f*unit(d[0])*unit(d[0]))/SR;
+        v->fade=1.f/(1+SR*.00012f*d[1]*d[1]);
+        v->vibrato=.12f*unit(d[2]);v->filter_lfo=.75f*unit(d[8]);
+        v->cutoff=unit(d[5]);v->res=unit(d[6]);v->filter_env=(mode&2?-1:1)*unit(d[7]);
+        v->key_track=unit(d[9])*(key-60)/90.f;v->level=unit(d[10]);
+        int hp=3-((mode>>3)&3);
+        v->highpass_rate=hp<2?0:hp==2?.019f:.051f;
+        v->chorus=sw&32?0:sw&64?1:2;
+        envelope(v->filter_adsr,d[11],d[12],d[13],d[14]);
+        if(mode&4) envelope(v->amp_adsr,0,0,127,7);else memcpy(v->amp_adsr,v->filter_adsr,sizeof v->amp_adsr);
+    } else if(type==OB_SIX) {
+        v->pitch[0]=hz/SR*exp2f(((int)d[0]-24)/12.f);
+        v->pitch[1]=(d[12]?hz:261.6256f)/SR*exp2f(((int)d[1]-24+((int)d[2]-127)/254.f)/12.f)*(d[13]?.03125f:1);
+        for(int i=0;i<2;i++) {v->blend[i]=d[3+i]/255.f;v->width[i]=.04f+.92f*d[5+i]/255.f;v->mix[i]=.65f*unit(d[7+i]);}
+        v->sub=.5f*unit(d[9]);v->noise=.4f*unit(d[10]);v->cutoff=clip(d[19]/164.f,0,1);
+        v->res=unit(d[20]);v->key_track=clip(d[21]*.5f,0,1)*(key-60)/90.f;
+        v->filter_mode=d[26]?-1:unit(d[23]);v->filter_env=(d[29]/127.f-1)*(d[22]?velocity:1);
+        v->level=unit(d[27])*unit(d[31])*(d[43]?velocity:1);
+        v->flags=(!!d[11])|((!!d[79])<<1)|((!!d[81])<<2)|((!!d[82])<<3);
+        v->poly=(d[77]/127.f-1);v->poly_b=(d[78]/127.f-1);
+        v->delta=(.08f+23.f*unit(d[59])*unit(d[59]))/SR;v->vibrato=d[64]?unit(d[63])*.1f:0;
+        envelope(v->amp_adsr,d[36],d[38],d[40],d[42]);envelope(v->filter_adsr,d[35],d[37],d[39],d[41]);
+    } else {
+        v->pitch[0]=hz/SR*exp2f(((int)d[0]-24)/12.f);
+        float bhz=d[12]?hz:261.6256f;
+        v->pitch[1]=bhz/SR*exp2f(((int)d[1]-24+((int)d[2]-25)/50.f)/12.f)*(d[11]?.03125f:1);
+        v->mask[0]=(!!d[3])|((!!d[4])<<1);v->mask[1]=(!!d[5])|((!!d[7])<<1)|((!!d[6])<<2);
+        v->width[0]=.04f+.92f*unit(d[8]);v->width[1]=.04f+.92f*unit(d[9]);
+        v->mix[0]=.62f*unit(d[14]);v->mix[1]=.62f*unit(d[15]);v->noise=.5f*unit(d[16]);
+        v->cutoff=unit(d[17]);v->res=unit(d[18]);v->key_track=clip(d[19]*.5f,0,1)*(key-60)/90.f;
+        v->filter_env=unit(d[40])*(d[41]?velocity:1);v->level=d[42]?velocity:1;
+        v->poly=unit(d[32]);v->poly_b=unit(d[33]);v->drive=d[20]?.85f:1.32f;
+        v->flags=(!!d[10])|((!!d[34])<<1)|((!!d[35])<<2)|((!!d[36])<<3);
+        v->delta=(.1f+18.f*unit(d[21])*unit(d[21]))/SR;v->vibrato=d[27]?unit(d[22])*.09f:0;
+        envelope(v->amp_adsr,d[44],d[46],d[48],d[51]?d[50]:3);
+        envelope(v->filter_adsr,d[43],d[45],d[47],d[51]?d[49]:3);
+    }
+}
+static float pcm_frame(NativeVoice *v,float bend,int gate) {
+    float mix=0;
+    for(int i=0;i<2;i++) {
+        if(!v->layer_level[i]) continue;
+        if(v->delay[i]>0) {v->delay[i]--;continue;}
+        float x=0;
+        int source=v->source[i];double pos=v->read[i];
+        if(v->external[i]) {x=native_pcm_read(v->external[i],&v->read[i],v->rate[i]*bend);}
+        else if(source==6 || source==0) {
+            int k=(int)pos, len=v->length[i];
+            if(k>=len-1) {
+                if(source==0) continue;
+                int loop=v->period[i]*180;pos=len-1-loop+fmod(pos-(len-1),loop);k=(int)pos;
+            }
+            const int16_t *pcm=relay_keys_pcm+v->offset[i];
+            x=(pcm[k]+(pcm[k+1]-pcm[k])*(float)(pos-k))/32768.f;
+            v->read[i]=pos+v->rate[i]*bend;
+        } else {
+            float inc=clip(v->pitch[i]*bend,.00001f,.45f);
+            float ph=v->phase[i];v->phase[i]=tick(ph,inc);
+            x=source==99?sinf(6.2831853f*ph):osc(ph,inc,source==93?.25f:source==94?.1f:.5f,source==91?1:source==98?4:2);
+        }
+        float filter=layer_step(&v->vdf[i],gate);
+        if(!(v->ring_pos&15)) {
+            float dial=clip(v->layer_base[i]+v->layer_depth[i]*filter,0,1);
+            v->layer_cut[i]=1-expf(-6.2831853f*clip(90*exp2f(dial*7.7f),30,19000)/SR);
+        }
+        v->layer_state[i]+=v->layer_cut[i]*(x-v->layer_state[i]);
+        mix+=v->layer_state[i]*v->layer_level[i]*layer_step(&v->vda[i],gate);
+    }
+    v->ring_pos=(v->ring_pos+1)&511;return mix;
+}
+static float ob_wave(float phase,float increment,float width,float shape,int second) {
+    float saw=osc(phase,increment,width,1),pulse=osc(phase,increment,width,2);
+    if(!second) return saw+(pulse-saw)*shape;
+    if(shape>.5f) return saw+(pulse-saw)*(2*shape-1);
+    float tri=osc(phase,increment,width,4);
+    return tri+(saw-tri)*2*shape;
+}
+static float delay_tap(const float *line,int write,float lag) {
+    int n=(int)lag,a=(write-n)&511;
+    return line[a]+(line[(a-1)&511]-line[a])*(lag-n);
+}
+float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) {
+    if(v->type==PCM_KEYS) {
+        float mid=pcm_frame(v,bend,gate || v->pcm_hold);
+        *side=v->drum_pan*mid;return mid;
+    }
+    if(v->type==D50) return la_frame(v,bend,gate);
+    float env=advance(&v->amp_env,&v->amp_stage,v->amp_adsr,gate);
+    float fe=advance(&v->fenv,&v->filter_stage,v->filter_adsr,gate);
+    v->lfo=tick(v->lfo,v->delta);
+    float lfo=1-4*fabsf(v->lfo-.5f);
+    v->age=fminf(1,v->age+v->fade);
+    float d=clip(v->pitch[0]*bend*(1+v->vibrato*lfo*((v->type==JUNO || v->type==JUNO60)?v->age:1)),.00001f,.45f);
+    float x,p=v->phase[0],pole_mod=0;
+    if(v->type==JUNO || v->type==JUNO60) {
+        x=v->mix[0]*osc(p,d,clip(v->width[0]+v->pwm*((v->flags&64)?-fe:lfo),.025f,.975f),v->mask[0]);
+        x+=v->sub*osc(v->phase[1],d*.5f,.5f,2);
+        v->phase[1]=tick(v->phase[1],d*.5f);
+    } else if(v->type==JX8P || v->type==JP8000) {
+        float pe=advance(&v->pitch_env,&v->pitch_stage,v->pitch_coeff,gate);
+        if(v->lfo_shape==1) lfo=2*v->lfo-1;
+        if(v->lfo_shape==2) lfo=v->lfo<.5f?1:-1;
+        if(v->lfo_shape==3) {
+            if(v->lfo<v->delta || v->age<=v->fade) v->sub=(v->noise_state>>8)*(2.f/16777216)-1;
+            lfo=v->sub;
+        }
+        float mod=lfo*v->age;
+        d=clip(d*(1+v->osc_lfo[0]*mod+v->osc_env[0]*pe),.00001f,.45f);
+        float bstep=clip(v->pitch[1]*bend*(1+v->osc_lfo[1]*mod+v->osc_env[1]*pe),.00001f,.45f);
+        float noise=(v->noise_state>>8)*(2.f/16777216)-1;
+        int jp=v->type==JP8000,bmask=jp?(v->osc_kind[1]==0?2:v->osc_kind[1]==1?4:1):v->mask[1];
+        float b=bmask?osc(v->phase[1],bstep,v->width[1],bmask):noise;
+        if(jp) d=clip(d*(1+v->poly_b*b),.00001f,.45f);
+        float a=jp?jp_source(v,p,d,b,noise):v->mask[0]?osc(p,d,v->width[0],v->mask[0]):noise;
+        if(!jp && v->mod_mode==3) b*=a;
+        if(jp && v->ring) b*=a;
+        v->phase[1]=tick(v->phase[1],bstep);
+        if(v->flags && p+d>=1) v->phase[1]=0;
+        x=v->mix[0]*a+v->mix[1]*b;
+        env*=1+.5f*v->amp_lfo*mod;
+    } else {
+        float bstep=clip(v->pitch[1]*bend,.00001f,.45f);
+        float b=v->type==OB_SIX?ob_wave(v->phase[1],bstep,v->width[1],v->blend[1],1):osc(v->phase[1],bstep,v->width[1],v->mask[1]);
+        float mod=v->poly*fe+v->poly_b*b;
+        if(v->flags&2) d=clip(d*(1+3.0f*mod),.00001f,.45f);
+        float pw=clip(v->width[0]+(v->flags&4?.45f*mod:0),.02f,.98f);
+        float a=v->type==OB_SIX?ob_wave(p,d,pw,v->blend[0],0):osc(p,d,pw,v->mask[0]);
+        x=v->mix[0]*a+v->mix[1]*b;
+        if(v->type==OB_SIX) {v->subphase=tick(v->subphase,d*.5f);x+=v->sub*osc(v->subphase,d*.5f,.5f,2);}
+        pole_mod=v->flags&8?.4f*mod:0;
+        v->phase[1]=tick(v->phase[1],bstep);
+        if((v->flags&1) && v->phase[1]<bstep) p=0;
+    }
+    v->phase[0]=tick(p,d);v->noise_state=v->noise_state*1664525u+1013904223u;
+    x+=v->noise*((v->noise_state>>8)*(2.f/16777216)-1);
+    v->highpass+=v->highpass_rate*(x-v->highpass);x-=v->highpass;
+    float dial=clip(v->cutoff+.65f*v->filter_env*fe+v->key_track+.28f*v->filter_lfo*lfo+pole_mod,0,1);
+    /* Smooth control changes. Recompute the exponential only at control rate. */
+    if((v->ring_pos&15)==0) {
+        v->filter_increment=32*exp2f(dial*8.9f)/SR;
+        v->smooth_pole=1-expf(-6.2831853f*v->filter_increment);
+    }
+    if(v->type==OB_SIX) {
+        if((v->ring_pos&15)==0) {v->filter_g=tanf(3.14159265f*(32*exp2f(dial*8.9f))/SR);v->filter_q=1.5f-1.42f*v->res;}
+        float g=v->filter_g,k=v->filter_q;
+        float bp=(v->state[0]+g*(x-v->state[1]))/(1+g*(g+k));
+        float lp=v->state[1]+g*bp,hp=x-k*bp-lp;
+        v->state[0]=2*bp-v->state[0];v->state[1]=2*lp-v->state[1];
+        float f=v->filter_mode,output=f<0?bp:f<.5f?lp+2*f*hp:hp+2*(1-f)*lp;
+        v->ring_pos=(v->ring_pos+1)&511;
+        return output*env*v->level;
+    }
+    float g=v->smooth_pole;
+    float input=x-(3.4f*v->res)*v->state[3];
+    input/=1+.18f*fabsf(input)*((v->type==JUNO || v->type==JUNO60)?1:v->drive);
+    for(int j=0;j<4;j++) {v->state[j]+=g*(input-v->state[j]);input=v->state[j];}
+    if(v->type==JP8000 || v->type==JUPITER) {
+        float low=v->state[v->slope?3:1];
+        input=v->filter_select==0?x-low:v->filter_select==1?v->state[0]-low:low;
+    }
+    if((v->type==PROPHET || v->type==JUNO || v->type==JUNO60) && v->res>.90f) {
+        /* Self-oscillation is playable even with the oscillator mixer closed. */
+        v->res_phase=tick(v->res_phase,v->filter_increment);
+        input+=.22f*(v->res-.90f)*10*sinf(6.2831853f*v->res_phase);
+    }
+    float y=(1+1.6f*v->res)*input*env*v->level;
+    if(v->type==JP8000) {
+        v->bass_state+=.024f*(y-v->bass_state);v->treble_state+=.39f*(y-v->treble_state);
+        y+=v->bass_gain*v->bass_state+v->treble_gain*(y-v->treble_state);
+    }
+    if((v->type==JUNO || v->type==JUNO60 || v->type==JX8P || v->type==JP8000) && v->chorus) {
+        line[v->ring_pos]=y;
+        float m=1-4*fabsf(v->chorus_phase-.5f);
+        v->chorus_phase=tick(v->chorus_phase,(v->chorus==1?.47f:.81f)/SR);
+        float left=delay_tap(line,v->ring_pos,177+48*m),right=delay_tap(line,v->ring_pos,177-48*m);
+        float wet=v->type==JP8000?.32f*v->chorus_level:.21f;
+        y=(1-1.19f*wet)*y+wet*(left+right);*side=wet*(left-right);
+    }
+    v->ring_pos=(v->ring_pos+1)&511;
+    return y;
+}
+
+int native_released(const NativeVoice *v) {
+    if(v->type==D50) {
+        for(int i=0;i<4;i++) if(v->partial[i].amp && v->partial[i].amp_eg.level>.0001f) return 0;
+        return 1;
+    }
+    if(v->type==PCM_KEYS) {
+        for(int i=0;i<2;i++) {
+            const NativePCM *wave=v->external[i];
+            if(wave && !wave->loop_end && v->read[i]>=wave->frames) continue;
+            if(!wave && !v->source[i] && v->read[i]>=v->length[i]-1) continue;
+            if(v->layer_level[i] && v->vda[i].level>.0001f) return 0;
+        }
+        return 1;
+    }
+    return v->amp_env<.0001f;
+}

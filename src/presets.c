@@ -368,15 +368,47 @@ static const Preset classics[ENGINES][CLASSICS_PER_ENGINE]={
     },
 };
 _Static_assert(ORIGINAL_COUNT==255,"preserve the append-only factory ID order");
-int preset_is_classic(int i) {return i>=ORIGINAL_COUNT && i<ORIGINAL_COUNT+ENGINES*CLASSICS_PER_ENGINE;}
+enum { CLUB_FIRST=ORIGINAL_COUNT+(LADDER+1)*CLASSICS_PER_ENGINE };
+static const Preset club_keys[]={
+    {"Lift Organ Bass",DX,55,42,0,20,91,9,90,8,1,ROLE_BASS},
+    {"Club Hammer Piano",DX,69,55,0,56,81,18,95,5,0,ROLE_KEYS}
+};
+int preset_is_classic(int i) {return i>=ORIGINAL_COUNT && i<ORIGINAL_COUNT+(LADDER+1)*CLASSICS_PER_ENGINE;}
+enum { NATIVE_FIRST=CLUB_FIRST+sizeof club_keys/sizeof *club_keys };
+static const Preset native_keys[]={
+    {"Lift PCM Organ",PCM_KEYS,70,42,0,37,100,6,100,0,0,ROLE_BASS},
+    {"Hammer PCM Keys",PCM_KEYS,70,42,0,45,100,22,100,0,1,ROLE_KEYS},
+    {"Stereo Saw Keys",JUNO,65,48,1,48,75,22,100,0,0,ROLE_KEYS},
+    {"Subway Pulse",JUNO,65,48,1,42,56,9,100,0,1,ROLE_BASS},
+    {"Copper Reed Brass",PROPHET,65,48,6,48,68,24,100,0,0,ROLE_KEYS},
+    {"Octave Sync Lead",PROPHET,65,48,1,42,60,14,100,0,1,ROLE_LEAD},
+    {"Notch String",OB_SIX,65,48,1,42,100,45,100,0,0,ROLE_PAD},
+    {"SEM Pulse Bass",OB_SIX,65,48,0,35,100,20,100,0,1,ROLE_BASS},
+    {"Cassette Strings",JUNO60,65,48,0,35,100,32,100,0,0,ROLE_PAD},
+    {"Sub Contact",JUNO60,65,48,0,35,100,12,100,0,1,ROLE_BASS},
+    {"Two DCO Silk",JX8P,65,48,0,35,100,42,100,0,0,ROLE_PAD},
+    {"Sync Wire",JX8P,65,48,0,35,100,16,100,0,1,ROLE_BASS},
+    {"Glass Runway",JP8000,65,48,0,35,100,38,100,0,0,ROLE_PAD},
+    {"Pulse Terminal",JP8000,65,48,0,35,100,16,100,0,1,ROLE_BASS},
+    {"Orbit Brass",JUPITER,65,48,0,35,100,32,100,0,0,ROLE_KEYS},
+    {"Negative Sweep",JUPITER,65,48,0,35,100,14,100,0,1,ROLE_BASS},
+    {"Silk Partials",D50,65,48,0,35,100,42,100,0,0,ROLE_PAD},
+    {"Copper Chime",D50,65,48,0,35,100,16,100,0,1,ROLE_KEYS},
+    {"Acid Saw Line",BASS303,70,44,0,40,85,8,38,82,0,ROLE_BASS},
+    {"Hollow Acid",BASS303,70,42,0,36,85,8,44,65,1,ROLE_BASS},
+    {"Three VCO Reed",MINID,58,50,0,53,81,20,71,16,0,ROLE_KEYS},
+    {"Octave Driver",MINID,80,54,0,33,83,14,47,38,1,ROLE_BASS}
+};
 static const Preset *record_for(int id) {
+    if(id>=NATIVE_FIRST) return &native_keys[id-NATIVE_FIRST];
+    if(id>=CLUB_FIRST) return &club_keys[id-CLUB_FIRST];
     if(id<ORIGINAL_COUNT) return &library[id];
     int row=id-ORIGINAL_COUNT;
     return &classics[row/CLASSICS_PER_ENGINE][row%CLASSICS_PER_ENGINE];
 }
 const char *const role_names[]={"All","Classics","Bass","Keys","Lead","Pad","Pluck","Bell","Texture","Tight","Long","Soft","Hard","606","707","808","909","Linn","Relay"};
 int preset_role(int i) {return record_for(i)->role;}
-int preset_count(void) { return ORIGINAL_COUNT+ENGINES*CLASSICS_PER_ENGINE; }
+int preset_count(void) { return NATIVE_FIRST+sizeof native_keys/sizeof *native_keys; }
 int engine_presets(int engine, int *ids) {
     int n = 0;
     for (int i=0; i<preset_count(); i++) {
@@ -424,6 +456,8 @@ static const uint8_t classic_trim[ENGINES][CLASSICS_PER_ENGINE]={
     [LADDER]={52,56,49,54},
 };
 int preset_trim(int id) {
+    if(id>=NATIVE_FIRST) return 52;
+    if(id>=CLUB_FIRST) return id==CLUB_FIRST?43:53;
     if(id<ORIGINAL_COUNT) return factory_trim[id];
     int row=id-ORIGINAL_COUNT;
     return classic_trim[row/CLASSICS_PER_ENGINE][row%CLASSICS_PER_ENGINE];
@@ -554,7 +588,7 @@ void load_preset(Project *p,int id,int i) {
     memset(&p->timbre[id],0,sizeof p->timbre[id]);
     memcpy(a->sample,source,sizeof source);
     p->pwm_depth[id]=0; p->pwm_rate[id]=20; p->keytrack[id]=0;
-    p->filter_mode[id]=0; p->mono[id]=q->engine==LADDER;
+    p->filter_mode[id]=0; p->mono[id]=ladder_model(q->engine);
     OscBank *o=&p->bank[id]; *o=initial;
     Sound *s=&p->sound[id];
     int variant=q->variant;
@@ -580,7 +614,7 @@ void load_preset(Project *p,int id,int i) {
             o->tune[1]=variant==3?43:variant==4?12:31;
             o->pulse=variant==3?15:48;p->pwm_depth[id]=variant==5?67:17;p->pwm_rate[id]=variant==3?62:28;
         }
-    } else if(q->engine==LADDER) {
+    } else if(ladder_model(q->engine)) {
         p->keytrack[id]=q->variant==1?78:34;
         o->wave[1]=1; o->tune[1]=q->variant==1?31:24; o->contour=q->variant==2?90:48;
         if(variant>=3) {
@@ -690,7 +724,7 @@ void load_preset(Project *p,int id,int i) {
         p->sample_opts[id].end=64;
         p->output_trim[id]=80;
     }
-    if(q->engine==LADDER && !strcmp(q->name,"Round ladder bass")) {
+    if(ladder_model(q->engine) && !strcmp(q->name,"Round ladder bass")) {
         *o=(OscBank){.wave={1,2,0},.level={86,42,67},.tune={24,24,12},
                      .fine={50,46,50},.pulse=37,.contour=83};
         a->cutoff=49;a->resonance=52;a->shape=58;a->decay=29;
@@ -726,7 +760,7 @@ void load_preset(Project *p,int id,int i) {
     }
     if(q->engine>=KICK && q->engine<=HAT)
         art->impact=q->role==ROLE_HARD?82:q->role==ROLE_SOFT?28:q->role==ROLE_TIGHT?63:50;
-    if(q->engine==LADDER && (!strcmp(q->name,"Dry acid") || !strcmp(q->name,"Rubber sequence"))) {
+    if(ladder_model(q->engine) && (!strcmp(q->name,"Dry acid") || !strcmp(q->name,"Rubber sequence"))) {
         int square=!strcmp(q->name,"Rubber sequence");
         art->acid_wave=square?2:1;art->acid_accent=square?71:86;
         p->play[id].legato=1;p->play[id].glide=square?26:24;
@@ -743,6 +777,15 @@ void load_preset(Project *p,int id,int i) {
         art->sid_pulse[0]=fifth?19:31;art->sid_pulse[2]=48;p->pwm_depth[id]=17;
     }
     if(q->engine==KIT && q->variant==3) p->pad[id][0].decay=q->dec;
+    if(q->engine==BASS303) {
+        art->acid_wave=variant?2:1;art->acid_accent=variant?71:86;
+        o->contour=variant?66:76;p->play[id].legato=1;p->play[id].glide=variant?26:24;
+    } else if(q->engine==MINID) {
+        memset(&s->osc[0],0,sizeof s->osc[0]);
+        *o=(OscBank){.wave={1,1,2},.tune={24,24,variant?12:36},.fine={50,55,47},.level={90,73,42},.contour=variant?68:52,.pulse=48};
+        p->keytrack[id]=variant?35:74;p->play[id].legato=1;p->play[id].glide=variant?16:27;
+    } else if(i>=NATIVE_FIRST) native_init_patch(p,id,q->variant,q->name);
+    else if(i>=CLUB_FIRST) {classic_dx(s,4+i-CLUB_FIRST);p->mono[id]=i==CLUB_FIRST;}
     if(preset_is_classic(i)) program_classic(p,id,(i-ORIGINAL_COUNT)%CLASSICS_PER_ENGINE);
     if(q->engine==KIT) {
         static const uint8_t drive[KIT_COUNT]={28,21,35,18,32,26};

@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "native_instruments.h"
 #include "user_presets.h"
 #include "library.h"
 #include <math.h>
@@ -296,12 +297,14 @@ static int studio_checks(void) {
         int id=selected_patch(), engine=engine_order[pos], ids[128], count=engine_presets(engine,ids);
         a=song;ui.dirty=0;input(A);input(DOWN);input(X);input(B);
         PROVE(ui.instrument_open==PICK_ENGINE && !ui.dirty && !memcmp(&a,&song,sizeof a));
-        input(A);PROVE(ui.instrument_open==PICK_PRESET && count>=18);
-        int total_types=0, total_sounds=0;int filtered[128];
+        input(A);PROVE(ui.instrument_open==PICK_PRESET && count>=(engine>=PCM_KEYS?2:18));
+        int total_types=0,total_sounds=0,expected_types=0;int filtered[128],roles[ROLE_COUNT]={0};
+        for(int i=0;i<count;i++) roles[preset_role(ids[i])]=1;
+        for(int r=1;r<ROLE_COUNT;r++) expected_types+=roles[r];
         do {
             input(SELECT);
             if(ui.role) {
-                int amount=shown_presets(engine,filtered);PROVE(amount>0 && amount<count);
+                int amount=shown_presets(engine,filtered);PROVE(amount>0 && amount<=count);
                 for(int j=0;j<amount;j++) {
                     PROVE(preset_patch(filtered[j]).type==engine);
                     PROVE(ui.role==ROLE_CLASSICS ? preset_is_classic(filtered[j]) : preset_role(filtered[j])==ui.role);
@@ -311,7 +314,7 @@ static int studio_checks(void) {
             }
             PROVE(total_types<ROLE_COUNT);
         } while(ui.role);
-        PROVE(total_types>=2 && total_sounds==count);
+        PROVE(total_types==expected_types && total_sounds==count);
         for(int i=0;i<count;i++) {
             ui.preset=i;input(A);
             PROVE(ui.instrument_open==EDIT_ENGINE && song.patch[id].type==engine && patch_preset(&song,id)==ids[i]);
@@ -320,6 +323,19 @@ static int studio_checks(void) {
         input(B);PROVE(ui.instrument_open==EDIT_ENGINE);input(B);input(B);
         PROVE(ui.instrument_open==PICK_ENGINE);
     }
+    /* Walk from an unrelated sound into the bundled Roland library, then
+       through cancellation, real file selection and a project round-trip. */
+    studio_shortcut(INSTRUMENT);
+    for(int pos=0;pos<ENGINES;pos++) if(engine_order[pos]==JP8000) ui.engine_cursor=pos;
+    int old_type=song.patch[selected_patch()].type;
+    input(A);input(R);PROVE(ui.modal==FILES && browse_sd==3 && nentries==3);
+    input(A);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank.count==128);
+    input(B);input(B);PROVE(ui.modal==NONE && song.patch[selected_patch()].type==old_type);
+    input(R);input(A);input(DOWN);input(A);
+    int native_id=selected_patch();
+    PROVE(ui.modal==NONE && song.patch[native_id].type==JP8000 && !strcmp(song.sound[native_id].osc[0].native.name,native_patch_name(&song,native_id)));
+    PROVE(write_file("native-check.rly",&song) && read_file("native-check.rly",&a));
+    PROVE(!memcmp(&a.sound[native_id],&song.sound[native_id],sizeof(Sound)));unlink("native-check.rly");
     studio_shortcut(INSTRUMENT);ui.engine_cursor=6;input(A);ui.preset=17;input(A);
     int sound_id=selected_patch();
     song.sound[sound_id].osc[0].frames=1;

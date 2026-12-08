@@ -135,7 +135,7 @@ static void draw_surface(const Meter *m,int h,int page) {
             txt(48,306,3,CORAL,"%.28s",value);
             if(ui.page==INSTRUMENT && instrument_section()==2){
                 int id=selected_patch(),engine=song.patch[id].type;
-                if(engine==CHIP || engine==LADDER)oscillator_strip(&song,id,405,ui.osc);
+                if(engine==CHIP || ladder_model(engine))oscillator_strip(&song,id,405,ui.osc);
             }
             int raw,low,high;
             if(studio_slider(&raw,&low,&high,0,0)) control_slider(l.slider,raw-low,high-low,CORAL);

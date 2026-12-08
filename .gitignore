@@ -4,3 +4,4 @@ __pycache__/
 /app/projects/
 /app/recordings/
 /app/relay.log
+/app/banks/

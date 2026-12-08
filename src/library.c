@@ -1,5 +1,6 @@
 #include "handheld.h"
 #include "library.h"
+#include "settings.h"
 #include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,8 +23,8 @@ static struct {
 static const char trash_dir[] = "projects/deleted";
 static int ends(const char *name, const char *ext);
 Entry *entries;
-int nentries, entry_index, browse_kind, browse_sd, dx_voice;
-char browdir[512], dx_lastfile[512];
+int nentries, entry_index, browse_kind, browse_sd;
+char browdir[512];
 static char root[512];
 static int contains_projects(const char *path) {
     DIR *d=opendir(path);
@@ -157,7 +158,7 @@ static int listdir(void) {
             if (dir || !(ends(fn, ".rlt") || ends(fn, ".rly")))
                 continue;
         } else if (!dir && !((browse_kind == BROWSE_PROJECT && ends(fn, ".rly")) ||
-                      (browse_kind == BROWSE_DX && ends(fn, ".syx")) ||
+                      (browse_kind == BROWSE_DX && (ends(fn, ".syx") || ends(fn, ".sysex") || ends(fn,".wav") || ends(fn,".mid") || ends(fn,".midi") || ends(fn,".csv") || ends(fn,".mdp"))) ||
                       (browse_kind != BROWSE_PROJECT && browse_kind != BROWSE_DX && ends(fn, ".wav"))))
             continue;
         if (dir && ends(fn, ".relay") && browse_kind != BROWSE_PROJECT)
@@ -178,9 +179,26 @@ int browser_start(int kind, int sd) {
     browse_kind = kind;
     browse_sd = sd;
     const char *local[] = {"exchange", "samples", "waves", "waves", "banks", "templates", trash_dir, draft_dir};
-    const char *location = sd == 2 ? grain_root(0) : sd == 1 ? card_root() : local[kind];
-    snprintf(root, sizeof root, "%s", location);
+    const char *location=local[kind];
+    char runtime[sizeof root];
+    if(sd==1) location=card_root();
+    else if(sd==2) location=grain_root(0);
+    else if(kind==BROWSE_DX && (sd==3 || sd==4))
+        location=relay_asset(sd==3?"factory/JP-8000":"factory/Minimoog-D",runtime,sizeof runtime);
+    if(!location || !*location || snprintf(root,sizeof root,"%s",location)>=(int)sizeof root) return 0;
     strcpy(browdir, root);
+    return listdir();
+}
+int browser_instrument(int engine) {
+    static const char *const paths[ENGINES]={
+        [DX]="DX7",[PCM_KEYS]="M1",[JUNO]="JUNO-106",[JUNO60]="JUNO-60",
+        [JX8P]="JX-8P",[JUPITER]="Jupiter-8",[D50]="D-50",
+        [PROPHET]="Prophet-5",[OB_SIX]="OB-6",[JP8000]="JP-8000",[MINID]="Minimoog-D"
+    };
+    if((unsigned)engine>=ENGINES || !paths[engine] || !browser_start(BROWSE_DX,0)) return 0;
+    snprintf(browdir,sizeof browdir,"banks/%s",paths[engine]);
+    if(listdir()) return 1;
+    strcpy(browdir,root);
     return listdir();
 }
 int browser_path(char *buf, int cap) {

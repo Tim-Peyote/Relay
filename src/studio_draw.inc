@@ -72,7 +72,7 @@ static void hit_preview(int x,int y,int w,int h,int kit,int note,int decay,Color
 static void oscillator_strip(const Project *project,int id,int y,int focused) {
     const OscBank *osc=&project->bank[id];
     const Articulation *art=&project->articulation[id];
-    int acid=project->patch[id].type==LADDER && art->acid_wave;
+    int acid=ladder_model(project->patch[id].type) && art->acid_wave;
     float pwm=0;
     if(project->pwm_depth[id]) {
         float t=(SDL_GetTicks()%60000)*.001f;
@@ -166,7 +166,7 @@ static void studio_trace(int id,const AttackScope *scope) {
     rect(406,198,584,98,CELL);
     rect(419,y,555,1,LINE);
     int asset=-1;
-    if(p->type==CHIP || p->type==LADDER) {oscillator_strip(&song,id,199,ui.osc);return;}
+    if(p->type==CHIP || ladder_model(p->type)) {oscillator_strip(&song,id,199,ui.osc);return;}
     if(p->type==KIT) {
         extern const int drumnotes[];extern const char *const drumlabels[];
         txt(417,200,1,TEXT,"%s   /   %s",kit_names[song.kit[id]],kit_pad_label(song.kit[id],ui.drum));
@@ -384,7 +384,7 @@ static void instrument_preview(int engine,int preset,int row,int count,int bank)
         "Excited string resonator","Pitch envelope / sine body","Drum body + filtered noise",
         "Metal oscillators + noise","Pitched PCM playback","Six operators / 32 algorithms",
         "Dual wavetable / unison","Drum machines","Overlapping sample grains",
-        "C64-style pulse / triangle / sync","Three oscillators / ladder filter"
+        "C64-style pulse / triangle / sync","Three oscillators / ladder filter","Key-zoned PCM / two layers","DCO / sub / stereo chorus","Dual VCO / poly modulation","Dual VCO / state-variable filter","DCO / envelope PWM / chorus","Dual DCO / cross modulation","Seven-saw stack / virtual analog","Dual VCO / switchable filter","Four LA partials / structure","Monophonic acid / accent / slide","Three VCOs / ladder contour"
     };
     label(405,147,3,TEXT,engines[engine]);label(408,209,1,MUTED,families[engine]);
     if(!preview) {
@@ -394,7 +394,7 @@ static void instrument_preview(int engine,int preset,int row,int count,int bank)
         return;
     }
     rect(405,266,586,151,PANEL);
-    if(engine==CHIP || engine==LADDER) {
+    if(engine==CHIP || ladder_model(engine)) {
         oscillator_strip(preview,0,287,-1);
     } else if(engine==KIT) {
         extern const int drumnotes[];
@@ -474,6 +474,7 @@ static void engine_picker(void) {
         rect(376,206,2,435,LINE);rect(375,206+first*435/size,4,8*435/size,MUTED);
     }
     if(bank && !personal) txt(28,646,0,MUTED,"SELECT   Type / %s",tr(role_names[ui.role]));
+    if(bank && (engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50))) label(407,646,0,MUTED,engine==JP8000 && !personal?"R   Roland sound library":engine==MINID && !personal?"R   Moog sound charts":"R   Import native bank");
     if(personal && n) label(28,646,0,MUTED,"MENU  Delete preset");
     instrument_preview(engine,personal?-1:ids[row],row,n,bank);
 }
@@ -512,7 +513,7 @@ static void instrument_console(const AttackScope *scope) {
     int id=selected_patch(), engine=song.patch[id].type;
     int ref=patch_preset(&song,id), rows=studio_rows();
     ui.rack=bound(ui.rack,0,rows-1);
-    const char *sound=song.user_sound[id][0]?song.user_sound[id]:ref>=0?preset_name(ref):"Project sound";
+    const char *sound=song.user_sound[id][0]?song.user_sound[id]:ref>=0?preset_name(ref):native_patch_name(&song,id);
     char name[72];
     txt(27,150,0,MUTED,"%s   /   Patch %02d",track_name(&song,ui.track),id+1);
     rect(26,192,343,83,ui.rack==0?CELL:PANEL);

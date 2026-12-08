@@ -150,11 +150,11 @@ static void home_draw(const Meter *m) {
 static void browser_draw(void) {
     label(26, 72, 3, TEXT,
           (const char *[]){"Open project", "Load sample", "Wavetable A", "Wavetable B",
-                           "DX7 bank", "My templates", "Deleted projects", "Live drafts"}[browse_kind]);
+                           "Instrument banks", "My templates", "Deleted projects", "Live drafts"}[browse_kind]);
     if (browse_kind == BROWSE_TEMPLATE) label(27, 154, 0, MUTED, "Saved instrument setups");
     else if (browse_kind == BROWSE_DRAFT) label(27,154,0,MUTED,"Open a working copy or cue it on deck B");
     else if (browse_kind == BROWSE_DELETED) label(27, 154, 0, MUTED, "Projects in internal storage");
-    else txt(27, 154, 0, LIME, "%s  /  %.72s", browse_sd == 2 ? "GRAINBRICK" : browse_sd == 1 ? "SD CARD" : "INTERNAL",
+    else txt(27, 154, 0, LIME, "%s  /  %.72s", browse_sd==4?"SOUND CHARTS":browse_sd==3?"ROLAND LIBRARY":browse_sd == 2 ? "GRAINBRICK" : browse_sd == 1 ? "SD CARD" : "INTERNAL",
         strlen(browdir) > 72 ? browdir + strlen(browdir) - 72 : browdir);
     int first = visible(entry_index, nentries, 8);
     if (!nentries)
@@ -166,7 +166,7 @@ static void browser_draw(void) {
               entries[i].dir                  ? "DIR"
               : browse_kind == BROWSE_TEMPLATE ? "KIT"
               : (browse_kind == BROWSE_PROJECT || browse_kind == BROWSE_DELETED || browse_kind == BROWSE_DRAFT) ? "SET"
-              : browse_kind == BROWSE_DX      ? "SYX"
+              : browse_kind == BROWSE_DX      ? "BANK"
                                               : "WAV");
         int length = strlen(entries[i].name);
         if (browse_kind == BROWSE_TEMPLATE || browse_kind == BROWSE_DELETED || browse_kind == BROWSE_DRAFT) length -= 4;
@@ -430,6 +430,20 @@ void stage_draw(const Meter *m) {
         home_draw(m);
     else if (ui.modal == FILES)
         browser_draw();
+    else if(ui.modal==BANK_PROGRAMS && instrument_bank.count) {
+        label(27,72,3,TEXT,native_model_name(instrument_bank.programs[0].model));
+        txt(27,154,1,MUTED,"%d programs",instrument_bank.count);
+        int row=instrument_bank_row,first=visible(row,instrument_bank.count,8);
+        for(int i=first;i<first+8 && i<instrument_bank.count;i++) {
+            BankProgram *v=&instrument_bank.programs[i];int y=206+(i-first)*54;
+            rect(27,y,966,49,i==row?CELL:PANEL);
+            txt(43,y+8,1,i==row?CORAL:MUTED,"%03d",v->slot);
+            label_raw(126,y+7,2,i==row?TEXT:MUTED,v->name);
+            if(!native_playable(v)) label(740,y+12,1,FAINT,(v->model==BANK_M1 || v->model==BANK_D50)?"PCM unavailable":"Catalog only");
+            else if(native_uses_modeled_pcm(v)) label(740,y+12,1,FAINT,"Relay waves");
+        }
+        stagefoot("A  Load program     L/R  Page     B  Back","Original program order");
+    }
     else if (ui.modal == ROLL)
         roll_draw(m);
     else if(ui.modal==SAMPLE_TAKE || ui.modal==RESAMPLE_TAKE) {

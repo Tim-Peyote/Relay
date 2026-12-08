@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "studio.h"
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -162,20 +163,20 @@ int fields(Field *fs) {
         /* Engine selection is the parent screen, outside the device controls. */
         if (p->type == KIT)
             F("Kit model", &song.kit[selected_patch()], 0, KIT_COUNT-1, KIT_MODEL);
-        else if (p->type != HAT && p->type != KICK && p->type != SNARE && !(p->type==LADDER && song.articulation[selected_patch()].acid_wave))
+        else if (p->type != HAT && p->type != KICK && p->type != SNARE && !(ladder_model(p->type) && song.articulation[selected_patch()].acid_wave))
             F("Voices", &song.mono[selected_patch()], 0, 1, VOICE_MODE);
         int patch=selected_patch();
         PlaySettings *play=&song.play[patch];
-        if(p->type==LADDER && (song.mono[patch] || song.articulation[patch].acid_wave)) {
+        if(ladder_model(p->type) && (song.mono[patch] || song.articulation[patch].acid_wave)) {
             F("Legato", &play->legato,0,1,BOOL);
             F("Glide time", &play->glide,0,100,NUM);
         }
         Sound *s = &song.sound[patch];
-        if(p->type==CHIP || p->type==LADDER) {
+        if(p->type==CHIP || ladder_model(p->type)) {
             OscBank *o=&song.bank[selected_patch()];
             Articulation *art=&song.articulation[patch];
             if(p->type==LADDER) F("Bass circuit",&art->acid_wave,0,2,NUM);
-            if(p->type==LADDER && art->acid_wave) {
+            if(ladder_model(p->type) && art->acid_wave) {
                 F("Coarse tune",&o->tune[0],0,48,OSC_TUNE);
                 F("Fine tune",&o->fine[0],0,100,OSC_FINE);
                 F("Accent amount",&art->acid_accent,0,100,PERCENT);
@@ -183,7 +184,13 @@ int fields(Field *fs) {
                 F("Mixer drive",&p->shape,0,100,PERCENT);
             } else {
                 F("Oscillator", NULL,0,2,PLUS);
-                F("Waveform",&o->wave[ui.osc],0,3,WAVE_SHAPE);
+                if(p->type==MINID && !memcmp(s->osc[0].native.tag,"RBN1",4)) {
+                    uint8_t *d=s->osc[0].native.data;
+                    F("Chart waveform",d+4+ui.osc,0,6,NUM);F("Noise level",d+13,0,100,PERCENT);
+                    F("Filter attack time",d+17,0,230,NUM);F("Filter decay time",d+18,0,230,NUM);
+                    F("Filter sustain",d+19,0,100,PERCENT);F("Loudness attack time",d+20,0,230,NUM);
+                    F("Loudness decay time",d+21,0,230,NUM);F("Decay switch",d+25,0,1,BOOL);
+                } else F("Waveform",&o->wave[ui.osc],0,3,WAVE_SHAPE);
                 F("Osc level",&o->level[ui.osc],0,100,PERCENT);
                 F("Coarse tune",&o->tune[ui.osc],0,48,OSC_TUNE);
                 F("Fine tune",&o->fine[ui.osc],0,100,OSC_FINE);
@@ -203,9 +210,67 @@ int fields(Field *fs) {
                     F("Mixer drive",&p->shape,0,100,PERCENT);
                 }
             }
+        } else if (p->type>=PCM_KEYS) {
+            F(p->type==JUNO60?"Open cassette bank":p->type==JUPITER?"Open panel bank":"Open SysEx bank",NULL,0,0,ACT);
+            uint8_t *raw=s->osc[0].native.data;
+            if(p->type==PCM_KEYS) {
+                F("Layer 1 level",raw+86,0,99,NUM);
+                if(raw[10]==1) F("Layer 2 level",raw+126,0,99,NUM);
+                F("PCM filter",raw+71,0,99,NUM);
+                if(raw[89]<128) F("Velocity response",raw+89,0,99,NUM);
+            } else if((p->type==JUNO || p->type==JUNO60)) {
+                static const char *const names[]={"DCO LFO rate","DCO LFO delay","DCO vibrato","DCO pulse width","Noise level","VCF frequency","VCF resonance","VCF envelope","VCF LFO","VCF key tracking","VCA level","Envelope attack","Envelope decay","Envelope sustain","Envelope release","Sub level"};
+                for(int i=0;i<16;i++) F(names[i],raw+i,0,127,NUM);
+            } else if(p->type==JP8000) {
+                F("Osc 1 wave",raw+30,0,6,NUM);F("Osc 1 control 1",raw+31,0,127,NUM);F("Osc 1 control 2",raw+32,0,127,NUM);
+                F("Osc 2 wave",raw+33,0,2,NUM);F("Osc 2 tune",raw+35,1,49,NUM);F("Osc 2 fine",raw+36,0,100,NUM);
+                F("Osc balance",raw+23,0,127,NUM);F("Ring modulation",raw+21,0,1,BOOL);F("Cross modulation",raw+22,0,127,NUM);
+                F("VCF type",raw+39,0,2,NUM);F("VCF slope",raw+40,0,1,NUM);F("VCF frequency",raw+41,0,127,NUM);F("VCF resonance",raw+42,0,127,NUM);
+                F("Filter envelope",raw+46,0,127,NUM);F("Amp attack",raw+54,0,127,NUM);F("Amp release",raw+57,0,127,NUM);
+                F("Chorus level",raw+62,0,127,NUM);F("Delay type",raw+63,0,4,NUM);
+                F("Delay time",raw+64,0,127,NUM);F("Delay feedback",raw+65,0,127,NUM);F("Delay level",raw+66,0,127,NUM);
+            } else if(p->type==JX8P) {
+                F("DCO 1 wave",raw+12,0,127,NUM);F("DCO 2 wave",raw+17,0,127,NUM);F("DCO 2 fine",raw+20,0,127,NUM);
+                F("Osc 1 level",raw+28,0,127,NUM);F("Osc 2 level",raw+29,0,127,NUM);F("Cross modulation",raw+18,0,127,NUM);
+                F("VCF frequency",raw+34,0,127,NUM);F("VCF resonance",raw+35,0,127,NUM);F("Filter envelope",raw+37,0,127,NUM);
+                F("Chorus",raw+43,0,127,NUM);F("Amp attack",raw+52,0,127,NUM);F("Amp release",raw+55,0,127,NUM);
+            } else if(p->type==JUPITER) {
+                F("VCO 1 wave",raw+17,0,3,NUM);F("VCO 2 wave",raw+20,0,3,NUM);F("VCO 2 tune",raw+18,0,255,NUM);
+                F("Cross modulation",raw+15,0,255,NUM);F("Hard sync",raw+46,0,1,BOOL);F("Osc balance",raw+21,0,255,NUM);
+                F("VCF frequency",raw+23,0,255,NUM);F("VCF resonance",raw+24,0,255,NUM);F("Filter envelope",raw+25,0,255,NUM);
+                F("Amp attack",raw+33,0,255,NUM);F("Amp release",raw+36,0,255,NUM);
+            } else if(p->type==D50) {
+                for(int i=0;i<4;i++) {
+                    static const char *const pitch[]={"Upper 1 pitch","Upper 2 pitch","Lower 1 pitch","Lower 2 pitch"};
+                    static const char *const amp[]={"Upper 1 level","Upper 2 level","Lower 1 level","Lower 2 level"};
+                    uint8_t *r=raw+(i/2)*192+(i%2)*64;
+                    F(pitch[i],r,0,72,NUM);F(amp[i],r+35,0,100,NUM);
+                }
+            } else if(p->type==OB_SIX) {
+                F("Osc A pitch",raw,0,60,NUM);F("Osc B pitch",raw+1,0,60,NUM);
+                F("Osc B fine",raw+2,0,254,NUM);F("Osc A shape",raw+3,0,255,NUM);
+                F("Osc B shape",raw+4,0,255,NUM);F("Osc A width",raw+5,0,255,NUM);
+                F("Osc B width",raw+6,0,255,NUM);F("Osc A level",raw+7,0,127,NUM);
+                F("Osc B level",raw+8,0,127,NUM);F("Sub level",raw+9,0,127,NUM);
+                F("VCF frequency",raw+19,0,164,NUM);F("VCF resonance",raw+20,0,127,NUM);
+                F("Filter LP / notch / HP",raw+23,0,127,NUM);F("Band-pass",raw+26,0,1,BOOL);
+                F("Filter envelope",raw+29,0,254,NUM);
+            } else {
+                F("Osc A pitch",raw,0,60,NUM);F("Osc B pitch",raw+1,0,60,NUM);
+                F("Osc B fine",raw+2,0,100,NUM);
+                F("Osc A saw",raw+3,0,1,BOOL);F("Osc A pulse",raw+4,0,1,BOOL);
+                F("Osc B saw",raw+5,0,1,BOOL);F("Osc B triangle",raw+6,0,1,BOOL);
+                F("Osc B pulse",raw+7,0,1,BOOL);F("Osc A width",raw+8,0,127,NUM);
+                F("Osc B width",raw+9,0,127,NUM);F("Hard sync",raw+10,0,1,BOOL);
+                F("Osc A level",raw+14,0,127,NUM);F("Osc B level",raw+15,0,127,NUM);
+                F("Noise level",raw+16,0,127,NUM);F("VCF frequency",raw+17,0,127,NUM);
+                F("VCF resonance",raw+18,0,127,NUM);F("Filter revision",raw+20,0,1,NUM);
+                F("Filter envelope",raw+40,0,127,NUM);
+                F("Filter attack",raw+43,0,127,NUM);F("Filter decay",raw+45,0,127,NUM);
+                F("Filter sustain",raw+47,0,127,NUM);F("Filter release",raw+49,0,127,NUM);
+            }
         } else if (p->type == DX) {
             F("Import DX7 SysEx", NULL, 0, 0, ACT);
-            F("Bank voice", NULL, 0, 31, NUM);
             F("Oscillator key sync",&s->dx[136],0,1,BOOL);
             F("Algorithm", &s->dx[134], 0, 31, PLUS);
             F("Feedback", &s->dx[135], 0, 7, NUM);
@@ -459,7 +524,6 @@ int fields(Field *fs) {
 void value_text(char *buf, int cap, Field f) {
     int v = f.value                          ? *f.value
             : !strcmp(f.label, "Operator")   ? ui.op
-            : !strcmp(f.label, "Bank voice") ? dx_voice + 1
                                              : 0;
     if(!strcmp(f.label,"Playback")) {snprintf(buf,cap,"%s",(const char *[]){"Gate","One-shot","Slices","Beat warp"}[v]);return;}
     if(!strcmp(f.label,"Loop beats")) {snprintf(buf,cap,"%d beats",1<<v);return;}
@@ -969,7 +1033,7 @@ void inspector_action(int k) {
     }
     if (v.kind == ACT && k == A) {
         if (ui.page == INSTRUMENT) {
-            if (!strcmp(v.label, "Import DX7 SysEx"))
+            if (!strcmp(v.label, "Import DX7 SysEx") || !strcmp(v.label,"Open SysEx bank") || !strcmp(v.label,"Open cassette bank") || !strcmp(v.label,"Open panel bank"))
                 open_files(BROWSE_DX);
             if (!strcmp(v.label, "Load table A"))
                 open_files(BROWSE_WTA);
@@ -1102,16 +1166,6 @@ void inspector_action(int k) {
         ui.op = bound(ui.op + d, 0, 5);
         return;
     }
-    if (!strcmp(v.label, "Bank voice")) {
-        if (!dx_lastfile[0]) {
-            notice("Choose a SysEx bank first");
-            return;
-        }
-        dx_voice = bound(dx_voice + d, 0, 31);
-        if (dx_from_file(&song.sound[selected_patch()], dx_lastfile, dx_voice))
-            changed();
-        return;
-    }
     if (v.kind == FILESEL) {
         Patch *p = &song.patch[selected_patch()];
         int id = bound(sample_file_index(p) + d, -1, nsamples - 1);
@@ -1225,6 +1279,10 @@ void input(int k) {
     if (ui.modal == CLIPMENU) {
         clipmenu(k);
         return;
+    }
+    if(k==R && ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET) {
+        int engine=engine_order[engine_selection()];
+        if(engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50)) {studio_input(k);return;}
     }
     if(k==SELECT && ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank) {studio_input(k);return;}
     if (k == SELECT) {

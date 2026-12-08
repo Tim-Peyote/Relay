@@ -1,0 +1,202 @@
+--------------------------------------------------------------------------- 
+Techno2.MID			 #: Indiv Trig Switch=ON(page 88)
+				 *: MONO	**: LEGATO
+   No : Performance Name 		Lower Patch Name		Upper Patch Name	
+--------------------------------------------------------------------------- 
+U: 11:	Radio Ribbon    		Radio Ribbocon L		Radio Ribbocon U	
+U: 12:	Mainframe       		Mainframe      L		Mainframe      U	
+U: 13:	One finger      		One finger     L	**	One finger     U	 *
+U: 14:	Metalic Arp     		Metalic Arp    L		Metalic Arp    U	
+U: 15:	PlyLowC,ThenBass	 #	PlyLoCthenBass L		PlyLoCthenBass U	 *
+U: 16:	Aquarium        		Aquarium       L      		Aquarium       U      	
+U: 17:	RPS Split       		RPS Split      L		RPS Split      U	
+U: 18:	Fifth Night     		Fifth Night    L		Fifth Night    U	
+U: 21:	Ghost Groov     		Ghost Groov    L		Ghost Groov    U	
+U: 22:	Scan Message    		Scan Message   L		Scan Message   U	
+U: 23:	Mystery Split   		Mystery Split  L		Mystery Split  U	
+U: 24:	Euro Split      		Euro Pattern   L		Euro Pattern   U	
+U: 25:	Electric Daisy  		Electric Daisy L	 *	Electric Daisy U	**
+U: 26:	Digi Sea        		Digi Sea       L		Digi Sea       U	
+U: 27:	Juliano 2       	 #	Juliano 2      L	**	Juliano 2      U	**
+U: 28:	Curious Dance   		Curious Dance  L		Curious Dance  U	
+U: 31:	Reward          		Reward         L		Reward         U	
+U: 32:	Beat            		Beat           L		Beat           U	
+U: 33:	Tempo           		Tempo          L		Tempo          U	
+U: 34:	Unstable Chain  		Unstable Chain L		Unstable Chain U	
+U: 35:	Sky Dune        		Sky Dune       L		Sky Dune       U	
+U: 36:	Darkness        		Darkness       L		Darkness       U	
+U: 37:	Chords          		Chords         L		Chords         U	
+U: 38:	Terror Split    		Terror Split   L		Terror Split   U	**
+U: 41:	Frightening     		Frightening    L		Frightening    U	
+U: 42:	The Climb       		The Climb      L		The Climb      U	**
+U: 43:	Magic Wednesdays		MagicWednesdaysL		MagicWednesdaysU	
+U: 44:	Welcome Aboard  		Welcome Aboard L		Welcome Aboard U	
+U: 45:	Cyber Katana    		Cyber Katana   L	 *	Cyber Katana   U	
+U: 46:	Pears of Gaia   		Pears of Gaia  L		Pears of Gaia  U	
+U: 47:	Welcome Back....		Welcome Back...L		Welcome Back...U	
+U: 48:	Steelworks      		Steelworks     L		Steelworks     U	
+U: 51:	Try C2 1        		Try C2 1       L		Try C2 1       U	
+U: 52:	Pop Corned 1    		PopCorned      L		PopCorned      U	
+U: 53:	Euro Percussion2		EuroPercussion1L		EuroPercussion1U	
+U: 54:	Try C2 2        		Try C2 2       L		Try C2 2       U	
+U: 55:	Perfect Fifth   		Perfect Fifth  L		Perfect Fifth  U	
+U: 56:	Pop Corned 2    		Pop Corned     L		Pop Corned     U	
+U: 57:	JP Clavi        		JP Clavi       L		JP Clavi       U	
+U: 58:	Late Night      		Late Night     L	**	Late Night     U	
+U: 61:	Hard            		Hard           L		Hard           U	
+U: 62:	Solid Split     		Solid Split    L		Solid Split    U	
+U: 63:	Absolute Rave   		Absolute Rave  L		Absolute Rave  U	
+U: 64:	Dance It!       		DanceIt!(LFOsncL		DanceIt!(LFOsncU	
+U: 65:	Hipass RhytmSynt		Hipass RhymSyntL		Hipass RhymSyntU	
+U: 66:	Ambient Sphere  		Ambient Sphere L		Ambient Sphere U	
+U: 67:	Pulse Star      		Pulse Star     L		Pulse Star     U	
+U: 68:	Mystery         		Mystery        L		Mystery        U	
+U: 71:	Rhythm Pad      		Rhythm Pad     L		Rhythm Pad     U	
+U: 72:	Soft Pad 8000   		Soft Pad 8000  L		Soft Pad 8000  U	
+U: 73:	French Wash     		French Wash    L		French Wash    U	
+U: 74:	Beam me up      		Beam me up     L		Beam me up     U	
+U: 75:	Slow Headache   		Slow Headache  L		Slow Headache  U	
+U: 76:	Bio Experience  		Bio Experience L		Bio Experience U	
+U: 77:	DualPad         		DualPad        L		DualPad        U	
+U: 78:	Play Bach       		Play Bach      L		Play Bach      U	
+U: 81:	Chop Bass       		Chop Bass      L		Chop Bass      U	
+U: 82:	Good Old TB-303 		Good Old TB-303L	 *	Good Old TB-303U	
+U: 83:	Antarctic Groove		AntarcticGrooveL		AntarcticGrooveU	
+U: 84:	MonoBs/PolyPad  		Mono/Poly      L	**	Mono/Poly      U	
+U: 85:	Jennine         		Jennine        L		Jennine        U	
+U: 86:	Orbital Path    		Orbit          L		Orbit          U	
+U: 87:	Wonderbra Lead  		Wonderbra Lead L		Wonderbra Lead U	 *
+U: 88:	Dual Solo       		Dual Solo      L	**	Dual Solo      U	**
+
+
+------------------------------------------------ 
+  No :	patch name		*:MONO **:LEGATO 
+------------------------------------------------ 
+U:A11:	Cheap Organ     	
+U:A12:	Pretty Bells    	
+U:A13:	PsychedelicPiano	
+U:A14:	Sisterhood      	
+U:A15:	Sift            	
+U:A16:	Play Chords !   	
+U:A17:	Strained        	
+U:A18:	Eurodance Perc 3	
+U:A21:	Your Friend Elec	
+U:A22:	Wailing Horn    	
+U:A23:	Steel Synth     	
+U:A24:	Vintage Box     	
+U:A25:	Out Of Tune     	
+U:A26:	Techno OneShot  	
+U:A27:	Adrenaline JP   	
+U:A28:	Wilderness      	**
+U:A31:	Class of 85     	
+U:A32:	Waspy Metal     	
+U:A33:	Strange Synth   	
+U:A34:	Like Jupiter    	
+U:A35:	Fifth Night     	
+U:A36:	Reso Attack     	
+U:A37:	Metalic Attack  	
+U:A38:	Pulse Attack    	
+U:A41:	Winlead         	**
+U:A42:	70's Mono 2     	 *
+U:A43:	The whole story 	
+U:A44:	Muffin Man      	 *
+U:A45:	Sweet Leet      	 *
+U:A46:	Planet Lead     	
+U:A47:	Saw Solo        	**
+U:A48:	Tri Lead        	
+U:A51:	Whats cooking?  	
+U:A52:	Blue Meanie     	
+U:A53:	Tyre         Fan	 *
+U:A54:	Corn Lead       	
+U:A55:	Yox Elusive     	 *
+U:A56:	Synth Strings   	
+U:A57:	Low-Fi Str      	
+U:A58:	Dental Pad      	
+U:A61:	Paddy 1         	
+U:A62:	Carpetcrawler   	
+U:A63:	7th Day         	
+U:A64:	Shank Thrust    	
+U:A65:	Baroque Pad     	
+U:A66:	LowFi Offstring 	
+U:A67:	Psychic Doom    	
+U:A68:	Paddy 2         	
+U:A71:	Reverend        	
+U:A72:	Close To Green  	
+U:A73:	Sanity          	
+U:A74:	Static Bass     	**
+U:A75:	Jungle Bass 1   	**
+U:A76:	Jungle Bass 2   	 *
+U:A77:	Trance Bass 2   	**
+U:A78:	Trance Bass 3   	**
+U:A81:	Sputnik         	
+U:A82:	Bone No Mo      	
+U:A83:	Bass Ody 1      	
+U:A84:	Bass Ody 2      	 *
+U:A85:	XING Bass       	
+U:A86:	Noblet Bass     	 *
+U:A87:	Bowzer!         	
+U:A88:	Water Bass      	 *
+U:B11:	Full of Warmth  	
+U:B12:	Kang Bass       	
+U:B13:	Sub Bass        	
+U:B14:	Static BassDrone	
+U:B15:	Wet  Bass       	
+U:B16:	Body Bass       	
+U:B17:	FM Tube Bass 2  	
+U:B18:	FM Tube Bass 3  	
+U:B21:	Reso Synth      	
+U:B22:	Sync Base       	
+U:B23:	Offbeat Bass 2  	 *
+U:B24:	Mod Bass        	
+U:B25:	Civilization    	
+U:B26:	FM Attack       	
+U:B27:	Ravo Bean Bounce	**
+U:B28:	Bent Stabber    	
+U:B31:	Human Way       	
+U:B32:	Ragged Stab     	 *
+U:B33:	United Taste    	
+U:B34:	Corn Bas        	
+U:B35:	Corn Seq        	
+U:B36:	Sequence 1      	
+U:B37:	Sequence 2      	
+U:B38:	Sync or swim    	
+U:B41:	Rave Hard       	
+U:B42:	Compress me!    	
+U:B43:	Qdelic          	
+U:B44:	Kling Klang     	
+U:B45:	Arpy 1          	
+U:B46:	Arpy 2          	
+U:B47:	Dusseldorf      	
+U:B48:	Gate5in Stereo  	
+U:B51:	Heavy BD(PlayC3)	
+U:B52:	Bassdrum Low    	
+U:B53:	Braindead 2     	
+U:B54:	4 on the floor  	
+U:B55:	Ham & Ex        	
+U:B56:	Carpenter Chase 	
+U:B57:	Readymade       	
+U:B58:	Dad or alive    	**
+U:B61:	Heavens Gater   	
+U:B62:	Random Note     	
+U:B63:	Fuming Beam     	
+U:B64:	Tall 02 Harm    	
+U:B65:	Father          	
+U:B66:	Jinx Away       	
+U:B67:	Chaos Theory    	
+U:B68:	Niagara Bom     	**
+U:B71:	Hopeful Love    	
+U:B72:	Sickness        	
+U:B73:	Ping            	
+U:B74:	Agamemnon       	
+U:B75:	Winter Wave     	
+U:B76:	Fading          	
+U:B77:	Painted Query   	
+U:B78:	Waterfun        	
+U:B81:	Cyber Headache  	
+U:B82:	Frog Hat        	
+U:B83:	Swamp Jet       	
+U:B84:	Random Ghost    	
+U:B85:	SpiritWhisper   	
+U:B86:	Radioactivity   	
+U:B87:	Pure in Stereo  	
+U:B88:	Slinky LFO      	

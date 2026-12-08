@@ -18,7 +18,7 @@ int render_patch_cue(int16_t *take) {
     static const int hits[]={36,42,38,46,36,39};
     int engine=song.patch[0].type;
     int id=patch_preset(&song,0);
-    int bass=id>=0 ? preset_role(id)==ROLE_BASS : engine==LADDER;
+    int bass=id>=0 ? preset_role(id)==ROLE_BASS : ladder_model(engine);
     int note=bass?43:instrument_key(engine);
     reset_transport();
     reset_master_history();

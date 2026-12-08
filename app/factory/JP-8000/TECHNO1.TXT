@@ -1,0 +1,203 @@
+--------------------------------------------------------------------------- 
+Techno1.MID		         #: Indiv Trig Switch=ON(page 88)
+				 *: MONO	**: LEGATO
+   No : Performance Name 		Lower Patch Name		Upper Patch Name	
+--------------------------------------------------------------------------- 
+U: 11:	PlyLowC,ThenChrd	 #	PlyLoCthenChrd L		PlyLoCthenChrd U	
+U: 12:	Str/Onde        		Str/Onde       L		Str/Onde       U	**
+U: 13:	La Fiesta       		La Fiesta      L		La Fiesta      U	
+U: 14:	Pad<=>Feedbacky 		Pad<=>FeedbackyL		Pad<=>FeedbackyU	 *
+U: 15:	Garage Chord    		Garage Chord   L		Garage Chord   U	
+U: 16:	Rich Strings    		Rich Strings   L		Rich Strings   U	
+U: 17:	Nova            		Nova           L		Nova           U	
+U: 18:	Ghost Sine      		Ghost Sine     L		Ghost Sine     U	
+U: 21:	Experience      		Experience     L		Experience     U	
+U: 22:	Tresor of Age   		Tresor of Age  L		Tresor of Age  U	
+U: 23:	Love Rise       		Love Rise      L		Love Rise      U	
+U: 24:	Vive la Goa     		Vive la Goa    L		Vive la Goa    U	**
+U: 25:	Rasta Blaster   		Rasta Blaster  L		Rasta Blaster  U	
+U: 26:	Fiberoptics     		Fiberoptics    L		Fiberoptics    U	
+U: 27:	Soft Techno     		Soft Techno    L	**	Soft Techno    U	
+U: 28:	Miditation Zone 		Miditation ZoneL		Miditation ZoneU	
+U: 31:	Tunnel of Pirate		TunnelofPirate L		TunnelofPirate U	
+U: 32:	Ambi Split      		Ambi Split     L		Ambi Split     U	
+U: 33:	Phenomena       		Phenomena      L		Phenomena      U	 *
+U: 34:	Dreamboat       		Dreamboat      L		Dreamboat      U	
+U: 35:	Dance 7th       		Dance 7th      L		Dance 7th      U	 *
+U: 36:	Euro Synchro    		Euro Synchro   L		Euro Synchro   U	
+U: 37:	Maniac          		Maniac         L		Maniac         U	
+U: 38:	Birdy Sweep     		Birdy Sweep    L	 *	Birdy Sweep    U	
+U: 41:	L:rhythm R:chord	 #	L:rhymR:chrd   L		L:rhym R:chrd  U	
+U: 42:	Talisman        		Talisman       L		Talisman       U	
+U: 43:	Avengers        		Avengers       L		Avengers       U	
+U: 44:	Eastern Dawn    		Eastern Dawn   L		Eastern Dawn   U	**
+U: 45:	Bounce          		Bounce         L		Bounce         U	**
+U: 46:	Big Analog      		Big Analog     L		Big Analog     U	
+U: 47:	Top Organ       		Top Organ      L		Top Organ      U	
+U: 48:	Signals         		Signals        L		Signals        U	
+U: 51:	Fommrujebo      		Fommrujebo     L		Fommrujebo     U	
+U: 52:	Deviant         		Deviant        L		Deviant        U	**
+U: 53:	Swallowtail     		Swallowtail    L	 *	Swallowtail    U	
+U: 54:	Adrenaline II   		Adrenaline II  L		Adrenaline II  U	
+U: 55:	Minor Seven     		Minor Seven    L		Minor Seven    U	
+U: 56:	Atomic Split    		Atomic Split   L	**	Atomic Split   U	
+U: 57:	Perc Clavi&Bass 		Perc Clavi&BassL		Perc Clavi&BassU	
+U: 58:	X hits the spot.		X hitsTheSpot. L		X hitsTheSpot. U	
+U: 61:	Move your S     		Move your S    L	**	Move your S    U	 *
+U: 62:	Arpeg<>Dream Pad		Arpeg<>DreamPadL		Arpeg<>DreamPadU	
+U: 63:	Animated Audio  		Animated Audio L		Animated Audio U	
+U: 64:	Blip Pad        		Blip Pad       L		Blip Pad       U	
+U: 65:	Bells of Life   		Bells of Life  L		Bells of Life  U	
+U: 66:	Eros Synth      		Eros Synth     L		Eros Synth     U	
+U: 67:	Cosmic Terror   		Cosmic Terror  L		Cosmic Terror  U	
+U: 68:	Mechanic Love   		Mechnic Love   L		Mechnic Love   U	
+U: 71:	Arpeggiatornado 		ArpeggiatornadoL		ArpeggiatornadoU	
+U: 72:	Dimension 8000  		Dimension 8000 L		Dimension 8000 U	
+U: 73:	Dirty at Work   		Dirty at Work  L		Dirty at Work  U	
+U: 74:	Pizz Bass       		Pizz Bass      L		Pizz Bass      U	
+U: 75:	Euro Percussion2		EuroPercussion2L		EuroPercussion2U	
+U: 76:	Suspense        		Suspense       L		Suspense       U	
+U: 77:	Nautilus        		Nautilus       L		Nautilus       U	
+U: 78:	LFO Boy         		LFO Boy        L		LFO Boy        U	
+U: 81:	Arptrigger C2   	 #	Arptrigger C2  L		Arptrigger C2  U	
+U: 82:	Arlequin        		Arlequin       L		Arlequin       U	
+U: 83:	Our Friend Digit		Our FriendDigitL		Our FriendDigitU	
+U: 84:	Compu Bass      		Compu Bass     L		Compu Bass     U	**
+U: 85:	FM System       		FM System      L		FM System      U	
+U: 86:	Meditate        		Meditate       L		Meditate       U	
+U: 87:	Arp Perc        		Arp Perc       L		Arp Perc       U	 *
+U: 88:	Octopus Garden  		Octopus Garden L		Octopus Garden U	
+
+
+
+------------------------------------------------ 
+  No :	patch name		*:MONO **:LEGATO 
+------------------------------------------------ 
+U:A11:	Culture Bass    	
+U:A12:	Techno Brie     	
+U:A13:	Wired Funk      	
+U:A14:	Deep Thought    	
+U:A15:	Trance Bass     	**
+U:A16:	Baroque Bass    	
+U:A17:	Pulse 303       	
+U:A18:	101 Sub Bass    	
+U:A21:	Serious Low Ant1	**
+U:A22:	Serious Low Ant2	**
+U:A23:	Bone            	
+U:A24:	JX Dyna Bass    	
+U:A25:	Xa Bass         	
+U:A26:	Offbeat Bass    	 *
+U:A27:	Drone  Bass     	**
+U:A28:	Clean Wow Bass  	
+U:A31:	FM Solid        	
+U:A32:	FM Tube Bass    	
+U:A33:	FM Rave Bass    	
+U:A34:	Velo Organ      	
+U:A35:	Club Organ      	
+U:A36:	Old Organ       	
+U:A37:	PercussivToyPno 	
+U:A38:	Noise Toys      	
+U:A41:	Apostle Piano   	
+U:A42:	Clavi-Club      	
+U:A43:	Perc Clavsynth  	
+U:A44:	Cyber Cellopluck	
+U:A45:	Pulse Key       	
+U:A46:	Nova Catch      	
+U:A47:	Eurodance Perc 1	
+U:A48:	Tribal Party    	
+U:A51:	Viking          	
+U:A52:	Nova Pad        	
+U:A53:	HPF Saws        	
+U:A54:	5th Saws Key    	
+U:A55:	Eros Synth      	
+U:A56:	Mov'Mov Synth ! 	
+U:A57:	Formula Stack 1 	
+U:A58:	Formula Stack 2 	
+U:A61:	Raveline        	
+U:A62:	Ravers Delite   	
+U:A63:	Super Saw Soup  	
+U:A64:	Chainsawmassacre	
+U:A65:	Daft Five       	
+U:A66:	Coming up       	
+U:A67:	Power of 80's   	
+U:A68:	Jericho Horns   	
+U:A71:	Milling Lead    	
+U:A72:	Dark Loonie     	 *
+U:A73:	X-Mod May-Day ! 	
+U:A74:	Dirty Mania     	
+U:A75:	Vinyl Story     	
+U:A76:	Zipper Hymn     	
+U:A77:	Nova Attack     	
+U:A78:	Super Attack    	
+U:A81:	Beep 8000       	
+U:A82:	Optic Perc      	
+U:A83:	8008-Cow Signal 	
+U:A84:	X-FM Metallic   	
+U:A85:	Pluck & Pray    	
+U:A86:	Bermuda Triangle	**
+U:A87:	Home of the Rave	
+U:A88:	Paris spirit    	
+U:B11:	Eurodance Perc 2	
+U:B12:	Lo-Fi Chops     	
+U:B13:	Tranceients     	
+U:B14:	Voicetransformer	
+U:B15:	AW/DM           	
+U:B16:	Braindead       	**
+U:B17:	I get a Kick    	
+U:B18:	Upside down     	
+U:B21:	Hoppy Lead      	
+U:B22:	Magic Ribbon    	**
+U:B23:	Nice Lead       	**
+U:B24:	Solo Sine&Square	**
+U:B25:	Vintage Voltage 	**
+U:B26:	Trusty Lead     	 *
+U:B27:	Dream P5        	
+U:B28:	Eastern Lead 1  	**
+U:B31:	Eastern Lead 2  	**
+U:B32:	Tri&Saw Lead    	
+U:B33:	Crystal Noise   	
+U:B34:	Happy Euro Lead 	 *
+U:B35:	Alphabet Lead   	
+U:B36:	Feedbacky       	 *
+U:B37:	Trance Lead     	**
+U:B38:	CheeseOscillator	**
+U:B41:	Prod Lead       	 *
+U:B42:	Dirty Electrons 	
+U:B43:	Kitch Vinylead  	
+U:B44:	Killerbeez      	 *
+U:B45:	*\ Ethnomad !   	
+U:B46:	P5 Sync         	 *
+U:B47:	Ergot Rye Seed  	**
+U:B48:	FB 5th          	
+U:B51:	70's Mono       	 *
+U:B52:	Mega HPF Lead   	 *
+U:B53:	Siren's Song    	
+U:B54:	Retro Strings   	
+U:B55:	Ambient Pad     	
+U:B56:	Mystery Room    	
+U:B57:	ElectronicHarmon	
+U:B58:	Jungle Pad      	
+U:B61:	Filtersweep 1   	
+U:B62:	Filtersweep 2   	
+U:B63:	Sizzler         	
+U:B64:	Hi-Pass Saws    	
+U:B65:	Piping Pad      	
+U:B66:	Odyssee Astral  	
+U:B67:	Agitation       	
+U:B68:	Safari LFO      	
+U:B71:	Tricky LFO      	
+U:B72:	Extra Hi-Fi     	
+U:B73:	Rhythmic Synth  	
+U:B74:	Asteroid Mode   	
+U:B75:	Disaster 1      	
+U:B76:	Fuzzy Logic     	
+U:B77:	QZ Sub Naut     	
+U:B78:	Searing         	
+U:B81:	Disaster 2      	
+U:B82:	Scrapers        	
+U:B83:	Trip in Stereo  	
+U:B84:	CHEM            	
+U:B85:	Xform           	
+U:B86:	Amuck           	
+U:B87:	Cat Conversation	
+U:B88:	Pulsing Sweep   	

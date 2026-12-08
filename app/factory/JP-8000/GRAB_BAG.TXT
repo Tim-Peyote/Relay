@@ -1,0 +1,202 @@
+--------------------------------------------------------------------------- 
+Grab_bag.mid			 #: Indiv Trig Switch=ON(page 88)
+				 *: MONO	**: LEGATO
+   No : Performance Name 		Lower Patch Name		Upper Patch Name	
+--------------------------------------------------------------------------- 
+U: 11:	Jean X    C# RPS		Jean X   C#    L		Jean X   C#    U	
+U: 12:	PhatMama D2  RPS		PhatMama D2    L	**	PhatMama D2    U	
+U: 13:	Funky    D#2 RPS		Funky    D#2   L		Funky    D#2   U	 *
+U: 14:	X-File    E2 RPS		X-File   E2    L		X-File   E2    U	 *
+U: 15:	Trouble F2   RPS		Trouble  F2    L		Trouble  F2    U	
+U: 16:	HoldUp   F#2 RPS		Hold Up  F#2   L		HoldUp   F#2   U	 *
+U: 17:	Vivaldi G2   RPS		Vivaldi  G2    L	**	Vivaldi  G2    U	
+U: 18:	Sad Day  G#2 RPS		Sad Day  G#2   L		Sad Day  G#2   U	**
+U: 21:	WithIt!(Play C2)	 #	WithIt!(PlayC2)L	 *	WithIt!(PlayC2)U	
+U: 22:	Wah Cats (w/C2) 	 #	Wah Cats (w/C2)L	 *	Wah Cats (w/C2)U	
+U: 23:	Lo&Phat Arp     		Lo&Phat Arp    L		Lo&Phat Arp    U	
+U: 24:	Feedback Bass   		Feedback Bass  L	 *	Feedback Bass  U	 *
+U: 25:	Lo Natural Saw  		Lo Natural Saw L		Lo Natural Saw U	
+U: 26:	Bs/Pad Split    		Disco Split    L	 *	Disco Split    U	
+U: 27:	Digitree        		Digitree       L		Digitree       U	
+U: 28:	Warm & Tender   		Warm & Tender  L		Warm & Tender  U	
+U: 31:	Jazzy EP        		Jazzy EP       L		Jazzy EP       U	
+U: 32:	Analog Piano    		Analog Piano   L		Analog Piano   U	
+U: 33:	Tremolo EP      		Steven's EP    L		Steven's EP    U	
+U: 34:	JU Organ        		Prophetic OrganL		Prophetic OrganU	
+U: 35:	Acid Jazz Split 		Acid Jazz SplitL		Acid Jazz SplitU	
+U: 36:	Pure Pipes 1    		Pure Pipes 1   L		Pure Pipes 1   U	
+U: 37:	Pure Pipes 2    		Pure Pipes 2   L		Pure Pipes 2   U	
+U: 38:	Jazz Guitar     		Jazz Guitar    L		Jazz Guitar    U	
+U: 41:	Fat Synth       		Fat Synth      L		Fat Synth      U	
+U: 42:	Big Bubble      		Big Bubble     L		Big Bubble     U	
+U: 43:	Octave Morph    		Octave Morph   L		Octave Morph   U	
+U: 44:	Eurochords      		Eurochords     L		Eurochords     U	
+U: 45:	Sensitive Pad   		Sensitive Pad  L		Sensitive Pad  U	
+U: 46:	Big Progression 		Big ProgressionL		Big ProgressionU	
+U: 47:	Poppy           		Poppy          L		Poppy          U	
+U: 48:	Analogue Clav   		Analogue Clav  L		Analogue Clav  U	
+U: 51:	Xtra Pad        		Xtra Pad       L		Xtra Pad       U	
+U: 52:	Euro trip       		Euro trip      L		Euro trip      U	
+U: 53:	Sad Tron        		Sad Tron       L		Sad Tron       U	
+U: 54:	Echo Strings-gs 		Echo Strings-gsL		Echo Strings-gsU	
+U: 55:	Heaven Strings  		Heaven Strings L		Heaven Strings U	
+U: 56:	Fairytale Str.  		Fairytale Str. L		Fairytale Str. U	
+U: 57:	Stormy Strings  		Stormy Strings L		Stormy Strings U	
+U: 58:	FXM Strings     		FXM Strings    L		FXM Strings    U	
+U: 61:	Atmostrings     	 #	Atmostrings    L		Atmostrings    U	
+U: 62:	Smooth Split 2  		Smooth Split 2 L	**	Smooth Split 2 U	
+U: 63:	Massive Strings 		MASSIVE StringsL		MASSIVE StringsU	
+U: 64:	Winterscapes    		Winterscapes   L		Winterscapes   U	
+U: 65:	Ethereal Glide  		Ethereal Glide L		Ethereal Glide U	
+U: 66:	Legatostinato   		Legatostinato  L		Legatostinato  U	**
+U: 67:	Ghosty          		Ghosty         L		Ghosty         U	
+U: 68:	Note Drops      		Note Drops     L		Note Drops     U	
+U: 71:	Altar           		Altar          L		Altar          U	
+U: 72:	Pegasus         		Pegasus        L		Pegasus        U	
+U: 73:	Sync            		Sync           L	 *	Sync           U	
+U: 74:	Dual*Str&BPF    		DUAL*Str&BPF   L		DUAL*Str&BPF   U	
+U: 75:	Ice Land        		Ice Land       L		Ice Land       U	
+U: 76:	Chinese Mellow  		Chinese Mellow L		Chinese Mellow U	
+U: 77:	Breathy Pipes   		Breathy Pipes  L		Breathy Pipes  U	
+U: 78:	Synth Ld.       		Synth Ld       L		Synth Ld       U	**
+U: 81:	Synth City      		Synth City     L	**	Synth City     U	 *
+U: 82:	Synchrostinato  		Synchrostinato L	**	Synchrostinato U	**
+U: 83:	Power Saw Lead  		Power Saw Lead L	 *	Power Saw Lead U	 *
+U: 84:	Feed The Synchro		FeedTheSynchro L		FeedTheSynchro U	
+U: 85:	Feedback OSC    		Feedback OSC   L	 *	Feedback OSC   U	
+U: 86:	Synk Split      		Synk Split     L		Synk Split     U	
+U: 87:	Fun To Play It  		Fun To Play It L		Fun To Play It U	
+U: 88:	Elemental       		Elemental      L	 *	Elemental      U	
+
+
+------------------------------------------------ 
+  No :	patch name		*:MONO **:LEGATO 
+------------------------------------------------ 
+U:A11:	Mystery Chord   	
+U:A12:	Drops           	 *
+U:A13:	XMod FX         	
+U:A14:	Pulsy Glass     	
+U:A15:	AKS Sweep 2     	
+U:A16:	Quacker         	 *
+U:A17:	Harmonic BPF    	
+U:A18:	Cosmic Frog     	
+U:A21:	Movement        	
+U:A22:	Driblet         	
+U:A23:	Ice Crystal     	
+U:A24:	Legato Bass     	**
+U:A25:	Wippy Bass      	**
+U:A26:	Synth Bass      	
+U:A27:	Rapped Bass     	
+U:A28:	Ribbon Bass     	**
+U:A31:	XM-Bass         	
+U:A32:	Sync Bass       	
+U:A33:	Round Bass      	**
+U:A34:	Bull Bass       	 *
+U:A35:	In the MG       	
+U:A36:	Digital Belltree	
+U:A37:	Digibell        	
+U:A38:	Ring Bell       	
+U:A41:	Fairy Dust      	
+U:A42:	Ring E.Piano 1  	
+U:A43:	Jazz E.Piano    	
+U:A44:	Analog EPiano   	
+U:A45:	Square Ring     	
+U:A46:	JP Rhodes       	
+U:A47:	Sine EPiano     	
+U:A48:	Ring E.Piano 2  	
+U:A51:	Elec. ORG       	
+U:A52:	Basic Pipe      	
+U:A53:	Diapasons 1     	
+U:A54:	Tibia           	
+U:A55:	Diapasons 2     	
+U:A56:	Wobbly Funk     	
+U:A57:	Ring Clavy      	
+U:A58:	Analog Clav     	
+U:A61:	Xmod Clav       	
+U:A62:	Xpandmodule Clav	
+U:A63:	Basic Clav      	
+U:A64:	Saw Clav        	
+U:A65:	Clav>Ribn Wah   	
+U:A66:	Clav>Ribn Mute  	
+U:A67:	Touch Comp      	
+U:A68:	Bubbly Synth    	
+U:A71:	For RPS         	
+U:A72:	Techno Seq      	
+U:A73:	Jazz Guitar     	
+U:A74:	Analog Pad 1    	
+U:A75:	Analog Pad 2    	
+U:A76:	Silk SAW Key    	
+U:A77:	Walk da Synth!  	
+U:A78:	Rich n Mellow   	
+U:A81:	Scat Synth      	
+U:A82:	Phat Key 1      	
+U:A83:	Phat Key 2      	
+U:A84:	Big Foam        	
+U:A85:	UnisonSaw Chords	
+U:A86:	BPF Saws        	
+U:A87:	Bubbly Synth    	
+U:A88:	Mellow Brs      	
+U:B11:	Brassy Synth 1  	
+U:B12:	Brassy Synth 2  	
+U:B13:	Synth-Ensemble  	
+U:B14:	Saw Brass       	
+U:B15:	Sync.Brass      	
+U:B16:	Oct JP8 Brass   	
+U:B17:	PWM Brass       	
+U:B18:	RS202 Brass     	
+U:B21:	Analog Brass    	
+U:B22:	Saw Synth       	
+U:B23:	Wire Str        	
+U:B24:	HiFq Synth      	
+U:B25:	Compu Saw       	
+U:B26:	Eurodance Chords	
+U:B27:	Squary Synth    	
+U:B28:	FB Solo         	 *
+U:B31:	The Solo ! 1    	 *
+U:B32:	Syn Whistle     	
+U:B33:	Tri Lead        	**
+U:B34:	700 Flute       	
+U:B35:	MG Chunky Uni   	**
+U:B36:	Feedback EFX    	 *
+U:B37:	Pulse Lead JP 2 	**
+U:B38:	MG Reso Lead    	 *
+U:B41:	Step Synth      	
+U:B42:	Pulse Lead JP 1 	 *
+U:B43:	Saw&Saw x5      	 *
+U:B44:	Echo Lead       	
+U:B45:	Jet 8000 Lead   	
+U:B46:	Saw&Pulse       	 *
+U:B47:	SynthCity've    	 *
+U:B48:	Feedback Lead 2 	 *
+U:B51:	Feedback Lead 3 	**
+U:B52:	Synkro Lead     	**
+U:B53:	The Solo ! 2    	 *
+U:B54:	The Solo ! 3    	 *
+U:B55:	Legatostinato   	**
+U:B56:	Synchronizer    	**
+U:B57:	Sync Mod. 1     	**
+U:B58:	Sync Lead 2     	
+U:B61:	Sync Mod. 2     	
+U:B62:	Sync Mod. 3     	
+U:B63:	Arctic 1        	
+U:B64:	Arctic 2        	
+U:B65:	Delicate Strings	
+U:B66:	Warm Strings    	
+U:B67:	FXM Sine        	
+U:B68:	Slosphere       	
+U:B71:	Ghosty          	
+U:B72:	Pre-Dawn        	
+U:B73:	Phantom Pad     	
+U:B74:	Zero Gravity    	
+U:B75:	Ribbon Strings  	
+U:B76:	Random Pad      	
+U:B77:	Sweep Saw       	
+U:B78:	SoftSweepPd     	
+U:B81:	Stargate 2      	
+U:B82:	Misty Pad       	
+U:B83:	Soundtrack Sweep	
+U:B84:	Etheral Glide   	
+U:B85:	Grange Sweep    	
+U:B86:	Airy Glide      	
+U:B87:	New Drum 1      	
+U:B88:	New Drum 2      	

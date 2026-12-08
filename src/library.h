@@ -7,9 +7,9 @@ typedef struct {
 } Entry;
 extern Entry *entries;
 extern int nentries, entry_index, browse_kind, browse_sd;
-extern char browdir[512], dx_lastfile[512];
-extern int dx_voice;
+extern char browdir[512];
 int browser_start(int kind, int sd);
+int browser_instrument(int engine);
 int browser_enter(void);
 int browser_parent(void);
 int browser_path(char *buf, int cap);

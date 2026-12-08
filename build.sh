@@ -11,7 +11,7 @@ obj=$(mktemp -d)
 trap 'rm -rf "$obj"' EXIT
 # The assembler cache does not track .incbin dependencies.
 drum_crc=$(cksum < vendor/drums/machines.pcm | awk '{print $1}')
-"$zig" cc -target "$target" -DRELAY_DRUM_CRC="$drum_crc" -c src/drum_rom.S -o "$obj/drum_rom.o"
+"$zig" cc -target "$target" -DRELAY_DRUM_CRC="$drum_crc" -DRELAY_KEYS_CRC="$(cksum < vendor/keys/club-keys.pcm | cut -d' ' -f1)" -c src/drum_rom.S -o "$obj/drum_rom.o"
 for f in vendor/msfa/*.cc src/dx.cc; do
     "$zig" cc -x c++ -std=c++11 -O3 -fwrapv -fno-exceptions -fno-rtti -include stddef.h -Ivendor/msfa \
         -target "$target" -mcpu="$cpu" -c "$f" -o "$obj/$(basename "$f").o"

@@ -1,5 +1,6 @@
 #include "relay.h"
 #include "sample_filter.h"
+#include "native_voice.h"
 #include <math.h>
 #include <string.h>
 #define TABLE 2048
@@ -18,9 +19,12 @@ typedef struct {
     float mod_phase, mod_increment, mod_cutoff, mod_amp, mod_gain, mod_pole, target_gain, target_pole, velocity;
     float fm_previous, fm_envelope, fm_fall, fm_feedback, fm_offset, sub_mix, wave_bend;
     float tone_step,shape_step,pwm_phase, pwm_inc, tracking, osc_phase[3], osc_inc[3], ladder[4], contour, contour_decay;
+    int model_chart,chart_wave[3],chart_mod_osc,chart_mod_filter,chart_eg_stage;
+    float chart_noise,chart_mod_mix,chart_gain,chart_eg,chart_atk,chart_dec,chart_sustain,chart_mod;
     float trim_gain, trim_target, transient, transient_fall, shell_phase, body;
     int trim_setting, sample_tuning, sample_loop_controls, sample_gate_loop;
     float sample_side_gain, sample_side_target;
+    NativeVoice native;
     PercussionState percussion;
     DrumPad current_pad;
     int kit_origin,kit_tone,kit_shape;
@@ -69,6 +73,8 @@ typedef struct {
 #define DECK 0
 #endif
 static Voice voices[TRACKS][POLY];
+#include "jp_echo.inc"
+static float native_chorus[TRACKS*POLY][512];
 typedef struct {int bend, pressure, wheel;} MidiExpression;
 static MidiExpression expression[TRACKS];
 void midi_expression(int track,int kind,int note,int value) {
@@ -246,6 +252,7 @@ void reset_transport(void) {
         for (int j = 0; j < POLY; j++)
             if (voices[t][j].midi_sent)
                 midi_emit(t, voices[t][j].key, 0);
+    reset_patch_echo();
     memset(voices, 0, sizeof voices);
     memset(lane, 0, sizeof lane);
     memset(&meter, 0, sizeof meter);
@@ -438,6 +445,11 @@ static void prepare_voice(Voice *v, int onset) {
         v->trim_setting=song.output_trim[id];v->trim_target=exp2f((v->trim_setting-48)/12.0412f);
         if(onset) v->trim_gain=v->trim_target;
     }
+    if(v->type>=PCM_KEYS && v->type<=D50 && v->type==p->type) {
+        native_prepare(&v->native,&song,id,v->key,v->velocity,onset,v->seed);
+        if(onset && (v->type==JUNO || v->type==JUNO60 || v->type==JX8P || v->type==JP8000 || (v->type==PCM_KEYS && v->native.drum_pan))) v->stereo_sample=1;
+        if(onset && (v->type==JUNO || v->type==JUNO60 || v->type==JX8P || v->type==JP8000)) memset(native_chorus[v->uid%(TRACKS*POLY)],0,sizeof native_chorus[0]);
+    }
     int cutoff=prepare_expression(v,onset,p->cutoff);
     if(p->type==v->type && p->type!=KIT) {
         if(p->type>=KICK && p->type<=HAT) {
@@ -450,9 +462,9 @@ static void prepare_voice(Voice *v, int onset) {
             v->attack=1.f/(1+SR*.00014f*p->attack*p->attack);
             v->decay=1.f/(1+SR*(.008f+.00017f*p->decay*p->decay));
             v->sustain=p->sustain*.01f;
-            float seconds=v->type==DX?.12f+.00019f*p->release*p->release:.006f+.00023f*p->release*p->release;
+            float seconds=v->type>=PCM_KEYS && v->type<=D50?3.8f:v->type==DX?.12f+.00019f*p->release*p->release:.006f+.00023f*p->release*p->release;
             v->release=1.f/(1+SR*seconds);
-            if(v->type==LADDER) v->contour_decay=1.f/(1+SR*(.018f+.00012f*p->decay*p->decay));
+            if(ladder_model(v->type)) v->contour_decay=1.f/(1+SR*(.018f+.00012f*p->decay*p->decay));
         }
     }
     if(!onset && p->type==DX && v->type==DX) dx_refresh(v->uid,song.sound[id].dx);
@@ -578,7 +590,7 @@ static void prepare_voice(Voice *v, int onset) {
     if(onset || !v->mod_active) v->mod_gain=v->mod_pole=v->target_gain=v->target_pole=1.f;
     static const float direct[3]={1,0,0};
     const float *mix = filter_mix[song.filter_mode[id]];
-    if(v->type==LADDER && song.articulation[id].acid_wave && !song.filter_mode[id]) mix=direct;
+    if(ladder_model(v->type) && song.articulation[id].acid_wave && !song.filter_mode[id]) mix=direct;
     if(p->type==KIT && song.kit[id] && !song.filter_mode[id] && cutoff==100 && !p->resonance &&
        !m->cutoff && !m->velocity) mix=direct;
     float freq = cutoff_freq[cutoff], damp = 1.5f - p->resonance * .012f;
@@ -594,7 +606,7 @@ static void prepare_voice(Voice *v, int onset) {
         for (int i=0; i<3; i++) v->filter_delta[2+i] = (mix[i]-v->filter_mix[i]) / 64;
         v->filter_ramp = 64;
     }
-    if (v->type==CHIP || v->type==LADDER) {
+    if (v->type==CHIP || ladder_model(v->type)) {
         const Articulation *art=&song.articulation[id];
         if(v->type==CHIP && art->arp_rate) {
             v->arp_ratio[0]=1;v->arp_ratio[1]=pitch[60+art->arp_third]/pitch[60];
@@ -611,6 +623,24 @@ static void prepare_voice(Voice *v, int onset) {
         const OscBank *o=&song.bank[id];
         for (int j=0;j<3;j++)
             v->osc_inc[j]=fminf(.45f,v->increment*exp2f(((int)o->tune[j]-24 + ((int)o->fine[j]-50)*.01f)/12));
+        if(v->type==MINID) {
+            const WaveBank *w=&song.sound[id].osc[0];
+            v->model_chart=!memcmp(w->native.tag,"RBN1",4);
+            if(v->model_chart) {
+                const uint8_t *d=w->native.data;
+                for(int j=0;j<3;j++) {
+                    v->chart_wave[j]=d[4+j];
+                    if(!d[1+j]) v->osc_inc[j]=.5f/SR*exp2f(((int)d[7+j]-70)/24.f);
+                }
+                float ta=.002f*expm1f(d[20]/26.f),td=.002f*expm1f(d[21]/26.f);
+                v->attack=1.f/(1+SR*ta);v->decay=1-expf(-5.f/(1+SR*td));
+                v->sustain=p->sustain*.01f;v->release=d[25]?v->decay:.004f;
+                v->chart_atk=1.f/(1+SR*.002f*expm1f(d[17]/26.f));
+                v->chart_dec=1-expf(-5.f/(1+SR*.002f*expm1f(d[18]/26.f)));
+                v->chart_sustain=d[19]*.01f;v->chart_noise=d[13]*.006f;v->chart_gain=d[23]*.014f;
+                v->chart_mod_mix=d[27]*.01f;v->chart_mod_osc=d[28];v->chart_mod_filter=d[29];
+            }
+        }
     }
     if(v->beat_count) v->beat_step=rack_tempo()*v->beat_count/(60.*SR*(1<<song.play[id].beat_length));
     if (v->type == VECTOR) {
@@ -690,7 +720,7 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         if (c->age > v->age)
             v = c;
     }
-    int acid=p->type==LADDER && song.articulation[prog].acid_wave;
+    int acid=ladder_model(p->type) && song.articulation[prog].acid_wave;
     if ((song.mono[prog] || acid) && p->type != KIT && !(p->type >= KICK && p->type <= HAT)) {
         for (int i = 0; i < POLY; i++) {
             Voice *prior = &voices[t][i];
@@ -701,8 +731,8 @@ static Voice *note_on(int t, int prog, Step step, int held) {
             }
         }
     }
-    if(p->type==LADDER && (song.mono[prog] || acid) && play->legato && v->live && v->program==prog &&
-       v->type==LADDER && v->stage!=2 && (v->held || !v->external)) {
+    if(ladder_model(p->type) && (song.mono[prog] || acid) && play->legato && v->live && v->program==prog &&
+       ladder_model(v->type) && v->stage!=2 && (v->held || !v->external)) {
         glide_to(v,step.note,held,step.vel);
         if(song.midi_out && !lane[t].midi_blocked && DECK==deck_id()) {midi_emit(t,step.note,step.vel);v->midi_sent=1;}
         return v;
@@ -733,7 +763,7 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         }
     if(v==scope_voice) scope_voice=NULL;
     float starting_phase[3]={0,.13f,.37f};
-    if(p->type==LADDER && v->type==LADDER && v->program==prog) {
+    if(ladder_model(p->type) && ladder_model(v->type) && v->program==prog) {
         /* Advance a silent oscillator bank only when this voice plays again. */
         double idle=(double)(rendered_frames-v->oscillator_frame);
         for(int osc=0;osc<3;osc++) {
@@ -742,7 +772,7 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         }
     }
     float reservoir=0,accent_tail=0;
-    if(acid && v->type==LADDER && v->program==prog && v->accent_fall>0) {
+    if(acid && ladder_model(v->type) && v->program==prog && v->accent_fall>0) {
         double idle=(double)(rendered_frames-v->oscillator_frame);
         float recovery=expf(-idle*v->accent_fall);
         reservoir=v->accent_charge*recovery;accent_tail=v->accent_env*recovery;
@@ -766,10 +796,10 @@ static Voice *note_on(int t, int prog, Step step, int held) {
     v->sustain = p->sustain * .01f;
     v->impact=1;
     v->program = prog;
-    if (v->type==CHIP || v->type==LADDER) {
+    if (v->type==CHIP || ladder_model(v->type)) {
         for(int j=0;j<3;j++) {v->sid_noise[j]=0x7ffff8;v->noise_dac[j]=252;} v->contour=1;
         memcpy(v->osc_phase,starting_phase,sizeof starting_phase);
-        if(p->type==LADDER) {
+        if(ladder_model(p->type)) {
             v->contour=acid?1:.38f+.62f*v->velocity;
             v->accent_env=fminf(1.65f,accent_tail+(acid && step.vel>=104));
             v->accent_charge=reservoir;
@@ -982,7 +1012,19 @@ static float trio(Voice *v) {
     int source_low[3]={v->osc_phase[2]<.5f,v->osc_phase[0]<.5f,v->osc_phase[1]<.5f};
     for(int j=0;j<(acid?1:3);j++) {
         float phase=v->osc_phase[j], inc=fminf(.45f,v->osc_inc[j]*pitch_ratio), y;
-        switch(acid?art->acid_wave:o->wave[j]) {
+        if(v->model_chart) {
+            int wave=v->chart_wave[j];
+            if(j<2 && v->chart_mod_osc) inc=fminf(.45f,inc*(1+v->chart_mod*.13f));
+            float tri=1-4*fabsf(phase-.5f),saw=2*phase-1-blep(phase,inc);
+            if(wave==0) y=tri;
+            else if(wave==1) y=.55f*tri+.45f*saw;
+            else if(wave<=3) y=wave==2?saw:-saw;
+            else {
+                float width=wave==4?.5f:wave==5?.33f:.16f,edge=phase-width;if(edge<0) edge++;
+                y=(phase<width?1.f:-1.f)+blep(phase,inc)-blep(edge,inc)-(2*width-1);
+            }
+            if(j==2) v->chart_mod=y*(1-v->chart_mod_mix)+bipolar(&v->seed)*v->chart_mod_mix;
+        } else switch(acid?art->acid_wave:o->wave[j]) {
         case 0:
             y=1-4*fabsf(phase-.5f);
             if(sid && o->ring && source_low[j]) y=-y;
@@ -1015,6 +1057,14 @@ static float trio(Voice *v) {
     v->contour-=v->contour*v->contour_decay;
     float accent=0;
     float g=fminf(.73f,.02f+v->tracking*v->freq*(.50f+v->contour*o->contour*.025f));
+    if(v->model_chart) {
+        mix=(mix+v->chart_noise*bipolar(&v->seed))*v->chart_gain;
+        if(!v->chart_eg_stage) {
+            v->chart_eg+=v->chart_atk;if(v->chart_eg>=1) {v->chart_eg=1;v->chart_eg_stage=1;}
+        } else v->chart_eg+=v->chart_dec*((v->held?v->chart_sustain:0)-v->chart_eg);
+        float fm=v->chart_mod_filter?.20f*v->chart_mod:0;
+        g=fminf(.76f,fmaxf(.001f,v->tracking*v->freq*(.35f+v->chart_eg*o->contour*.057f+fm)));
+    }
     if(acid) {
         /* Accent opens the filter and VCA together. The accent circuit relaxes
            across a slide while the main contour continues from its current level. */
@@ -1116,6 +1166,7 @@ static void sampler_frame(Voice *v,float *mid,float *side) {
                 d+=weight*(other-d);
             }
         }
+
     }
     if(v->beat_count) {
         double remain=reverse?(v->head-v->beat_left+1):(v->beat_right-v->head);
@@ -1160,7 +1211,11 @@ static float voice_sample(Voice *v) {
         }
     }
     switch (v->type) {
-    case CHIP: case LADDER: x=trio(v); break;
+    case CHIP: case LADDER: case BASS303: case MINID: x=trio(v); break;
+    case PCM_KEYS: case JUNO: case PROPHET: case OB_SIX: case JUNO60: case JX8P: case JP8000: case JUPITER: case D50:
+        x=native_sample(&v->native,v->bend,v->held>0,&side,native_chorus[v->uid%(TRACKS*POLY)]);
+        if(v->stage==2 && !(v->age&63) && native_released(&v->native)) v->live=0;
+        break;
     case DX:
         x = dx_sample(v->uid,v->held>0,v->dx_bend);
         break;
@@ -1515,7 +1570,7 @@ static void advance(void) {
         l->when = (int)(duration * song.timing[l->active][t][l->pos] / 24.);
         l->spacing = (int)((duration - l->when) / repeats);
         l->length = bound(l->spacing * st.gate / 100, 2, SR * 2);
-        if(st.gate==100 && song.patch[l->prog].type==LADDER && song.articulation[l->prog].acid_wave)
+        if(st.gate==100 && ladder_model(song.patch[l->prog].type) && song.articulation[l->prog].acid_wave)
             l->length+=2;
         for (int j = 0; j < 4; j++) {
             int steps = song.lengths[l->active][t][l->pos][j];
@@ -1608,9 +1663,11 @@ static int render_sources(MixJob *job,int length,int capture) {
                     if(v==scope_voice) trace_sample(v);
                     continue;
                 }
+                PatchEcho *echo=v->type==JP8000?echo_for(t,v->program,span):NULL;
                 int i=0;
                 while(i<span && v->live) {
-                    dst[i]+=voice_sample(v);
+                    float sample=voice_sample(v);dst[i]+=sample;
+                    if(echo) echo->in[i]+=sample;
                     if(v->stereo_sample || v->side_tail!=0) {
                         job->stereo_tracks|=1u<<t;
                         job->sides[t*MIX_FRAMES+offset+i]+=v->side_output;
@@ -1632,9 +1689,11 @@ static int render_sources(MixJob *job,int length,int capture) {
                     }
                     i++;
                 }
-                if(v->type==LADDER) v->oscillator_frame=rendered_frames+i;
+                if(ladder_model(v->type)) v->oscillator_frame=rendered_frames+i;
                 if(i==span) live++;
             }
+            for(int s=0;s<2;s++)
+                if(echo_span(&patch_echo[t][s],dst,job->sides+t*MIX_FRAMES+offset,span)) job->stereo_tracks|=1u<<t;
             if(l->clip_blocked || l->clip_gain<1.f) {
                 float target=l->clip_blocked ? 0.f : 1.f;
                 for(int i=0;i<span;i++) {
@@ -1741,7 +1800,7 @@ int midi_keys_control(int t,int cc) {
 void midi_note(int t, int n, int vel) {
     if(t<0 || t>=TRACKS || n<1 || n>120) return;
     int p=midi_patch(t);
-    int legato=song.patch[p].type==LADDER && (song.mono[p] || song.articulation[p].acid_wave) && song.play[p].legato;
+    int legato=ladder_model(song.patch[p].type) && (song.mono[p] || song.articulation[p].acid_wave) && song.play[p].legato;
     MonoKeys *keys=&mono_keys[t];
     if(!legato || keys->patch!=p) keys->count=0;
     keys->patch=p;

@@ -903,7 +903,7 @@ static int instrument_controls(void) {
 
 /* Two bars per family at 160 BPM. Record the normal sequencer and master path. */
 static int instrument_audition(void) {
-    const int picks[]={0,0,0,2,0,1,0,0,0,1,1,0,0,0};
+    const int picks[ENGINES]={0,0,0,2,0,1,0,0,0,1,1};
     if(!record_start()) return 0;
     int ok=1;
     for(int k=0;k<ENGINES && ok;k++) {

@@ -1,5 +1,5 @@
 // The same controls supply labels, hit targets and actions on the lower display.
-enum DockAction { DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_DEMO, DOCK_TEMPLATE, DOCK_FILE,
+enum DockAction { DOCK_BANK, DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_DEMO, DOCK_TEMPLATE, DOCK_FILE,
                   DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION };
 typedef struct {
     SDL_Rect rect;
@@ -12,6 +12,7 @@ enum { DOCK_CARDS=6, DOCK_CAPACITY=70, CONTEXT_DOCK=100 };
 typedef struct { DockControl controls[DOCK_CAPACITY]; int count, first, total; const char *title; } Dock;
 
 static int dock_page(void) {
+    if(ui.modal==BANK_PROGRAMS) return BANK_PROGRAMS;
     if(ui.modal==HOME && !ui.cue_library) return HOME;
     if(ui.modal==FILES && ui.browser_return==HOME && !ui.cue_library) return FILES;
     if(ui.modal==RENAME && ui.rename_kind==NAME_SAVE_EXIT) return RENAME;
@@ -114,6 +115,20 @@ static void context_dock(Dock *d,int h) {
 static void make_dock(Dock *d,int h,int page) {
     *d=(Dock){0};
     if(page==HOME || page==FILES) {library_dock(d,h,page);return;}
+    if(page==BANK_PROGRAMS) {
+        d->title=native_model_name(instrument_bank.programs[0].model);
+        int start=instrument_bank_row/6*6;
+        for(int i=0;i<6 && i+start<instrument_bank.count;i++) {
+            BankProgram *v=&instrument_bank.programs[start+i];
+            DockControl *c=grid_button(d,i,2,145,(h-270)/3,DOCK_BANK,start+i,v->name);
+            snprintf(c->detail,sizeof c->detail,"%03d   %s",v->slot,native_playable(v)?"":"PCM unavailable");
+            c->selected=instrument_bank_row==start+i;
+        }
+        dock_add(d,(SDL_Rect){28,h-105,240,78},DOCK_KEY,B,tr("Back"));
+        if(start) dock_add(d,(SDL_Rect){518,h-105,230,78},DOCK_PAGE,start-6,tr("Previous"));
+        if(start+6<instrument_bank.count) dock_add(d,(SDL_Rect){760,h-105,236,78},DOCK_PAGE,start+6,tr("Next"));
+        return;
+    }
     if(page==CONTEXT_DOCK) {context_dock(d,h);return;}
     if(page==PATTERN_LENGTH) {
         d->title="Pattern length / steps";
@@ -219,6 +234,7 @@ static void activate_dock(const DockControl *c,int page) {
     case DOCK_LENGTH: ui.length_draft=c->index;break;
     case DOCK_RACK: ui.rack=c->index;input(A);break;
     case DOCK_SECTION: studio_shortcut(c->index);break;
+    case DOCK_BANK: instrument_bank_row=c->index;input(A);break;
     case DOCK_KEY: input(c->index);break;
     case DOCK_EXIT: request_exit();break;
     case DOCK_SETTINGS: settings_open();break;
@@ -228,6 +244,7 @@ static void activate_dock(const DockControl *c,int page) {
     case DOCK_PROJECT: case DOCK_TEMPLATE: home_pick(c->action==DOCK_TEMPLATE,c->index,1);break;
     case DOCK_FILE: stage_select_file(c->index,1);break;
     case DOCK_PAGE:
+        if(page==BANK_PROGRAMS) {instrument_bank_row=c->index;break;}
         if(page==FILES) stage_select_file(c->index,0);
         else {
             home_pick(ui.homecat,c->index+(ui.homecat==HOME_PROJECTS),0);

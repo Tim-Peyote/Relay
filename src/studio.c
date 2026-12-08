@@ -1,3 +1,4 @@
+#include "library.h"
 #include "live_surface.h"
 #include "studio.h"
 #include "dynamics.h"
@@ -8,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 extern const int drumnotes[];
-const int engine_order[ENGINES]={ANALOG,LADDER,CHIP,FM,DX,WAVE,VECTOR,PLUCK,SAMPLE,GRANULAR,KIT,KICK,SNARE,HAT};
+const int engine_order[ENGINES]={ANALOG,LADDER,CHIP,FM,DX,WAVE,VECTOR,PLUCK,SAMPLE,GRANULAR,KIT,KICK,SNARE,HAT,PCM_KEYS,JUNO,PROPHET,OB_SIX,JUNO60,JX8P,JP8000,JUPITER,D50,BASS303,MINID};
 static const char *const groups[]={"Presets","Voices","Oscillators","Envelope","Filter","Modulation","Source"};
 int engine_selection(void) {
     if (ui.engine_cursor>=0 && ui.engine_cursor<ENGINES) return ui.engine_cursor;
@@ -24,7 +25,7 @@ static int group_for(Field f) {
     if(!strcmp(s,"Key breakpoint") || strstr(s," key depth") || strstr(s," key curve") || !strcmp(s,"Key rate scaling")) return 1;
     if(!strcmp(s,"Amp mod sensitivity")) return 2; /* Follows the selected DX operator. */
     if(!strcmp(s,"Snap loop to zero")) return 6;
-    if(!strcmp(s,"Fine tune") && (song.patch[selected_patch()].type==LADDER || song.patch[selected_patch()].type==CHIP)) return 2;
+    if(!strcmp(s,"Fine tune") && (ladder_model(song.patch[selected_patch()].type) || song.patch[selected_patch()].type==CHIP)) return 2;
     if(!strcmp(s,"Legato") || !strcmp(s,"Glide time")) return 1;
     if(!strcmp(s,"Bend range") || !strncmp(s,"Pressure ",sizeof("Pressure ")-1) || !strncmp(s,"Wheel ",6)) return 5;
     if(!strcmp(s,"WT envelope") || !strcmp(s,"WT env decay")) return 5;
@@ -86,7 +87,7 @@ const char *studio_row(int r,char *buf,int cap) {
         if(g==2) {
             static const char *const sections[ENGINES]={
                 "Oscillator","FM operators","Wavetable","String","Kick voice","Snare voice","Hi-hat voice",
-                "Sample tone","FM operators","Oscillators","Drum voices","Grains","Oscillators","Oscillator mixer"
+                "Sample tone","FM operators","Oscillators","Drum voices","Grains","Oscillators","Oscillator mixer","PCM layers","DCO / filter","Oscillator mixer","SEM oscillators","DCO / chorus","DCO / cross mod","Virtual oscillators","VCO / sync","LA partials","Bass circuit","Oscillator mixer"
             };
             return sections[engine];
         }
@@ -416,10 +417,21 @@ static void browse_instrument(int k) {
     int ids[128],count=shown_presets(engine,ids),row=bank_cursor(ids,count);
     int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
     if(ui.instrument_open==PICK_PRESET) {
+        if(k==R && (engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50))) {
+            native_browser_engine=engine;
+            ui.browser_return=ui.modal;
+            SDL_UnlockAudioDevice(device);
+            int found=!ui.user_bank && (engine==JP8000 || engine==MINID)
+                ? browser_start(BROWSE_DX,engine==MINID?4:3) : browser_instrument(engine);
+            SDL_LockAudioDevice(device);
+            if(found) ui.modal=FILES;
+            else notice("Library unavailable");
+            return;
+        }
         if(k==SELECT && !ui.user_bank) {
-            int available[ROLE_COUNT]={[ROLE_ALL]=1,[ROLE_CLASSICS]=1};
+            int available[ROLE_COUNT]={[ROLE_ALL]=1};
             int total=engine_presets(engine,ids);
-            for(int i=0;i<total;i++) available[preset_role(ids[i])]=1;
+            for(int i=0;i<total;i++) {available[preset_role(ids[i])]=1;if(preset_is_classic(ids[i])) available[ROLE_CLASSICS]=1;}
             do {ui.role=(ui.role+1)%ROLE_COUNT;} while(!available[ui.role]);
             stop_factory_cue();ui.cue_started=0;ui.preset=0;return;
         }

@@ -9,7 +9,7 @@
 const DemoInfo demos[DEMO_COUNT]={
     {"Redline Ritual","Acid techno",142}, {"Afterimage FM","Night-drive synthwave",94},
     {"Iron Matinee","Darksynth",126}, {"Glass Canopy","Jungle",168},
-    {"Latchkey","8-bit / chip",146}
+    {"Latchkey","8-bit / chip",146}, {"Last Lift","Organ house",124}
 };
 enum { DRUMS, TOPS, BASS, KEYS, LEAD, BED, ANSWER, LANES };
 typedef struct {const char *name,*preset;int level,pan,delay,space;} LaneSound;
@@ -396,8 +396,10 @@ static void scene_timbres(Project *p,int id) {
     for(int sc=0;sc<6;sc++) p->clip[sc][t].patch=(sc==0 || sc==3 || sc==5)?slot:t;
 }
 #include "chip_demo.inc"
+#include "house_demo.inc"
 
 int make_demo(Project *p,int id) {
+    if(id==DEMO_HOUSE) return make_house_demo(p);
     if(id==DEMO_CHIP) return make_chip_demo(p);
     if(id<0 || id>=DEMO_COUNT) return 0;
     blank(p);

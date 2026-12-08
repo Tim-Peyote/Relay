@@ -1,3 +1,4 @@
+#include "native_instruments.h"
 #include "settings.h"
 #include "touch_roll.h"
 #include <stdlib.h>

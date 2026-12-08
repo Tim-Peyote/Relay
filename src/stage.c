@@ -1,3 +1,4 @@
+#include "native_instruments.h"
 #include "touch_roll.h"
 #include "settings.h"
 #include "interface.h"
@@ -106,7 +107,9 @@ void open_zone_file(void) {
     browse_patch=selected_patch();browse_owner=&song;
     browse_zone=song.patch[browse_patch].type==KIT?ui.drum:ui.zone;browse_layer=ui.layer;
 }
+int native_browser_engine;
 void open_files(int kind) {
+    if(kind==BROWSE_DX) native_browser_engine=song.patch[selected_patch()].type;
     browse_zone=-1;
     ui.browser_return = ui.modal;
     SDL_UnlockAudioDevice(device);
@@ -378,10 +381,12 @@ static void file_input(int k) {
         ok = asset >= 0;
         break;
     case BROWSE_DX:
-        dx_voice = 0;
-        ok = dx_from_file(&sound, path, 0);
-        if (ok)
-            snprintf(dx_lastfile, sizeof dx_lastfile, "%s", path);
+        ok=native_bank_read(&instrument_bank,path);
+        if(ok) {
+            SDL_LockAudioDevice(device);
+            instrument_bank_row=0;ui.modal=BANK_PROGRAMS;
+            return;
+        }
         break;
     default:
         ok = wave_from_file(&sound.osc[browse_kind == BROWSE_WTB], path);
@@ -868,6 +873,21 @@ void stage_input(int k) {
         home_input(k);
     else if (ui.modal == FILES)
         file_input(k);
+    else if(ui.modal==BANK_PROGRAMS) {
+        int step=k==UP?-1:k==DOWN?1:k==L?-8:k==R?8:0;
+        instrument_bank_row=bound(instrument_bank_row+step,0,instrument_bank.count-1);
+        if(k==B) {ui.modal=FILES;native_bank_close(&instrument_bank);return;}
+        if(k!=A) return;
+        BankProgram *v=&instrument_bank.programs[instrument_bank_row];
+        if(!native_playable(v)) {notice((v->model==BANK_M1 || v->model==BANK_D50)?"PCM source unavailable":"Catalog only");return;}
+        int id=selected_patch();
+        if(native_engine_for(v->model)!=native_browser_engine) {notice("Open bank in its instrument");return;}
+        if(native_apply(&song,id,v)) {
+            ui.modal=NONE;ui.instrument_open=EDIT_ENGINE;ui.rack=ui.panel=ui.param=0;
+            ui.dirty=1;patch_samples();audition_patch(ui.track,id,instrument_key(song.patch[id].type));notice(v->name);
+            SDL_UnlockAudioDevice(device);native_bank_close(&instrument_bank);SDL_LockAudioDevice(device);
+        }
+    }
     else if (ui.modal == ROLL)
         roll_input(k);
     else if (ui.modal == PERFORM)

@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.12)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.13)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -29,6 +29,7 @@ Open **Projects → Demos**, choose a title and press START. Each set has seven 
 | [Iron Matinee](../preview/demos/iron-matinee.m4a) | 126 | An octave bass riff, shared kick and snare downbeats, pitched brass hits and a high-passed Reese response. The lead opens into a brighter filter contour at the drop. |
 | [Glass Canopy](../preview/demos/glass-canopy.m4a) | 168 | An original stereo break cut into sixteen slices, ghost-snare doubles, centred Reese, Rhodes and a pulsed glass lead. An eighth-note throw answers the backbeat. |
 | [Latchkey](../preview/demos/latchkey.m4a) | 146 | Seven Chip patches play a pitched triangle kick, LFSR snare and hat, triangle bass, pulse arpeggio, melody and counterline. Six scenes take the opening motif into a different bridge and back. |
+| [Last Lift](../preview/demos/last-lift.m4a) | 124 | A 36-bar house set for layered organ bass and piano stabs. Clap and hats share the plate, while syncopated keys feed a tape echo. |
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
@@ -45,6 +46,28 @@ In **SID Trio → Counter melody**, one held key cycles through three pitches at
 [Hear the 12-second dry recording](../preview/chip-acid-sampler.wav). The three four-second sections are level-matched for listening. Counter melody plays first. Dry acid starts at 0:04, with accents and slides at 0:06. The sampler plays a stereo WAV imported at 44.1 kHz from 0:08 and reverses individual slices at 0:10. External WAVs are copied to the sample library. The source view shows the filename, waveform and active region. Gate loops support optional zero-crossing alignment. Tune, loop endpoints, crossfade and stereo can be adjusted while a note is held.
 
 In the [24-second dry comparison](../preview/voice-comparison.wav), the bass starts at 0:00, keys at 0:08 and pad at 0:16. Each phrase plays first from alpha 6, then from alpha 7. Both passes use the same MIDI notes, velocities and gates. Each excerpt is matched to −20 LUFS.
+
+## Hardware program banks
+
+In **INST**, select an engine and open its preset list. Press **R** for hardware programs, choose a file, then choose a sound with **A**. **L/R** page through the bank. **B** backs out. On RG DS Plus the lower screen also selects programs by touch. Applying a program stores its parameter data in the project. Personal WAV sources must be present on each device that plays the project.
+
+| Instrument in Relay | Library checked in alpha 13 |
+| --- | --- |
+| JP-8000 | Three original Roland expansion banks ship with Relay. Grab Bag, Techno 1 and Techno 2 each contain 128 programs. The seven-saw oscillator, oscillator sync, cross modulation, chorus and stereo patch delay respond to program data. The internal power-on ROM bank is a separate collection. |
+| Club PCM · Korg M1 | 100 programs from the Korg preload, including layered sounds and the drum maps in the all-data dump. |
+| Six / FM · Yamaha DX7 | ROM 1A, 1B, 2A and 2B, 32 programs each. Six operators, 32 algorithms and velocity scaling. |
+| D-50 LA | 64 original internal programs. Four partials, partial structures, pitch and level per tone, five-stage amplitude and filter envelopes. |
+| J-60 and J-106 | JUNO-60 factory cassette banks A and B, 56 tones each. JUNO-106 SysEx banks A and B contain 128 slots. Five entries in the tested JUNO-106 file have zero VCA level. |
+| Jupiter-8 | 64 tones from the factory data cassette. Reads the original tape modulation, block addresses and checksums from WAV. |
+| JX-8P | 32 programs from the first factory bank in Roland SysEx format. |
+| P-5 Poly and OB Six | 200 Prophet-5 Rev4 programs and 500 OB-6 programs from the manufacturers’ restore banks. |
+| Minimoog D | 25 Model D sound charts ship as editable oscillator, mixer, contour and filter settings. Open the charts with **R**. The original Model D stores sounds on paper. |
+| TB-303 | Monophonic saw or square oscillator, resonant filter, accents and slides. The original machine stores note patterns. Set slides and accents per step in Relay. |
+| Drum Kit | TR-606, TR-707, TR-808, TR-909 and LinnDrum LM-2 kits use recordings of hardware hits. The 606 includes accent pairs, and the 808 includes different bass drum decays. [Recording credits and kit coverage](../app/licenses/Drum-recordings.txt) |
+
+**Wave sources.** Programs marked **Relay waves** use original Relay waveforms. The M1 and D-50 models include an independently synthesized source library covering their internal oscillator and percussion selections. This makes the complete tested preload banks playable. To substitute personal samples, put 16-bit PCM WAVs in `banks/PCM/M1/NNN.wav`, `banks/PCM/M1-Drums/NNN.wav` or `banks/PCM/D-50/NNN.wav`. M1 oscillator and D-50 file numbers start at 000, M1 drum numbers at 001. WAV `smpl` metadata supplies the root key, fractional tuning and forward loop. Reopen Relay after adding WAVs. These synths approximate the hardware signal paths.
+
+**Personal banks.** Copy the original SysEx, MIDI or cassette WAV files into the app’s `banks` folder. Instrument subfolders are `DX7`, `M1`, `JUNO-60`, `JUNO-106`, `JX-8P`, `Jupiter-8`, `D-50`, `OB-6` and `Prophet-5`. For personal JP-8000 banks, open its **User** list and press **R**. The updater preserves this directory. The public download includes the three redistributable Roland JP-8000 expansions and the Model D panel settings. [Korg M1 preload](https://www.korg.com/us/support/download/software/1/139/3374/) · [Roland D-50 restore file](https://www.roland.com/us/support/by_product/all/general_apps_tools/24899a73-2733-4079-b91b-6f1015249f8b/) · [Roland cassette recordings](https://sunshine-jones.com/roland-factory-data-cassettes/) · [Model D sound charts](https://mphtower.net/minimoog-sound-charts-expanded/)
 
 ## Browse by touch on RG DS Plus
 
@@ -90,7 +113,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.12/Relay-021-alpha12-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.13/Relay-021-alpha13-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

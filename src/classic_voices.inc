@@ -1,7 +1,7 @@
 /* Four voicings per engine in the order of the Classics catalog. The six DX
    operators below are in DX7 storage order (OP6 through OP1). */
 static void classic_dx(Sound *s,int voice) {
-    static const KeyOperator ops[4][6]={
+    static const KeyOperator ops[][6]={
         /* Three pairs: short hammer, dynamic tine and a round, sustained body. */
         {{12,3,7,76,7,{99,86,62,81},{99,32,0}}, {2,0,8,83,4,{99,73,43,69},{99,65,21}},
          {1,0,7,88,6,{98,62,48,67},{99,71,21}}, {1,0,7,98,2,{98,57,38,64},{99,86,55}},
@@ -17,10 +17,20 @@ static void classic_dx(Sound *s,int voice) {
         /* Six parallel sines; the last harmonic is key percussion. */
         {{8,0,7,74,3,{99,81,69,90},{99,26,0}}, {6,0,7,64,1,{99,99,99,91},{99,99,99}},
          {4,0,7,72,0,{99,99,99,91},{99,99,99}}, {3,0,7,91,0,{99,99,99,91},{99,99,99}},
-         {2,0,7,94,0,{99,99,99,91},{99,99,99}}, {1,0,7,98,0,{99,99,99,91},{99,99,99}}}
+         {2,0,7,94,0,{99,99,99,91},{99,99,99}}, {1,0,7,98,0,{99,99,99,91},{99,99,99}}},
+        /* 16' under the 8' body. The separate 2 2/3' and 2' contacts
+           fall away first, leaving a hollow organ tone between kick drums. */
+        {{8,0,7,77,5,{99,88,84,86},{99,13,0}}, {4,0,7,88,4,{99,79,61,83},{99,53,23}},
+         {3,0,7,92,3,{99,74,55,83},{99,60,35}}, {2,0,7,94,2,{98,72,48,79},{99,78,58}},
+         {0,0,7,84,1,{98,69,48,83},{99,84,74}}, {1,0,7,99,1,{99,71,48,80},{99,90,81}}},
+        /* Three modulator/carrier pairs. Short hammer, detuned strings,
+           and a quieter octave keep clipped four-note stabs intelligible. */
+        {{11,18,7,74,6,{99,86,74,85},{99,24,0}}, {2,0,8,84,3,{99,78,48,73},{99,64,28}},
+         {2,0,6,86,5,{99,79,64,76},{99,62,20}}, {1,0,5,91,2,{99,68,46,71},{99,78,35}},
+         {1,0,7,84,4,{99,72,54,75},{99,71,27}}, {1,0,9,98,2,{99,68,44,69},{99,85,42}}}
     };
-    static const char labels[][11]={"STUDIOTINE","WIRESLAP81","TUBETOWER ","DRAWBAR888"};
-    s->dx[134]=voice==3?31:4;s->dx[135]=(uint8_t[]){1,4,2,0}[voice];
+    static const char labels[][11]={"STUDIOTINE","WIRESLAP81","TUBETOWER ","DRAWBAR888","LIFT ORGAN","CLUB PIANO"};
+    s->dx[134]=(voice==3 || voice==4)?31:4;s->dx[135]=(uint8_t[]){1,4,2,0,0,1}[voice];
     memcpy(s->dx+145,labels[voice],10);
     for(int op=0;op<6;op++) {
         const KeyOperator *k=&ops[voice][op];
