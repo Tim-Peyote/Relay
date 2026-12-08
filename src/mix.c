@@ -17,6 +17,7 @@ typedef struct {
     float smooth, hold, env, color_lp, allpass[4];
     uint32_t head, count;
     int prev, lag, tone, character;
+    float drive_low,dc, optical_memory;
     float shape, drive_bias, previous_drive, gate_release;
     uint32_t lfo_phase,lfo_inc;
     float attack, release, makeup, reduction_gain;
@@ -179,6 +180,7 @@ static float tank_step(Unit *u,float x) {
         }
         int stages=model==PLATE_SPACE?4:model==ROOM_SPACE?1:3;
         float density=model==PLATE_SPACE?.72f:.52f;
+        if(model==PLATE_SPACE) input=scatter(u,5,71,input,.61f);
         for(int k=0;k<stages;k++) input=scatter(u,k,(int[]){49,105,187,279}[k],input,density);
         float q[4],sum=0;
         for(int j=0;j<4;j++) {
@@ -214,11 +216,22 @@ static float echo_tap(const Unit *u,int delay) {
     int pos=(int)u->head-delay;
     return u->mem[pos<0?pos+ECHO_RING:pos];
 }
+static float drive_curve(float x,int circuit) {
+    if(circuit==1) { /* anti-parallel diodes with unequal forward drops */
+        float limit=x<0?.55f:.82f;
+        return fminf(limit,fmaxf(-limit,x));
+    }
+    if(circuit==2) {
+        float first=shaper(x+.24f)-.19354839f;
+        return shaper(3.2f*first);
+    }
+    return shaper(x);
+}
 static float echo_sample(Unit *u,float x) {
     int d=u->lag;
     float repeat=echo_tap(u,d);
     if(u->model==TAPE_ECHO) {
-        float motion=flutter[u->lfo_phase>>22]*(1.5f+.0006f*d);
+        float motion=flutter[u->lfo_phase>>22]*(1.5f+.0006f*d)+flutter[(u->lfo_phase*13u)>>22]*1.8f;
         float offset=fminf(ECHO_RING-2,fmaxf(1,d+motion));
         int first=(int)offset;
         float a=echo_tap(u,first),b=echo_tap(u,first+1);
@@ -227,7 +240,9 @@ static float echo_sample(Unit *u,float x) {
     }
     float out=repeat;
     if(u->model==HEAD_ECHO) {
-        out=.46f*repeat+.34f*echo_tap(u,d/2)+.20f*echo_tap(u,d*3/4);
+        out=.42f*repeat+.34f*echo_tap(u,bound(d/3,1,d))+.24f*echo_tap(u,bound(2*d/3,1,d));
+        u->smooth+=(.09f+.005f*u->tone)*(out-u->smooth);
+        out=shaper(1.35f*u->smooth)*.88f;
     } else if(u->model!=CLEAN_ECHO) {
         u->smooth+=u->damp_pole*(repeat-u->smooth);
         u->hold+=u->damp_pole*(u->smooth-u->hold);
@@ -245,9 +260,9 @@ static float band_sample(float x,float *z,const Unit *u) {
     z[0]=z[1]-u->band_a1*y;z[1]=-u->band_b*x-u->band_a2*y;
     return y;
 }
-static void prepare_unit(Unit *u, Insert settings, int tone, int character, int release,TimeModel time,Dynamics dyn,Utility utility,const CreativeFx *fx,int right) {
+static void prepare_unit(Unit *u, Insert settings, int tone, int character, int release,TimeModel time,Dynamics dyn,Utility utility,const CreativeFx *fx,int right,int circuit) {
     const Insert *v=&settings;
-    int model=v->type==ECHO?time.echo:v->type==REVERB_DEVICE?time.space:0;
+    int model=v->type==ECHO?time.echo:v->type==REVERB_DEVICE?time.space:(v->type==COMP || v->type==DRIVE)?circuit:0;
     int changed=u->prev!=v->type || u->model!=model;
     u->model=model;
     u->tone=tone;
@@ -260,7 +275,7 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
         }
     }
     u->shape=(character-50)*.02f;
-    if(v->type==DRIVE) u->drive_bias=shaper(u->shape);
+    if(v->type==DRIVE) u->drive_bias=drive_curve(u->shape,model);
     if(v->type==GATEFX) u->gate_release=1.f/(1+SR*(.001f+.0000157f*release*release));
     if(v->type==UTILITY_DEVICE) {
         float trim=quarter_db_gain(((int)utility.trim-48)*2);
@@ -295,6 +310,8 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
         u->makeup=quarter_db_gain(dyn.makeup);
         u->attack=dyn.attack?1.f/(1.f+SR*.001f*comp_attack_ms(dyn.attack)):.045f;
         u->release=1.f/(1+SR*(.006f+.000037f*release*release));
+        if(model==1) u->attack=fminf(.85f,8.f*u->attack);
+        if(model==2) u->attack=fminf(.005f,u->attack);
         if (u->prev != COMP || u->last_threshold != v->amount || u->character != character) {
             for (int i = 0; i <= 256; i++)
                 u->compression[i] = compression_gain(i / 128.f, v->amount, character);
@@ -313,7 +330,7 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
         u->smooth = u->env = u->hold = u->color_lp = 0;
         u->count = 0;
         u->head = 0;
-        u->previous_drive=0;
+        u->previous_drive=u->drive_low=u->dc=u->optical_memory=0;
         memset(u->allpass, 0, sizeof u->allpass);
     }
     if (v->type == ECHO) {
@@ -336,7 +353,7 @@ static void prepare_row(int t,int channel) {
         const FxSlot *slot=&song.rack[channel][i];
         if(slot->device.type) active_slots[t][num_slots[t]++]=i;
         if(slot->device.type==EQ_DEVICE && units[t][i].prev!=EQ_DEVICE) memset(eq[t][i],0,sizeof eq[t][i]);
-        prepare_unit(&units[t][i],slot->device,slot->tone,slot->character,slot->release,song.rack_time[channel][i],song.rack_dynamics[channel][i],song.rack_utility[channel][i],&song.rack_creative[channel][i],t==TRACKS+1 || t>=RIGHT_TRACK);
+        prepare_unit(&units[t][i],slot->device,slot->tone,slot->character,slot->release,song.rack_time[channel][i],song.rack_dynamics[channel][i],song.rack_utility[channel][i],&song.rack_creative[channel][i],t==TRACKS+1 || t>=RIGHT_TRACK,song.rack_model[channel][i]);
         if(slot->device.type==EQ_DEVICE)
             for(int b=0;b<4;b++) coefficients(&eq[t][i][b],slot->eq[b]);
     }
@@ -394,7 +411,7 @@ void prepare_mix(void) {
             for(int j=0;j<4;j++) {room[j].pos=room[j].filled=0;room[j].lp=0;}
         return_processor[b]=ret;
         if(ret.type && ret.type!=FXCOUNT) active_returns[num_returns++]=b;
-        for(int ch=0;ch<2;ch++) prepare_unit(&aux_units[b][ch],ret,tone,character,song.return_release[b],song.bus_time[b],song.bus_dynamics[b],song.bus_utility[b],&song.bus_creative[b],ch);
+        for(int ch=0;ch<2;ch++) prepare_unit(&aux_units[b][ch],ret,tone,character,song.return_release[b],song.bus_time[b],song.bus_dynamics[b],song.bus_utility[b],&song.bus_creative[b],ch,song.bus_model[b]);
     }
     delayframes = (int)(SR * 60.f / rack_tempo() * beats[song.division]);
 }
@@ -404,7 +421,13 @@ static float filtered_key(Unit *u,float key) {
     return key-u->key_low;
 }
 static void update_compressor(Unit *u,int amount,float absx) {
-    u->env += (absx > u->env ? u->attack : u->release) * (absx - u->env);
+    float release=u->release;
+    if(u->model==2) {
+        float illumination=fminf(1,absx*3.f);
+        u->optical_memory+=(illumination>u->optical_memory?.00015f:.000022f)*(illumination-u->optical_memory);
+        release/=1.f+7.f*u->optical_memory;
+    }
+    u->env += (absx > u->env ? u->attack : release) * (absx - u->env);
     float index = u->env * 128.f;
     if (index >= 256.f) u->reduction_gain = compression_gain(u->env, amount, u->character);
     else {
@@ -448,10 +471,13 @@ static float insert(Unit *u, Insert v, float x,float detector) {
     case DRIVE: {
         /* Integrate the transfer curve over the input interval. Two Gaussian
            samples suppress folded harmonics without oversampling the rack. */
-        float input=x*drive[v.amount];
+        u->drive_low+=.014f*(x-u->drive_low);
+        float input=(x-(u->model==1?.59f:u->model==2?.27f:0.f)*u->drive_low)*drive[v.amount];
+        if(u->model) input*=1.f+a*3.f;
         float mid=.5f*(u->previous_drive+input)+u->shape;
         float offset=.288675135f*(input-u->previous_drive);
-        y=(.5f*(shaper(mid-offset)+shaper(mid+offset))-u->drive_bias)*(1+.25f*a);
+        y=(.5f*(drive_curve(mid-offset,u->model)+drive_curve(mid+offset,u->model))-u->drive_bias)*(1+.25f*a);
+        if(u->model) {u->dc+=.0016f*(y-u->dc);y-=u->dc;}
         u->previous_drive=input;
         break;
     }
@@ -482,6 +508,12 @@ static float insert(Unit *u, Insert v, float x,float detector) {
         float first=u->count>=delay?u->mem[(h-delay)&(IRING-1)]:0;
         float second=u->count>delay?u->mem[(h-delay-1)&(IRING-1)]:0;
         y=first+(lag-delay)*(second-first);
+        if(v.type==CHORUS) {
+            float other=941.f+187.f*a*flutter[(ix+341)&1023];
+            int d=(int)other;
+            float b=history(u,0,IRING-1,d),c=history(u,0,IRING-1,d+1);
+            y=.69f*y+.31f*(b+(other-d)*(c-b));
+        }
         u->mem[h] = x + y * (v.type == FLANGE ? .46f+.0044f*u->character : .003f*u->character);
         u->head = (h + 1) & (IRING - 1);
         if (u->count < IRING)

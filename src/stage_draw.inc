@@ -63,6 +63,7 @@ static const char *home_item(int index) {
     if(ui.homecat==HOME_DEMOS) return library_demo_info(index).name;
     if(ui.homecat==HOME_NEW) return index==0?"Empty Session":"My templates";
     if (!index) return ui.cue_library ? "Browse project packs" : "New project";
+    if(ui.cue_library && index==home_count()-1) return "Demos";
     if (ui.cue_library && index > project_count) return "Previous live set";
     if (has_drafts && index == project_count + 1) return "Live drafts";
     if (!ui.cue_library && index==home_demo_index()) return "Demos";
@@ -120,6 +121,8 @@ static void home_draw(const Meter *m) {
         label(561,501,0,MUTED,"Start from scratch");
     } else if (creating) {
         label(561, 501, 0, MUTED, "Your saved instruments and sends");
+    } else if(ui.cue_library && idx==home_count()-1) {
+        label(561,501,0,MUTED,"Choose a demo for deck B");
     } else if (ui.cue_library && idx > project_count) {
         txt(561, 501, 1, MUTED, "%.20s", deck_previous());
         label(561, 550, 0, CORAL, "Includes live edits");
@@ -140,7 +143,7 @@ static void home_draw(const Meter *m) {
         label(561, 501, 0, MUTED, ui.cue_library ? "Internal storage or SD" : "Start with instruments and sends");
         txt(561, 550, 1, accent, "%d saved project%s", project_count, relay_language || project_count==1 ? "" : "s");
     }
-    stagefoot(show_demos ? "A  Open     B  Projects" : ui.cue_library ? "A  Load deck B     B  Transition" : creating ? "A  Select     B  Projects"
+    stagefoot(show_demos && ui.cue_library ? "A  Load deck B     B  Projects" : show_demos ? "A  Open     B  Projects" : ui.cue_library ? "A  Load deck B     B  Transition" : creating ? "A  Select     B  Projects"
                        : ui.library_only ? (idx && idx <= project_count ? "A  Open     X  Delete     B  Exit" : "A  Select     B  Exit")
                        : idx && idx <= project_count ? "A  Open     X  Delete     Y  Cue     B  Back"
                        : "A  Select     B  Back     MENU  Project",

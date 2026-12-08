@@ -742,7 +742,7 @@ static void kit_pattern(int model) {
    at unity pitch. Warming the fader removes its gain ramp from the measurement. */
 static int drum_references(void) {
     double minimum=1;
-    for(int kit=1;kit<KIT_COUNT;kit++) {
+    for(int kit=1;kit<USER_KIT;kit++) {
         blank(&song);song.patch[0].type=KIT;song.kit[0]=kit;
         song.patch[0].shape=50;song.patch[0].tone=song.patch[0].cutoff=100;song.patch[0].resonance=0;
         for(int h=0;h<9;h++) {
@@ -764,6 +764,18 @@ static int drum_references(void) {
             minimum=fmin(minimum,score);
         }
     }
+    for(int kit=1;kit<USER_KIT;kit++) {
+        blank(&song);song.patch[0].type=KIT;song.patch[0].tone=song.patch[0].cutoff=100;
+        song.kit[0]=kit;song.timbre[0].drum_color.machine=1;
+        for(int row=0;row<kit_rows(kit);row++) {
+            reset_transport();midi_note(0,kit_row_note(kit,row),112);
+            if(!phrase(2048,0)) return 0;
+        }
+    }
+    blank(&song);song.patch[0].type=KIT;song.kit[0]=USER_KIT;
+    reset_transport();midi_note(0,36,120);render(block,512);
+    for(int i=0;i<1024;i++) if(block[i]!=0) return 0;
+    puts("PASS machine mode on every mapped drum, including extras; unassigned User WAV pad is silent.");
     int a,b,c;
     const int native606[]={36,38,41,45,42,46,49};
     for(size_t i=0;i<sizeof native606/sizeof *native606;i++) {
@@ -1586,7 +1598,7 @@ int soundcheck(void) {
     blank(&song); engine_init();
     if(!oscillator_balance() || !vector_interval_check() || !transposition_check() || !template_auditions() || !sid_timing_check() || !chip_patch_check()) return 0;
     if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !native_response_check() || !voice_model_check() || !modern_response_check() || !articulation_checks() || !instrument_controls()) return 0;
-    for (int k = 0; k < KIT_COUNT; k++) {
+    for (int k = 0; k < USER_KIT; k++) {
         blank(&song); song.patch[0].type=KIT; song.kit[0]=k;
         for (int h = 0; h < 9; h++) {
             reset_transport(); play_pad(0,0,drum_notes[h],0);
@@ -1671,7 +1683,7 @@ int soundcheck(void) {
     }
     if (!record_start()) return 0;
     int ok=1;
-    for (int model=0; model<KIT_COUNT && ok; model++) {
+    for (int model=0; model<USER_KIT && ok; model++) {
         kit_pattern(model);
         ok=phrase(2*SR,1);
     }

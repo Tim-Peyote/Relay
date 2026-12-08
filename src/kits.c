@@ -1,6 +1,6 @@
 #include "relay.h"
 
-const char *const kit_names[KIT_COUNT] = {"Relay", "606", "707", "808", "909", "Linn"};
+const char *const kit_names[KIT_COUNT] = {"Relay", "606", "707", "808", "909", "Linn", "User WAV"};
 const int drumnotes[] = {36,38,39,37,41,45,42,46,49};
 const char *const drumlabels[] = {"Kick","Snare","Clap","Rim","Low tom","Mid tom","Closed hat","Open hat","Crash"};
 extern const int16_t relay_drum_pcm[];
@@ -61,7 +61,7 @@ int kit_note_row(int kit,int note) {
 }
 const int16_t *kit_voice(int kit,int note,int velocity,int decay,int *frames) {
     *frames=0;
-    if(kit<1 || kit>=KIT_COUNT) return NULL;
+    if(kit<1 || kit>=USER_KIT) return NULL;
     int pad=kit_pad_index(note), id=(kit-1)*9+pad;
     if(note!=drumnotes[pad]) {
         for(int i=0;i<extra_count[kit];i++) {

@@ -162,11 +162,15 @@ DemoInfo library_demo_info(int index) {
     if(index>=local_demo_count) return demos[index-local_demo_count];
     return (DemoInfo){demo_files[index].title,"Local demo",0};
 }
+const char *library_demo_path(int index,char *buf,size_t cap) {
+    if(index<0 || index>=local_demo_count+DEMO_COUNT) return NULL;
+    if(index>=local_demo_count) return factory_demo_path(index-local_demo_count,buf,cap);
+    int n=snprintf(buf,cap,"projects/demos/%s",demo_files[index].file);
+    return n>=0 && (size_t)n<cap?buf:NULL;
+}
 int library_load_demo(Project *out,int index) {
-    if(index<0 || index>=local_demo_count+DEMO_COUNT) return 0;
-    if(index>=local_demo_count) return make_demo(out,index-local_demo_count);
-    char path[512];snprintf(path,sizeof path,"projects/demos/%s",demo_files[index].file);
-    return read_file(path,out);
+    char buf[4096];const char *path=library_demo_path(index,buf,sizeof buf);
+    return path && read_file(path,out);
 }
 static int compare(const void *ap, const void *bp) {
     const Entry *a = ap, *b = bp;

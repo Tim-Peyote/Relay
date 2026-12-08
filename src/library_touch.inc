@@ -1,6 +1,6 @@
 // The same controls supply labels, hit targets and actions on the lower display.
 enum DockAction { DOCK_BANK, DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_DEMO, DOCK_TEMPLATE, DOCK_FILE,
-                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION, DOCK_CLIP };
+                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION, DOCK_CLIP,DOCK_DECKS,DOCK_RACK_PAGE };
 typedef struct {
     SDL_Rect rect;
     enum DockAction action;
@@ -84,7 +84,8 @@ static void context_dock(Dock *d,int h) {
             int n=song.clip[ui.scene][i].length;
             if(n) snprintf(c->detail,sizeof c->detail,tr("%d steps"),n);
         }
-        dock_add(d,(SDL_Rect){28,h-122,968,90},DOCK_KEY,A,tr("Launch scene"));return;
+        dock_add(d,(SDL_Rect){28,h-122,485,90},DOCK_KEY,A,tr("Launch scene"));
+        dock_add(d,(SDL_Rect){526,h-122,470,90},DOCK_DECKS,0,tr("Two decks / transition"));return;
     }
     if(ui.page==INSTRUMENT && ui.instrument_open!=EDIT_ENGINE) {
         d->title=engines[engine_order[engine_selection()]];
@@ -97,8 +98,13 @@ static void context_dock(Dock *d,int h) {
     if(ui.page==PROCESS || ui.page==MASTER || ui.page==SENDS || ui.page==INSTRUMENT) {
         d->title=pages[ui.page];
         if(!ui.panel) {
-            for(int i=0;i<studio_rows();i++) {
-                DockControl *c=grid_button(d,i,2,165,(h-250)/4,DOCK_RACK,i,NULL);
+            int rows=studio_rows(),top=rows>8?(ui.rack/6)*6:0;
+            if(rows>8) {
+                grid_button(d,0,2,h-99,76,DOCK_RACK_PAGE,bound(top-1,0,rows-1),tr("Previous"));
+                grid_button(d,1,2,h-99,76,DOCK_RACK_PAGE,bound(top+6,0,rows-1),tr("Next"));
+            }
+            for(int i=top;i<rows && i<top+(rows>8?6:8);i++) {
+                DockControl *c=grid_button(d,i-top,2,165,(h-250)/4,DOCK_RACK,i,NULL);
                 char row[96];snprintf(c->text,sizeof c->text,"%s",tr(studio_row(i,row,sizeof row)));
                 c->name=c->text;c->selected=i==ui.rack;
             }
@@ -252,9 +258,11 @@ static void draw_dock(int page,int h) {
 }
 static void activate_dock(const DockControl *c,int page) {
     switch(c->action) {
+    case DOCK_DECKS: ui.modal=PERFORM;ui.fx_tab=1;ui.xy=0;break;
     case DOCK_CLIP: ui.clipaction=c->index;input(A);break;
     case DOCK_TRACK: ui.track=c->index;ui.scene_col=0;surface_show_notes(1);break;
     case DOCK_LENGTH: ui.length_draft=c->index;break;
+    case DOCK_RACK_PAGE: ui.rack=c->index;break;
     case DOCK_RACK: ui.rack=c->index;input(A);break;
     case DOCK_SECTION: studio_shortcut(c->index);break;
     case DOCK_BANK: instrument_bank_row=c->index;input(A);break;

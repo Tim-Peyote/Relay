@@ -15,24 +15,26 @@ static Project prepared;
 static struct {
     Project project;
     char path[512],error[104];
-    int slot,discard;
+    int slot,discard,demo;
     SDL_atomic_t done;
     SDL_Thread *thread;
 } cue_job;
 int cue_loading(void) {return cue_job.thread!=NULL || deck_warming();}
 static int read_cue(void *unused) {
     (void)unused;
-    int ok=cue_job.slot>=0 ? read_slot(cue_job.slot,&cue_job.project) : read_pack(cue_job.path,&cue_job.project);
+    int ok=cue_job.demo>=0 ? read_file(cue_job.path,&cue_job.project) : cue_job.slot>=0 ? read_slot(cue_job.slot,&cue_job.project) : read_pack(cue_job.path,&cue_job.project);
     if(!ok) snprintf(cue_job.error,sizeof cue_job.error,"Cannot read project");
     else ok=prepare_project_samples(&cue_job.project,cue_job.error,sizeof cue_job.error);
     SDL_AtomicSet(&cue_job.done,1);
     return ok;
 }
 /* UI stays on performance controls while this worker owns sample-library edits. */
-static void start_cue_load(int slot,const char *path) {
+static void start_cue_load(int slot,const char *path,int demo) {
     if(cue_loading()) {notice("Deck preparation in progress");return;}
-    cue_job.slot=slot;cue_job.discard=0;
-    snprintf(cue_job.path,sizeof cue_job.path,"%s",path?path:"");
+    cue_job.slot=slot;cue_job.demo=demo;cue_job.discard=0;
+    char resolved[4096];
+    if(demo>=0) path=library_demo_path(demo,resolved,sizeof resolved);
+    if((demo>=0 && !path) || snprintf(cue_job.path,sizeof cue_job.path,"%s",path?path:"")>=(int)sizeof cue_job.path) {notice("Cannot read project");return;}
     SDL_AtomicSet(&cue_job.done,0);
     cue_job.thread=SDL_CreateThread(read_cue,"Relay prepare deck",NULL);
     if(!cue_job.thread) {notice("Cannot start deck loader");return;}
@@ -162,7 +164,7 @@ int home_settings_index(void) {return home_demo_index()+1;}
 int home_count(void) {
     if(ui.homecat==HOME_DEMOS) return local_demo_count+DEMO_COUNT;
     if(ui.homecat==HOME_NEW) return 2;
-    if(ui.cue_library) return 1+project_count+!!deck_previous();
+    if(ui.cue_library) return 2+project_count+!!deck_previous();
     return home_settings_index()+2;
 }
 void home_pick(int category,int position,int open_selection) {
@@ -176,6 +178,12 @@ void home_pick(int category,int position,int open_selection) {
 }
 static void choose(int k) {
     if (ui.cue_library) {
+        if(ui.homecat==HOME_DEMOS) {
+            if(device) start_cue_load(-1,NULL,ui.homepos);
+            else if(library_load_demo(&prepared,ui.homepos) && deck_cue(&prepared,-1)) {ui.modal=PERFORM;ui.fx_tab=1;ui.manualfade=0;}
+            return;
+        }
+        if(ui.homepos==home_count()-1) {home_pick(HOME_DEMOS,0,0);return;}
         if (ui.homepos > project_count) {
             if (deck_recall()) { ui.modal = PERFORM; ui.fx_tab = 1; ui.manualfade = 0; }
             return;
@@ -217,7 +225,7 @@ static void choose(int k) {
         else if(slot>=0) open_primary(LOAD_SLOT,slot,NULL,library_slots[slot]);
         else open_primary(LOAD_EMPTY,0,NULL,"Empty Session");
     } else if(!ui.library_only && slot>=0) {
-        if(device) {start_cue_load(slot,NULL);return;}
+        if(device) {start_cue_load(slot,NULL,-1);return;}
         if(read_slot(slot,&prepared) && deck_cue(&prepared,slot)) {
             ui.modal=PERFORM;ui.fx_tab=1;ui.manualfade=0;
         }
@@ -236,6 +244,7 @@ static void home_input(int k) {
     if (k == A || k == Y)
         choose(k);
     if (k == B) {
+        if(ui.cue_library && ui.homecat==HOME_DEMOS) {home_pick(HOME_PROJECTS,project_count+1+!!deck_previous(),0);return;}
         if (ui.cue_library) { ui.cue_library = 0; ui.modal = PERFORM; return; }
         if (ui.homecat) {
             home_pick(HOME_PROJECTS,ui.homecat==HOME_DEMOS?home_demo_index():0,0);
@@ -362,7 +371,7 @@ static void file_input(int k) {
         return;
     }
     if(k==Y && ui.library_only) return;
-    if(k==Y && device && (browse_kind==BROWSE_PROJECT || browse_kind==BROWSE_DRAFT)) {start_cue_load(-1,path);return;}
+    if(k==Y && device && (browse_kind==BROWSE_PROJECT || browse_kind==BROWSE_DRAFT)) {start_cue_load(-1,path,-1);return;}
     int track_import = ui.browser_return == CLIPMENU && browse_kind == BROWSE_SAMPLE;
     int id = track_import ? track_sample_slot() : selected_patch();
     if (id < 0) {

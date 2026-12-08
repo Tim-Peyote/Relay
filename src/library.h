@@ -21,6 +21,7 @@ void library_refresh(void);
 extern int local_demo_count;
 void refresh_local_demos(void);
 DemoInfo library_demo_info(int index);
+const char *library_demo_path(int index,char *buf,size_t cap);
 int library_load_demo(Project *out,int index);
 void start_live_draft(const Project *p,int slot);
 int finish_live_draft(void);

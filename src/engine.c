@@ -6,6 +6,11 @@
 #define TABLE 2048
 #define TAU 6.28318530718f
 typedef struct {
+    int kit,pad;
+    float phase,body,sweep,fall,pitch_fall,frequency,metal_phase[6],metal_filter,output_filter;
+} MachineVoice;
+
+typedef struct {
     DrumVoice spec;
     int tone, burst_spacing, gate_frame;
     float base_inc, sweep, sweep_fall, transient, transient_fall, shell, shell_fall;
@@ -28,6 +33,7 @@ typedef struct {
     int trim_setting, sample_tuning, sample_loop_controls, sample_gate_loop;
     float sample_side_gain, sample_side_target;
     NativeVoice native;
+    MachineVoice machine;
     PercussionState percussion;
     DrumPad current_pad;
     int kit_origin,kit_tone,kit_shape;
@@ -298,7 +304,14 @@ void reset_transport(void) {
     for (int k = 0; k < PATCHES; k++)
         if(table_engine(song.patch[k].type)) vector_prepare(DECK,k,&song.sound[k]);
 }
+/* LM-2 style companding gives small signals finer resolution than loud hits. */
+static float linn_dac[4097];
 void engine_init(void) {
+    for(int i=0;i<=4096;i++) {
+        float magnitude=i/4096.f;
+        int code=(int)lroundf(127.f*log1pf(255.f*magnitude)/logf(256.f));
+        linn_dac[i]=expm1f(code*logf(256.f)/127.f)/255.f;
+    }
     init_sample_filter();
     dx_init();
     init_sid_dac();
@@ -455,6 +468,7 @@ static void update_sample_loop(Voice *v,const SampleEdit *e,int snap) {
     v->loop_from=first;v->loop_to=end;v->loop_fade=bound(e->fade*48,0,(end-first)/2);
 }
 #include "percussion.inc"
+#include "machine_voice.inc"
 
 static float analog_wave(float phase,float increment,float width,float blend) {
     float saw=2*phase-1-blep(phase,increment),offset=phase-width;
@@ -775,6 +789,7 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         if(asset<0) asset=zone_ids[prog][zone][1-layer];
     }
     int mapped=asset>=0;
+    if(p->type==KIT && song.kit[prog]==USER_KIT && !mapped) return NULL;
     int slice=step.note-song.sample_opts[prog].root;
     if(p->type==SAMPLE && !mapped && edit->mode==SAMPLE_SLICES && (slice<0 || slice>=(2<<edit->slices))) return NULL;
     Voice *v = &voices[t][0];
@@ -900,6 +915,8 @@ static Voice *note_on(int t, int prog, Step step, int held) {
         v->type=SAMPLE;v->tone=1;v->shape=0;v->env=v->sustain=1;v->stage=1;
     } else if (v->type == KIT && song.kit[prog]) {
         int pad=kit_pad_index(step.note);
+        if(song.timbre[prog].drum_color.machine && step.note==drumnotes[pad])
+            start_machine(&v->machine,song.kit[prog],pad,song.pad[prog][pad].decay,v->velocity);
         v->drum=kit_voice(song.kit[prog],step.note,step.vel,song.pad[prog][pad].decay,&v->end_sample);
         v->gain*=1.7f;
         v->rate=exp2f((v->shape-.5f)*.8f);
@@ -1495,6 +1512,7 @@ static float voice_sample(Voice *v) {
             v->live = 0; return 0;
         }
         x = (v->drum[i] + (v->drum[i+1] - v->drum[i]) * (v->head-i)) / 32768.f;
+        if(v->machine.kit) x=machine_frame(&v->machine,x,v->rate);
         v->head += v->rate;
         break;
     }

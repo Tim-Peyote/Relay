@@ -915,7 +915,7 @@ void draw(const Meter *m) {
     if (ui.modal == HELP) hint="X  Settings     B  Back";
     if (ui.modal == CONFIRM) hint="B  Back";
     label(26, primary_height-68, 1, TEXT, hint);
-    label(26, primary_height-30, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+Left / Right  Mute / Solo    SELECT+R  Performance":ui.page==MIXER || ui.page==PROCESS || ui.page==SENDS?(brick_controls?"F2  Track sends     L2/R2  Track     L/R  Pages":"D-pad  Edit     L/R  Pages     SELECT  Help"):"L/R  Pages      START  Transport      SELECT  Help");
+    label(26, primary_height-30, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+L   Decks      SELECT+R   Master FX":ui.page==MIXER || ui.page==PROCESS || ui.page==SENDS?(brick_controls?"F2  Track sends     L2/R2  Track     L/R  Pages":"D-pad  Edit     L/R  Pages     SELECT  Help"):"L/R  Pages      START  Transport      SELECT  Help");
     if ((int32_t)(ui.message_until - SDL_GetTicks()) > 0)
         label(669, primary_height-30, 0, LIME, ui.message);
     overlays();

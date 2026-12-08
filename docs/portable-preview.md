@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.24)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.25)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -12,10 +12,10 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 
 | Action | Controls |
 | --- | --- |
-| Open Performance or Decks | SELECT + R opens the FX pads. SELECT + L opens Decks. |
+| Open Performance or Decks | SELECT + R opens the FX pads. SELECT + L opens Decks. In Session the clip menu also has **Two decks / transition**. |
 | Punch an effect during Session or a transition | On portable profiles, hold R and press ↑ Filter sweep, → Beat repeat, ↓ Tape brake, ← Reverse slip, X Echo throw or Y Grain scatter. Release the pad to return to the previous sound. A tap of R retains its navigation action. Brick Pro uses its existing quick-live button. |
 | Launch or stop a clip | A launches the selected clip or restarts it from step one. SELECT + ↓ queues the selected track to stop on the grid. |
-| Blend another project | On Decks, Y opens the project picker. Once the incoming deck is ready, use ←/→ for five-point moves or SELECT + ←/→ for single-point moves. A starts the timed fade. A mapped analog stick can ride the fader continuously. |
+| Blend another project | On Decks, press Y, choose a saved project or enter **Demos**, and confirm with A. ↑/↓ selects the timed fade length from 1 to 16 bars. Once the incoming deck is ready, use ←/→ for five-point moves or SELECT + ←/→ for single-point moves. A starts the timed fade. A mapped analog stick can ride the fader continuously. |
 | Perform by touch | Touch a pad, drag X/Y to shape the effect, or drag the fader from its handle. Punch and Toggle are available. The fader engages where you pick it up. |
 
 With a clip selected in Session, press **Y** for pattern actions. Open, stop, mute, solo, copy, paste, clear and length sit above the divider. Paste onto an occupied clip or clear a pattern to open the confirmation.
@@ -29,8 +29,17 @@ Open **Projects → Demos**, choose a title and press START. Each set has eight 
 | [Redline Ritual](../preview/demos/redline-ritual.m4a) | 138 | A hollow square-wave 303 answers clipped orchestral hits, with a Prophet sync lead and short metallic FM accents. |
 | [Last Lift](../preview/demos/last-lift.m4a) | 125 | Sampled drawbar organ carries the bass under a velocity-sensitive FM suitcase piano. Kalimba and muted wire trade the upper line. |
 | [Full Beam](../preview/demos/full-beam.m4a) | 150 | The JP-8000 moves from Raveline in the opening to Eros Synth in the drop and Formula Stack 1 in Overdrive, over the Offbeat Bass program. |
+| [Shed Skin](../preview/demos/shed-skin.m4a) | 146 | A rolling acid bass leaves the downbeat to the kick. A sync lead trades short phrases with the wavetable line across the two drops. |
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
+
+## Build a drum kit and an effects rack
+
+In **INST → Drum Kit → Kit model**, choose **User WAV** for a blank nine-pad kit. In **Drum voices**, select a pad, choose the soft or hard velocity layer and use **Assign WAV**. Set its split and choke group. Empty pads are silent. Save the finished instrument as a user preset. The dedicated Kick, Snare and Hi-hat instruments offer separate synthesis controls and a mixer strip when a single hit needs independent processing.
+
+On the five hardware kits, **Voice path** selects recorded hits or machine processing. In Machine mode the 606 and 808 combine pitched resonators, metal oscillators and recorded attacks. The 909 combines synthesized shells with recorded cymbals. The 707 and Linn play PCM through different output and quantization stages. Individual WAV assignments take priority. These are Relay models.
+
+**FX** edits the selected track. **MSTR** edits the stereo mix. Each rack offers 12 serial inserts. Select an empty slot and press **A** to add a device. In its editor **Y** moves it to the next position with its settings. On the DS Plus the rack list pages on the touch screen. **Drive → Circuit** selects soft clip, diode pair or valve preamp. **Compressor → Circuit** selects clean VCA, fast FET or optical compression. Optical release slows after sustained peaks. Multi-head echo uses three taps and a filtered feedback path. The plate has an extra diffusion stage and chorus has two moving taps.
 
 ## Hear the synths
 
@@ -126,7 +135,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.24/Relay-021-alpha24-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.25/Relay-021-alpha25-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

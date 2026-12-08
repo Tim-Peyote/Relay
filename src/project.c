@@ -174,6 +174,7 @@ int valid(const Project *p) {
     if(p->room_size>100 || p->room_damping>100) return 0;
     for(int b=0;b<4;b++) if(p->return_width[b]>100 || p->return_predelay[b]>100) return 0;
     for(int t=0;t<=TRACKS;t++) for(int i=0;i<RACK_SLOTS;i++) {
+        if(p->rack_model[t][i]>2) return 0;
         const FxSlot *s=&p->rack[t][i];
         if(!valid_time(p->rack_time[t][i]) || !valid_dynamics(p->rack_dynamics[t][i]) || !valid_utility(p->rack_utility[t][i]) || !valid_creative(&p->rack_creative[t][i]) || s->device.type>SHAPER_DEVICE || s->device.amount>100 || s->device.mix>100 ||
            s->tone>100 || s->character>100 || s->release>100) return 0;
@@ -202,7 +203,7 @@ int valid(const Project *p) {
         for (int h=0;h<9;h++) if (p->pad[k][h].tune>48 || p->pad[k][h].level>100 || p->pad[k][h].decay>100) return 0;
     }
     for (int j=0;j<4;j++) {
-        if (!valid_time(p->bus_time[j]) || !valid_dynamics(p->bus_dynamics[j]) || !valid_utility(p->bus_utility[j]) || !valid_creative(&p->bus_creative[j]) || p->returns[j].type>SHAPER_DEVICE || (j>=2 && p->returns[j].type==FXCOUNT) || p->returns[j].amount>100 || p->returns[j].mix>100 || p->return_tone[j]>100 || p->return_character[j]>100 || p->return_release[j]>100) return 0;
+        if (p->bus_model[j]>2 || !valid_time(p->bus_time[j]) || !valid_dynamics(p->bus_dynamics[j]) || !valid_utility(p->bus_utility[j]) || !valid_creative(&p->bus_creative[j]) || p->returns[j].type>SHAPER_DEVICE || (j>=2 && p->returns[j].type==FXCOUNT) || p->returns[j].amount>100 || p->returns[j].mix>100 || p->return_tone[j]>100 || p->return_character[j]>100 || p->return_release[j]>100) return 0;
         if(j>=2) continue;
         for (int t=0;t<=TRACKS;t++) if (p->fx_tone[t][j]>100 || p->fx_character[t][j]>100 || p->fx_release[t][j]>100 || (t<TRACKS && p->send_cd[t][j]>100)) return 0;
     }
@@ -267,17 +268,22 @@ int slot_exists(int slot) {
 }
 /* Earlier files stored 64 steps per clip. The other fields are byte-packed
    and retain their relative order. Process only fields present in that version. */
-typedef struct {size_t start, stride, old_stride;} LegacyRows;
-#define OLD_ROWS(member, extra) {offsetof(Project,member),sizeof(((Project*)0)->member[0][0]),(extra)}
-static const LegacyRows old_rows[]={
-    OLD_ROWS(clip,2+64*sizeof(Step)),OLD_ROWS(chord,64*3),OLD_ROWS(lengths,64*4),
-    OLD_ROWS(timing,64),OLD_ROWS(chord_velocity,64*3)
+/* Historical formats had four inserts per row. Versions through 017 also
+   stored only the first 64 steps. Offsets below describe the in-memory rows. */
+typedef struct {size_t start,stride,stored,count;int clips;} StoredRows;
+#define ROW(member, width, count, clips) {offsetof(Project,member),sizeof(((Project*)0)->member[0]),width,count,clips}
+#define CLIPS(member, width) {offsetof(Project,member),sizeof(((Project*)0)->member[0][0]),width,SCENES*TRACKS,1}
+#define RACK(member) ROW(member,4*sizeof(((Project*)0)->member[0][0]),TRACKS+1,0)
+static const StoredRows stored_rows[]={
+    CLIPS(clip,2+64*sizeof(Step)),CLIPS(chord,64*3),CLIPS(lengths,64*4),CLIPS(timing,64),
+    RACK(rack),RACK(rack_time),RACK(rack_dynamics),RACK(rack_utility),RACK(rack_creative),CLIPS(chord_velocity,64*3)
 };
-size_t legacy_layout(Project *project,unsigned char *wire,size_t end,int encode) {
-    unsigned char *data=(unsigned char *)project;
+static size_t compact_layout(Project *p,unsigned char *wire,size_t end,int encode,int short_clips) {
+    unsigned char *data=(unsigned char*)p;
     size_t cursor=0,offset=0;
-    for(size_t i=0;i<=sizeof old_rows/sizeof *old_rows;i++) {
-        const LegacyRows *r=i<sizeof old_rows/sizeof *old_rows?&old_rows[i]:NULL;
+    for(size_t i=0;i<=sizeof stored_rows/sizeof *stored_rows;i++) {
+        const StoredRows *r=i<sizeof stored_rows/sizeof *stored_rows?&stored_rows[i]:NULL;
+        if(r && r->clips && !short_clips) continue;
         size_t stop=r && r->start<end?r->start:end;
         size_t n=stop-cursor;
         if(wire) {
@@ -286,15 +292,29 @@ size_t legacy_layout(Project *project,unsigned char *wire,size_t end,int encode)
         }
         offset+=n;cursor=stop;
         if(stop==end) break;
-        for(int clip=0;clip<SCENES*TRACKS;clip++) {
+        for(size_t row=0;row<r->count;row++) {
             if(wire) {
-                if(encode) memcpy(wire+offset,data+cursor,r->old_stride);
-                else memcpy(data+cursor,wire+offset,r->old_stride);
+                if(encode) memcpy(wire+offset,data+cursor,r->stored);
+                else memcpy(data+cursor,wire+offset,r->stored);
             }
-            offset+=r->old_stride;cursor+=r->stride;
+            offset+=r->stored;cursor+=r->stride;
         }
     }
     return offset;
+}
+size_t legacy_layout(Project *p,unsigned char *wire,size_t end,int encode) {
+    return compact_layout(p,wire,end,encode,1);
+}
+static int extended_rack(const Project *p,const Project *defaults) {
+    for(size_t i=0;i<sizeof stored_rows/sizeof *stored_rows;i++) {
+        const StoredRows *r=&stored_rows[i];
+        if(r->clips) continue;
+        for(size_t row=0;row<r->count;row++) {
+            size_t offset=r->start+row*r->stride+r->stored;
+            if(memcmp((const char*)p+offset,(const char*)defaults+offset,r->stride-r->stored))return 1;
+        }
+    }
+    return 0;
 }
 int read_file(const char *name, Project *out) {
     FILE *f = fopen(name, "rb");
@@ -302,7 +322,7 @@ int read_file(const char *name, Project *out) {
         return 0;
     char tag[8];
     uint32_t hash;
-    size_t size = 0;int legacy=1;
+    size_t size = 0;int legacy=1,compact=1;
     if (fread(tag, 1, 8, f) == 8) {
         if (!memcmp(tag, "RELAY001", 8))
             size = offsetof(Project, sound);
@@ -331,17 +351,18 @@ int read_file(const char *name, Project *out) {
         if (!memcmp(tag,"RELAY018",8)) {size=offsetof(Project,articulation);legacy=0;}
         if (!memcmp(tag,"RELAY019",8)) {size=offsetof(Project,factory_id_high);legacy=0;}
         if (!memcmp(tag,"RELAY020",8)) {size=offsetof(Project,percussion);legacy=0;}
-        if (!memcmp(tag,"RELAY021",8)) {size=sizeof(Project);legacy=0;}
+        if (!memcmp(tag,"RELAY022",8)) {size=sizeof(Project);legacy=compact=0;}
+        if (!memcmp(tag,"RELAY021",8)) {size=offsetof(Project,rack_model);legacy=0;}
     }
     Project *tmp = calloc(1, sizeof *tmp);
     if (tmp)
         sound_defaults(tmp);
     if(tmp && size<=offsetof(Project,sample_edit)) for(int k=0;k<PATCHES;k++) tmp->sample_edit[k].stereo=0;
-    size_t disk_size=legacy?legacy_layout(NULL,NULL,size,0):size;
-    unsigned char *wire=legacy && disk_size?malloc(disk_size):(unsigned char*)tmp;
+    size_t disk_size=compact?compact_layout(NULL,NULL,size,0,legacy):size;
+    unsigned char *wire=compact && disk_size?malloc(disk_size):(unsigned char*)tmp;
     int ok=tmp && wire && disk_size && fread(&hash,4,1,f)==1 &&
            fread(wire,1,disk_size,f)==disk_size && fgetc(f)==EOF && checksum(wire,disk_size)==hash;
-    if(ok && legacy) legacy_layout(tmp,wire,size,0);
+    if(ok && compact) compact_layout(tmp,wire,size,0,legacy);
     if(wire!=(unsigned char*)tmp) free(wire);
     if(ok) ok=valid(tmp);
     fclose(f);
@@ -395,12 +416,20 @@ int write_file(const char *dest, const Project *p) {
     size_t size=offsetof(Project,factory_id_high);
     const char *tag="RELAY019";
     for(int k=0;k<PATCHES;k++) {
-        if(drum_voice_changed(p->percussion[k])) {size=sizeof *p;tag="RELAY021";break;}
+        if(drum_voice_changed(p->percussion[k])) {size=offsetof(Project,rack_model);tag="RELAY021";break;}
         if(p->factory_id_high[k]) {size=offsetof(Project,percussion);tag="RELAY020";}
     }
-    uint32_t hash = checksum(p,size);
+    Project *defaults=calloc(1,sizeof *defaults);
+    if(!defaults) {fclose(f);unlink(temp);return 0;}
+    sound_defaults(defaults);
+    unsigned char *wire=(unsigned char*)defaults;
+    int new_format=memcmp(p->rack_model,defaults->rack_model,sizeof p->rack_model) || memcmp(p->bus_model,defaults->bus_model,sizeof p->bus_model) || memchr(p->kit,USER_KIT,PATCHES) || extended_rack(p,defaults);
+    if(new_format) {size=sizeof *p;tag="RELAY022";wire=(unsigned char*)p;}
+    else size=compact_layout((Project*)p,wire,size,1,0);
+    uint32_t hash = checksum(wire,size);
     int ok = fwrite(tag, 1, 8, f) == 8 && fwrite(&hash, 4, 1, f) == 1 &&
-             fwrite(p, size, 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
+             fwrite(wire, size, 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    free(defaults);
     if (fclose(f))
         ok = 0;
     if (ok)

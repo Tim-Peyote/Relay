@@ -10,7 +10,7 @@ static inline int ladder_model(int type) {return type==LADDER || type==BASS303 |
 enum { BYPASS, DRIVE, CRUSH, LOWPASS, HIGHPASS, CHORUS, COMP, ECHO, FLANGE, PHASER, TREMOLO, FOLD, RINGMOD, GATEFX, DIFFUSER, FXCOUNT };
 enum { MONO, STEREO, PING, TAPE, MULTI, REVERSE, DUB, DUAL, DUCK, DIFFUSE, GRAINS, SHIMMER, DELAYS };
 extern const char *const engines[], *const fxnames[], *const delaynames[];
-enum { TRACK_COLORS = 8, KIT_COUNT = 6 };
+enum { TRACK_COLORS = 8, USER_KIT = 6, KIT_COUNT = 7 };
 extern const char *const kit_names[KIT_COUNT];
 extern const int drumnotes[];
 extern const char *const drumlabels[];
@@ -81,7 +81,7 @@ static inline const char *layer_mode_name(int type,int mode) {
     static const char *const alloy[]={"Analog","Harmonic","Phase FM","Wavetable"};
     return (type==PRISM?prism:alloy)[mode&3];
 }
-enum { RACK_SLOTS=4, EQ_DEVICE=FXCOUNT, REVERB_DEVICE=FXCOUNT+1, LIMITER_DEVICE=FXCOUNT+2, UTILITY_DEVICE=FXCOUNT+3, DEESS_DEVICE, PITCH_DEVICE, SHAPER_DEVICE };
+enum { RACK_SLOTS=12, EQ_DEVICE=FXCOUNT, REVERB_DEVICE=FXCOUNT+1, LIMITER_DEVICE=FXCOUNT+2, UTILITY_DEVICE=FXCOUNT+3, DEESS_DEVICE, PITCH_DEVICE, SHAPER_DEVICE };
 typedef struct {Insert device; uint8_t tone, character, release; Band eq[4];} FxSlot;
 typedef struct { uint8_t wave[3], level[3], tune[3], fine[3], pulse, sync, ring, contour; } OscBank;
 static inline float trio_pulse_width(int setting) {return .03f+.0094f*setting;}
@@ -170,7 +170,7 @@ typedef struct {
     union {
         struct {uint8_t feedback, fine, decay, sub, bend;};
         struct {uint8_t depth, attack, decay;} filter_env;
-        struct {uint8_t drive, accent;} drum_color;
+        struct {uint8_t drive, accent, machine;} drum_color;
         struct {uint8_t depth, time;} pitch_env;
     } timbre[PATCHES];
     VoiceMod modulation[PATCHES];
@@ -190,6 +190,7 @@ typedef struct {
     Articulation articulation[PATCHES];
     uint8_t factory_id_high[PATCHES]; /* Upper byte of the one-based factory ID, since RELAY020. */
     DrumVoice percussion[PATCHES];
+    uint8_t rack_model[TRACKS+1][RACK_SLOTS], bus_model[4];
 } Project;
 /* Stable ordering keeps media-00..31 in older project packs valid. */
 static inline const char *project_media(const Project *p,int index) {
@@ -294,9 +295,10 @@ const char *native_patch_name(const Project *p,int id);
 int sounds_ok(const Project *p);
 void new_empty_project(Project *p);
 void clear_performance(Project *p);
-enum { DEMO_COUNT=3 };
+enum { DEMO_COUNT=4 };
 typedef struct {const char *name,*genre;int bpm;} DemoInfo;
 extern const DemoInfo demos[DEMO_COUNT];
+const char *factory_demo_path(int id,char *buf,size_t cap);
 int make_demo(Project *p,int index);
 void dx_init(void);
 void dx_trigger(int id,const unsigned char *p,int n,int vel,uint64_t frame);

@@ -35,7 +35,7 @@ static int group_for(Field f) {
        !strcmp(s,"Velocity split") || !strcmp(s,"Choke group")) return song.patch[selected_patch()].type==KIT?2:6;
     if(!strcmp(s,"Sample zone") || !strcmp(s,"Zone root") || !strcmp(s,"Keyboard zones") ||
        !strcmp(s,"Resample audio") || !strcmp(s,"Record from")) return 6;
-    if(!strcmp(s,"Voices") || !strncmp(s,"Kit ",4)) return 1;
+    if(!strcmp(s,"Voices") || !strcmp(s,"Voice path") || !strncmp(s,"Kit ",4)) return 1;
     if(!strcmp(s,"Attack") || !strcmp(s,"Decay") || !strcmp(s,"Sustain") || !strcmp(s,"Release") ||
        !strncmp(s,"Rate ",5) || !strncmp(s,"Level ",6) || !strncmp(s,"Pitch rate",10) || !strncmp(s,"Pitch level",11)) return 3;
     if(!strncmp(s,"Filter env ",11) || !strcmp(s,"Filter mode") || !strcmp(s,"Cutoff") || !strcmp(s,"Resonance") || !strcmp(s,"Contour amount") || !strcmp(s,"Key tracking")) return 4;
@@ -197,6 +197,7 @@ int studio_knobs(Knob *out) {
             }
             if(!aux) {K("Dry / wet",&v->mix,100,K_PERCENT);}
         } else {
+            if(v->type==COMP || v->type==DRIVE) {K("Circuit",aux?&song.bus_model[r]:&song.rack_model[ui.page==MASTER?TRACKS:ui.track][r],2,v->type==COMP?K_COMP_MODEL:K_DRIVE_MODEL);}
             K(primary(v->type),&v->amount,100,K_PERCENT);
             const char *character=v->type==COMP?"Ratio":v->type==DRIVE?"Bias":v->type==DIFFUSER?"Density":
                 (v->type==ECHO || v->type==CHORUS || v->type==FLANGE)?"Feedback":NULL;
@@ -288,6 +289,8 @@ void knob_text(Knob k,char *buf,int cap) {
     case K_SHAPE_TARGET: snprintf(buf,cap,"%s",v?"Low-pass":"Volume");return;
     case K_TRIGGER: snprintf(buf,cap,"%s",v?"Audio onset":"Song tempo");return;
     case K_CYCLE: snprintf(buf,cap,"%s",(const char *[]){"1/16","1/8","1/8 dotted","1/4","1/2","1 bar","2 bars"}[v]);return;
+    case K_COMP_MODEL: snprintf(buf,cap,"%s",(const char *[]){"Clean VCA","Fast FET","Optical"}[v]);return;
+    case K_DRIVE_MODEL: snprintf(buf,cap,"%s",(const char *[]){"Soft clip","Diode pair","Valve preamp"}[v]);return;
     case K_POINT: snprintf(buf,cap,"%d / 8",ui.curve_point+1);return;
     case K_KEY_HP: if(v) snprintf(buf,cap,"%.0f Hz",24*exp2(v*.07));else snprintf(buf,cap,"Off");return;
     case K_QUARTER_DB: snprintf(buf,cap,"%+.2f dB",v*.25);return;
@@ -581,6 +584,8 @@ void studio_input(int k) {
     if(k==Y && ui.panel && (ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS) {
         FxSlot *rack=song.rack[ui.page==MASTER?TRACKS:ui.track];
         int next=(ui.rack+1)%RACK_SLOTS;
+        uint8_t *models_row=song.rack_model[ui.page==MASTER?TRACKS:ui.track];
+        uint8_t mode=models_row[next];models_row[next]=models_row[ui.rack];models_row[ui.rack]=mode;
         surface_replace_slot(&rack[ui.rack]);surface_replace_slot(&rack[next]);
         FxSlot tmp=rack[ui.rack];rack[ui.rack]=rack[next];rack[next]=tmp;
         TimeModel *models=song.rack_time[ui.page==MASTER?TRACKS:ui.track];

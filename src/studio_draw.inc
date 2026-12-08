@@ -648,8 +648,9 @@ static void rack_console(const Meter *meter) {
     char name[70];
     txt(28,153,1,MUTED,"%s",ui.page==MASTER?"Master bus":ui.page==SENDS?"Return tracks":track_name(&song,ui.track));
     int spacing=rows>7?52:65;
-    for(int i=0;i<rows;i++) {
-        int y=198+i*spacing,sel=i==ui.rack;
+    int top=visible(ui.rack,rows,8);
+    for(int i=top;i<rows && i<top+8;i++) {
+        int y=198+(i-top)*spacing,sel=i==ui.rack;
         rect(26,y,344,spacing-6,sel?CELL:PANEL);
         if(sel) rect(26,y,4,spacing-6,ui.panel?FAINT:CORAL);
         label(43,y+11,1,sel?TEXT:MUTED,studio_row(i,name,sizeof name));

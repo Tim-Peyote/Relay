@@ -822,6 +822,7 @@ void load_preset(Project *p,int id,int i) {
     if(q->engine==KIT) {
         static const uint8_t drive[KIT_COUNT]={28,21,35,18,32,26};
         static const uint8_t accent[KIT_COUNT]={69,59,73,53,78,67};
+        p->timbre[id].drum_color.machine=p->kit[id]>0 && p->kit[id]<USER_KIT;
         p->timbre[id].drum_color.drive=drive[p->kit[id]];
         p->timbre[id].drum_color.accent=accent[p->kit[id]];
     }

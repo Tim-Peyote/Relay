@@ -396,7 +396,10 @@ int surface_render_check(int width,int height,int dual) {
         studio_shortcut(SESSION);ui.scene_col=1;
         if(dock_page()!=CONTEXT_DOCK)ok=layout_mismatch(__LINE__);
         Dock context;make_dock(&context,768,CONTEXT_DOCK);
-        if(context.count!=TRACKS+1)ok=layout_mismatch(__LINE__);
+        if(context.count!=TRACKS+2)ok=layout_mismatch(__LINE__);
+        activate_dock(&context.controls[TRACKS+1],CONTEXT_DOCK);
+        if(ui.modal!=PERFORM || !ui.fx_tab)ok=layout_mismatch(__LINE__);
+        ui.modal=NONE;
         activate_dock(&context.controls[2],CONTEXT_DOCK);
         if(ui.track!=2 || ui.scene_col || surface_page()!=SURFACE_ROLL)ok=layout_mismatch(__LINE__);
         ui.track=2;ui.scene=0;ui.row=0;ui.scene_col=0;ui.rollnote=60;

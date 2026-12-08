@@ -13,7 +13,7 @@ Ui ui = {.scene_col = 1, .octave = 4, .padlast = -1, .loadedslot = -1, .fadebars
 const char *const pages[] = {"Session","Pattern","Instruments","Track FX","Chain","Mixer","Sends","Master","Project","Settings"};
 const char *const clipactions[CLIP_ACTIONS] = {
     [CLIP_STOP] = "Stop playing clip",
-    [CLIP_MUTE]="Mute clip", [CLIP_SOLO]="Solo clip", [CLIP_LIVE]="Performance pads / FX",
+    [CLIP_MUTE]="Mute clip", [CLIP_SOLO]="Solo clip", [CLIP_LIVE]="Performance pads / FX", [CLIP_DECKS]="Two decks / transition",
     [CLIP_OPEN] = "Open pattern", [CLIP_SAMPLE] = "Load WAV on track", [TRACK_NAME] = "Rename track",
     [PATCH_COLOR] = "Instrument color", [CLIP_TRACK_PATCH] = "Track instrument", [CLIP_MODE] = "Instrument mode",
     [CLIP_PATCH] = "Clip instrument", [TRACK_COLOR] = "Track color", [CLIP_LENGTH] = "Pattern length",
@@ -79,7 +79,7 @@ enum {
     NUM,
     PERCENT,
     PULSE_DUTY,
-    DX_BREAK, DX_CURVE, MOD_SHAPE, MOD_HZ, BANKNO, WAVE_SHAPE, OSC_TUNE, OSC_FINE, PAD_INDEX, FILTER_MODE, LFO_SHAPE, DX_TUNE, KIT_MODEL, DRUM_MODEL, VOICE_MODE, FX_TARGET,
+    DX_BREAK, DX_CURVE, MOD_SHAPE, MOD_HZ, BANKNO, WAVE_SHAPE, OSC_TUNE, OSC_FINE, PAD_INDEX, FILTER_MODE, LFO_SHAPE, DX_TUNE, KIT_MODEL, KIT_PATH, DRUM_MODEL, VOICE_MODE, FX_TARGET,
     TYPE,
     MODE,
     BOOL,
@@ -389,6 +389,7 @@ int fields(Field *fs) {
             F("Filter env decay",&song.timbre[id].filter_env.decay,0,100,PERCENT);
         }
         if(p->type==KIT) {
+            if(song.kit[id]>0 && song.kit[id]<USER_KIT) {F("Voice path",&song.timbre[id].drum_color.machine,0,1,KIT_PATH);}
             F("Kit drive",&song.timbre[id].drum_color.drive,0,100,PERCENT);
             F("Stick accent",&song.timbre[id].drum_color.accent,0,100,PERCENT);
         }
@@ -642,6 +643,7 @@ void value_text(char *buf, int cap, Field f) {
         };
         s=tr(names[song.patch[selected_patch()].type-KICK][v]);break;
     }
+    case KIT_PATH: s=v?"Machine":"Recorded";break;
     case KIT_MODEL: s = kit_names[v]; break;
     case VOICE_MODE: s = v ? "Mono" : "Poly"; break;
     case TYPE:
@@ -921,6 +923,7 @@ static void clipmenu(int k) {
         return;
     if (a == CLIP_STOP) { session_stop_clip(); ui.modal = NONE; return; }
     if (a == CLIP_MUTE || a == CLIP_SOLO) { session_clip_switch(a==CLIP_MUTE ? 1 : 2); ui.modal=NONE; return; }
+    if (a == CLIP_DECKS) {ui.modal=PERFORM;ui.fx_tab=1;ui.xy=0;return;}
     if (a == CLIP_LIVE) { ui.modal=PERFORM; ui.fx_tab=ui.xy=0; return; }
     if (a == CLIP_OPEN) {
         open_pattern();

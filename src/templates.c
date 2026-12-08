@@ -37,7 +37,7 @@ void new_empty_project(Project *p) {
     clear_performance(p);
     load_preset(p,21,0);load_preset(p,22,3);
     p->patch[12].type=DX;p->patch[13].type=VECTOR;p->patch[14].type=GRANULAR;
-    for(int k=0;k<KIT_COUNT;k++) {
+    for(int k=0;k<USER_KIT;k++) {
         p->patch[15+k]=(Patch){KIT,52,40,0,24,15,12,90,10,0,""};
         p->kit[15+k]=k;
     }

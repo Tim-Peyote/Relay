@@ -156,6 +156,14 @@ int drum_storage_check(void) {
            memcmp(&user_model()->percussion[0],&song.percussion[0],sizeof(DrumVoice))) ok=0;
         if(!user_remove(SNARE,"Test rim")) ok=0;
     }
+    new_empty_project(&song);
+    song.kit[0]=USER_KIT;song.patch[0].type=KIT;
+    song.rack[TRACKS][11].device=(Insert){ECHO,43,61};
+    song.rack_time[TRACKS][11]=(TimeModel){.echo=3,.echo_free=1,.free_time=42};
+    song.rack[2][6].device=(Insert){COMP,66,100};
+    song.rack_model[2][6]=2;song.rack_dynamics[2][6].key=4;
+    if(!write_file("test.rly",&song) || !file_tag("test.rly","RELAY022") ||
+       !read_file("test.rly",&restored) || memcmp(&song,&restored,sizeof song)) ok=0;
     unlink("test.rly");unlink(patch_path);rmdir(dir);rmdir("presets");
     if(fchdir(cwd) || rmdir(folder)) ok=0;
     close(cwd);
