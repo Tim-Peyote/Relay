@@ -24,6 +24,8 @@ With a clip selected in Session, press **Y** for pattern actions. Open, stop, mu
 
 Relay lists the editable sessions installed in `projects/demos/`. In **Projects → Demos**, **START** opens and plays the highlighted session from its first scene. **A** opens it stopped. To cue on deck B, select it with **A** in the deck B library. Save from **Project** to keep an editable copy. Both decks use the same catalog.
 
+The five-session listening pack is installed separately from the player. Unpack it in the Relay application directory. To compare the installed scores and WAV dependencies with the alpha 28 hardware audition, run `sha256sum -c SHA256SUMS.txt` there. [Reference checksums](demo-library-028.sha256).
+
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
 ## Build a drum kit and an effects rack
