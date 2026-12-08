@@ -130,41 +130,60 @@ static int ends(const char *name, const char *ext) {
 }
 /* Only enumerate local demo names when entering the chooser. Full project
    validation and sample preparation run on the regular project loader. */
-typedef struct { char file[256],title[256]; } LocalDemo;
+typedef struct { char file[256],title[256]; int factory; } LocalDemo;
 static LocalDemo *demo_files;
 int local_demo_count;
 static int demo_candidate(const struct dirent *entry) {
     return entry->d_name[0]!='.' && ends(entry->d_name,".rly") &&
            (entry->d_type==DT_REG || entry->d_type==DT_UNKNOWN);
 }
-void refresh_local_demos(void) {
-    free(demo_files);demo_files=NULL;local_demo_count=0;
+static void scan_demo_folder(const char *folder,int factory) {
     struct dirent **list=NULL;
-    int count=scandir("projects/demos",&list,demo_candidate,alphasort);
+    int count=scandir(folder,&list,demo_candidate,alphasort);
     if(count<=0) {free(list);return;}
-    demo_files=calloc((size_t)count,sizeof *demo_files);
+    LocalDemo *grown=realloc(demo_files,((size_t)local_demo_count+count)*sizeof *demo_files);
+    int prior=local_demo_count;
+    if(grown) demo_files=grown;
     for(int i=0;i<count;i++) {
-        const struct dirent *entry=list[i];
-        if(demo_files) {
-            char path[512];struct stat st;
-            snprintf(path,sizeof path,"projects/demos/%s",entry->d_name);
-            if(entry->d_type==DT_REG || (!stat(path,&st) && S_ISREG(st.st_mode))) {
+        struct dirent *entry=list[i];
+        if(grown) {
+            char path[4096];struct stat st;
+            int duplicate=0;
+            for(int j=0;j<prior;j++) if(!strcmp(demo_files[j].file,entry->d_name)) {duplicate=1;break;}
+            int n=snprintf(path,sizeof path,"%s/%s",folder,entry->d_name);
+            if(!duplicate && n>0 && (size_t)n<sizeof path &&
+               (entry->d_type==DT_REG || (!stat(path,&st) && S_ISREG(st.st_mode)))) {
                 LocalDemo *demo=&demo_files[local_demo_count++];
                 snprintf(demo->file,sizeof demo->file,"%s",entry->d_name);
                 snprintf(demo->title,sizeof demo->title,"%.*s",(int)strlen(demo->file)-4,demo->file);
+                demo->factory=factory;
             }
         }
-        free(list[i]);
+        free(entry);
     }
     free(list);
 }
+static int compare_demos(const void *a,const void *b) {
+    return strcmp(((const LocalDemo*)a)->file,((const LocalDemo*)b)->file);
+}
+void refresh_local_demos(void) {
+    char path[4096];
+    free(demo_files);demo_files=NULL;local_demo_count=0;
+    scan_demo_folder("projects/demos",0);
+    scan_demo_folder(relay_asset("factory/sessions",path,sizeof path),1);
+    if(local_demo_count>1) qsort(demo_files,local_demo_count,sizeof *demo_files,compare_demos);
+}
 DemoInfo library_demo_info(int index) {
     if(index<0 || index>=local_demo_count) return (DemoInfo){"","",0};
-    return (DemoInfo){demo_files[index].title,"Local demo",0};
+    LocalDemo *demo=&demo_files[index];
+    return (DemoInfo){demo->title,demo->factory?"Factory":"Local demo",0};
 }
 const char *library_demo_path(int index,char *buf,size_t cap) {
     if(index<0 || index>=local_demo_count) return NULL;
-    int n=snprintf(buf,cap,"projects/demos/%s",demo_files[index].file);
+    LocalDemo *demo=&demo_files[index];
+    char path[4096];
+    const char *folder=demo->factory?relay_asset("factory/sessions",path,sizeof path):"projects/demos";
+    int n=snprintf(buf,cap,"%s/%s",folder,demo->file);
     return n>=0 && (size_t)n<cap?buf:NULL;
 }
 int library_load_demo(Project *out,int index) {
@@ -240,7 +259,7 @@ int browser_instrument(int engine) {
     };
     if((unsigned)engine>=ENGINES || !paths[engine] || !browser_start(BROWSE_DX,0)) return 0;
     snprintf(browdir,sizeof browdir,"banks/%s",paths[engine]);
-    if(listdir()) return 1;
+    if(listdir() && nentries) { strcpy(root,browdir);return 1; }
     strcpy(browdir,root);
     return listdir();
 }

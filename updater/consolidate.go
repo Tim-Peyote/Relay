@@ -112,6 +112,26 @@ func consolidate() error {
 // Only retire known factory bytes. An edited copy, or a program in the user
 // library with the same name, can still be opened after the update.
 func removeRetiredContent() error {
+	// Only replace an unchanged local alpha 28 demo once its successor exists.
+	for name, hash := range map[string]string{
+		"Confusion.rly":        "d74ee250c93bf46e5dd4959234281cbe18ae6d7ea4151dc606d0ce47b76ef0af",
+		"Control.rly":          "1df33fc1d723a53b8a797c3ef80409984037baa4f6b9a33d6a78aed7e7122c04",
+		"Show Me Love.rly":     "c3a384bfcc3992d8c3680afc2fc3e79ec13c5636331263055e9c6acd3c7321d8",
+		"The Logical Song.rly": "9c4c42aab17b2ba2ef490bb986635d51433c1d0d40b4c3edeccd1423e5983e20",
+	} {
+		st, err := os.Stat(filepath.Join("factory", "sessions", name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if st.Mode().IsRegular() {
+			if err := removeFactoryFiles(filepath.Join("projects", "demos"), map[string][]string{name: {hash}}); err != nil {
+				return err
+			}
+		}
+	}
 	if err := removeFactoryFiles(filepath.Join("factory", "templates"), map[string][]string{
 		"Big Beat.rlt":      {"c784288534254d3a37a40b51cb123d2dcd64847ef1226500b805b20877df50e4"},
 		"Drum and Bass.rlt": {"e1269c12ed9b28b8d1de0eff0b5ede85c8ceacd952645026639007c8ce98f901"},

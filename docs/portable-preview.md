@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.28)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.30)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -22,11 +22,13 @@ With a clip selected in Session, press **Y** for pattern actions. Open, stop, mu
 
 ## Play the demo projects
 
-Relay lists the editable sessions installed in `projects/demos/`. In **Projects → Demos**, **START** opens and plays the highlighted session from its first scene. **A** opens it stopped. To cue on deck B, select it with **A** in the deck B library. Save from **Project** to keep an editable copy. Both decks use the same catalog.
+Relay lists the bundled sessions alongside personal additions in `projects/demos/`. In **Projects → Demos**, **START** opens and plays the highlighted session from its first scene. **A** opens it stopped. To cue on deck B, select it with **A** in the deck B library. Save from **Project** to keep an editable copy. Both decks use the same catalog.
 
-The five-session listening pack is installed separately from the player. Unpack it in the Relay application directory. To compare the installed scores and WAV dependencies with the alpha 28 hardware audition, run `sha256sum -c SHA256SUMS.txt` there. [Reference checksums](demo-library-028.sha256).
+The preview includes editable arrangements of Confusion, Control, Show Me Love and The Logical Song with their sample dependencies. Open any of them from Projects → Demos after installation or an in-app update.
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
+
+The bass in Show Me Love loads Program 17 (Organ 2) from the Korg M1 factory preload. StoneBridge identifies this program in his account of making the remix. Relay renders the patch with its own PCM sources. The Logical Song lead uses Raveline from Roland's Techno 1 expansion. Other patch choices are Relay arrangements: the session files do not establish which patches those artists used in the studio. The kick, snare and hats in these sessions use the hardware recordings in the 909 kit. [StoneBridge interview](https://funktasy.com/exclusive-interviews/stonebridge/) · [TR-909 recording credits](../app/licenses/Drum-recordings.txt)
 
 ## Build a drum kit and an effects rack
 
@@ -38,7 +40,7 @@ On the five hardware kits, **Voice path** selects recorded hits or machine proce
 
 ## Hear the synths
 
-[Compare the instruments on one MIDI phrase](../preview/voice-comparison.m4a). Each plays for two seconds at matched loudness with the track sends off. The opening twelve seconds move through SID Trio, TB-303, Minimoog D, JP-8000, Six / FM and Club PCM. J-60 and J-106 follow at 0:12 and 0:14.
+[Compare the instruments on one MIDI phrase](../preview/voice-comparison.m4a). Each plays for two seconds at matched loudness with the track sends off. The opening twelve seconds move through SID Trio, TB-303, Minimoog D, JP-8000, Six / FM and Korg M1. JUNO-60 and JUNO-106 follow at 0:12 and 0:14.
 
 Open **INST**, choose **Ladder Mono → Round ladder bass**, **Six / FM → Porcelain keys** or **Vector WT → Orbit pad**. X auditions a patch. Press SELECT once in a factory bank to hear its four **Classics**. Filter by role with subsequent presses. Use MENU to pin a favorite.
 
@@ -62,18 +64,18 @@ Use **Oscillators** to set layer pitch, color, detail and balance. **Envelope** 
 
 ## Hardware program banks
 
-In **INST**, select an engine and open its preset list. Press **R** for hardware programs, choose a file, then choose a sound with **A**. **L/R** page through the bank. **B** backs out. On RG DS Plus the lower screen also selects programs by touch. Applying a program stores its parameter data in the project. Personal WAV sources must be present on each device that plays the project.
+In **INST**, select the instrument with **A**. Relay opens its installed hardware bank, or shows a list when the instrument has several banks. Choose a bank and a program with **A**. **B** returns to the bank list and then to the Relay and User presets. **R** reopens the hardware library. **L/R** page through the bank. **B** backs out. On RG DS Plus the lower screen also selects programs by touch. Applying a program stores its parameter data in the project. Personal WAV sources must be present on each device that plays the project.
 
-| Instrument in Relay | Library checked in alpha 14 |
+| Instrument in Relay | Program library |
 | --- | --- |
 | JP-8000 | Three original Roland expansion banks ship with Relay. Grab Bag, Techno 1 and Techno 2 each contain 128 programs. The seven-saw oscillator, oscillator sync, cross modulation, chorus and stereo patch delay respond to program data. The internal power-on ROM bank is a separate collection. |
-| Club PCM · Korg M1 | 100 programs from the Korg preload, including layered sounds and the drum maps in the all-data dump. |
-| Six / FM · Yamaha DX7 | ROM 1A, 1B, 2A and 2B, 32 programs each. Six operators, 32 algorithms and velocity scaling. |
+| Korg M1 | 100 Programs from the Korg preload, including two-oscillator programs and drum maps. The 100 multi-timbral Combinations are not implemented. |
+| Yamaha DX7 | ROM 1–4, sides A and B, 32 programs each. Six operators, 32 algorithms and velocity scaling. |
 | D-50 LA | 64 original internal programs. Four partials, partial structures, pitch and level per tone, five-stage amplitude and filter envelopes. |
-| J-60 and J-106 | JUNO-60 factory cassette banks A and B, 56 tones each. JUNO-106 SysEx banks A and B contain 128 slots. Five entries in the tested JUNO-106 file have zero VCA level. |
+| JUNO-60 and JUNO-106 | JUNO-60 factory cassette banks A and B, 56 tones each. JUNO-106 SysEx banks A and B contain 128 slots. Five entries in the tested JUNO-106 file have zero VCA level. |
 | Jupiter-8 | 64 tones from the factory data cassette. Original cassettes display the printed sound names. VCO-1 can hard-sync VCO-2. The VCO modulation switch routes the LFO and envelope to either or both oscillators. The filter follows the selected contour and slope. |
 | JX-8P | Both 32-program ROM banks (64 total). All 32 parameter blocks from bank I matched an independent JX-8P SysEx dump byte for byte. |
-| P-5 Poly and OB Six | 200 Prophet-5 Rev4 programs and 500 OB-6 programs from the manufacturers’ restore banks. |
+| Prophet-5 and OB-6 | 200 Prophet-5 Rev4 programs and 500 OB-6 programs from the manufacturers’ restore banks. |
 | Minimoog D | 25 Model D sound charts ship as editable oscillator, mixer, contour and filter settings. Open the charts with **R**. The original Model D stores sounds on paper. |
 | TB-303 | Monophonic saw or square oscillator, resonant filter, accents and slides. The original machine stores note patterns. Set slides and accents per step in Relay. |
 | Drum Kit | TR-606, TR-707, TR-808, TR-909 and LinnDrum LM-2 kits use recordings of hardware hits. The 606 includes accent pairs, and the 808 includes different bass drum decays. [Recording credits and kit coverage](../app/licenses/Drum-recordings.txt) |
@@ -83,6 +85,8 @@ In **INST**, select an engine and open its preset list. Press **R** for hardware
 **Alpha 14 listening comparison.** We played the same factory program, MIDI note, velocity and gate in Relay and four locally installed Arturia instruments. The pairs were DX7 E.Piano 1, JUNO-60 Strings 1, Jupiter-8 NEG Sync and Prophet-5 Brass. NEG Sync exposed an incorrect sync direction and missing pitch routing in Relay. The Jupiter now resets VCO-2 from VCO-1 and applies ENV-1 polarity to the selected modulation destinations. JUNO-60 envelope times follow the documented panel ranges. On NEG Sync at MIDI 60, the share of sustained signal power above 2 kHz rose from below 0.1% to 18.5%. Jup-8 V4 measured 15.8% in the same window. JUNO-60 Strings 1 at MIDI 53 reached 80% of its peak level in 107 ms, compared with 501 ms in alpha 13 and 21 ms in Jun-6 V. Audible differences remain, particularly the upper partials of the electric piano and strings. [Jupiter-8 specifications](https://support.roland.com/hc/en-us/articles/201945109-JUPITER-8-Technical-Specifications) · [JUNO-60 specifications](https://support.roland.com/hc/en-us/articles/201955179-JUNO-60-Technical-Specifications)
 
 **Alpha 14 playback checks.** The released ARM64 executable played every program in the listed banks at MIDI 36, 60 and 84, velocity 100. At MIDI 60, all tested programs produced output except the five zero-VCA JUNO-106 entries. At MIDI 84, the Model D Xylophone chart also fell below the test’s threshold during its 341 ms window. These tests measure output and numerical stability. For the M1 house organ, a separate comparison against a hardware recording on sounding MIDI 36 put harmonics 2, 3 and 6 within 0.2 dB of their reference levels relative to the fundamental. Piano and DX7 E.Piano 1 showed wider spectral differences. [M1 hardware recordings](https://www.synthmania.com/m1.htm)
+
+**Offline installers with personal banks.** Run `python3 tools/package-bank-edition.py RELEASE_DIRECTORY BANK_DIRECTORY OUTPUT_DIRECTORY` after packaging a release. Each resulting full installer contains the bank files under the corresponding instrument. A clean installation works offline. The checksum manifest lists every included bank.
 
 **Personal banks.** Copy the original SysEx, MIDI or cassette WAV files into the app’s `banks` folder. Instrument subfolders are `DX7`, `M1`, `JUNO-60`, `JUNO-106`, `JX-8P`, `Jupiter-8`, `D-50`, `OB-6` and `Prophet-5`. For personal JP-8000 banks, open its **User** list and press **R**. The updater preserves this directory. The public download includes the three redistributable Roland JP-8000 expansions and the Model D panel settings. [Korg M1 preload](https://www.korg.com/us/support/download/software/1/139/3374/) · [Roland D-50 restore file](https://www.roland.com/us/support/by_product/all/general_apps_tools/24899a73-2733-4079-b91b-6f1015249f8b/) · [Roland cassette recordings](https://sunshine-jones.com/roland-factory-data-cassettes/) · [Model D sound charts](https://mphtower.net/minimoog-sound-charts-expanded/)
 
@@ -130,7 +134,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.28/Relay-021-alpha28-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.30/Relay-021-alpha30-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

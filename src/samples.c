@@ -4,6 +4,7 @@
 #include "interface.h"
 #include <SDL.h>
 #include <dirent.h>
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -140,6 +141,11 @@ int resolve_sample(const char *name) {
     if(!*folder || !*base || *base=='.' || strchr(base,'/')) return -1;
     char path[320];
     if(snprintf(path,sizeof path,"%s/%s",folder,base)>=(int)sizeof path) return -1;
+    struct stat st;
+    if(base==name && stat(path,&st)<0 && errno==ENOENT) {
+        const char *dir=relay_asset("factory/session-samples",factory,sizeof factory);
+        if(snprintf(path,sizeof path,"%s/%s",dir,name)>=(int)sizeof path) return -1;
+    }
     return load_sample_asset(path,name);
 }
 int prepare_project_samples(const Project *p,char *error,int size) {

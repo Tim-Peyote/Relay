@@ -295,9 +295,15 @@ static int studio_checks(void) {
     for(int pos=0;pos<ENGINES;pos++) {
         studio_shortcut(INSTRUMENT);ui.engine_cursor=pos;
         int id=selected_patch(), engine=engine_order[pos], ids[128], count=engine_presets(engine,ids);
-        a=song;ui.dirty=0;input(A);input(DOWN);input(X);input(B);
+        a=song;ui.dirty=0;input(A);
+        if(ui.modal==BANK_PROGRAMS) input(B);
+        if(ui.modal==FILES) input(B);
+        input(DOWN);input(X);input(B);
         PROVE(ui.instrument_open==PICK_ENGINE && !ui.dirty && !memcmp(&a,&song,sizeof a));
-        input(A);PROVE(ui.instrument_open==PICK_PRESET && count>=(engine>=PCM_KEYS?2:18));
+        input(A);
+        if(ui.modal==BANK_PROGRAMS) input(B);
+        if(ui.modal==FILES) input(B);
+        PROVE(ui.instrument_open==PICK_PRESET && count>=(engine>=PCM_KEYS?2:18));
         int total_types=0,total_sounds=0,expected_types=0;int filtered[128],roles[ROLE_COUNT]={0};
         for(int i=0;i<count;i++) roles[preset_role(ids[i])]=1;
         for(int r=1;r<ROLE_COUNT;r++) expected_types+=roles[r];
@@ -328,7 +334,7 @@ static int studio_checks(void) {
     studio_shortcut(INSTRUMENT);
     for(int pos=0;pos<ENGINES;pos++) if(engine_order[pos]==JP8000) ui.engine_cursor=pos;
     int old_type=song.patch[selected_patch()].type;
-    input(A);input(R);PROVE(ui.modal==FILES && browse_sd==3 && nentries==3);
+    input(A);PROVE(ui.modal==FILES && browse_sd==3 && nentries==3);
     input(A);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank.count==128);
     input(B);input(B);PROVE(ui.modal==NONE && song.patch[selected_patch()].type==old_type);
     input(R);input(A);input(DOWN);input(A);

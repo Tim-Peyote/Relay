@@ -486,7 +486,7 @@ static void engine_picker(void) {
     int first=visible(selected,size,8);
     if(bank) {
         rect(26,152,121,38,personal?PANEL:CELL);rect(153,152,100,38,personal?CELL:PANEL);
-        label(36,156,1,personal?MUTED:TEXT,"Factory");label(164,156,1,personal?TEXT:MUTED,"User");
+        label(36,156,1,personal?MUTED:TEXT,"Relay");label(164,156,1,personal?TEXT:MUTED,"User");
         rect(personal?153:26,188,personal?100:121,2,CORAL);
     } else txt(26,156,1,MUTED,"%s  /  P%02d",track_name(&song,ui.track),id+1);
     txt(292,161,0,FAINT,"%02d/%02d",size?selected+1:0,size);
@@ -505,7 +505,7 @@ static void engine_picker(void) {
         rect(376,206,2,435,LINE);rect(375,206+first*435/size,4,8*435/size,MUTED);
     }
     if(bank && !personal) txt(28,646,0,MUTED,"SELECT   Type / %s",tr(role_names[ui.role]));
-    if(bank && (engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50))) label(407,646,0,MUTED,engine==JP8000 && !personal?"R   Roland sound library":engine==MINID && !personal?"R   Moog sound charts":"R   Import native bank");
+    if(bank && (engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50))) label(407,646,0,MUTED,engine==JP8000 && !personal?"R   Roland sound library":engine==MINID && !personal?"R   Moog sound charts":"R   Instrument banks");
     if(personal && n) label(28,646,0,MUTED,"MENU  Delete preset");
     instrument_preview(engine,personal?-1:ids[row],row,n,bank);
 }
@@ -564,7 +564,7 @@ static void instrument_console(const AttackScope *scope) {
     if(!ui.rack) {
         rect(407,205,583,88,PANEL);
         label(426,214,0,MUTED,"A   BROWSE");
-        label(425,241,2,TEXT,"Factory / User");
+        label(425,241,2,TEXT,"Instrument presets");
         rect(407,309,583,88,PANEL);
         label(426,318,0,MUTED,"MENU   SAVE AS");
         label(425,345,2,TEXT,"Save current sound");

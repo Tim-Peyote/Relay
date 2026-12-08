@@ -7,7 +7,7 @@
 #include <fcntl.h>
 Project rack0_song, rack1_song, *current_project = &rack0_song;
 const char *const engines[] = {"Analog", "FM pair", "Wavetable", "Plucked string", "Kick",    "Snare",
-                               "Hi-hat", "Sampler", "Six / FM",  "Vector WT",      "Drum kit", "Granular", "SID Trio", "Ladder Mono", "Club PCM", "J-106", "P-5 Poly", "OB Six", "J-60", "JX-8P", "JP-8000", "Jupiter-8", "D-50 LA", "TB-303", "Minimoog D", "Prism WT", "Alloy"};
+                               "Hi-hat", "Sampler", "Yamaha DX7",  "Vector WT",      "Drum kit", "Granular", "SID Trio", "Ladder Mono", "Korg M1", "Juno-106", "Prophet-5", "OB-6", "Juno-60", "JX-8P", "JP-8000", "Jupiter-8", "D-50 LA", "TB-303", "Minimoog D", "Prism WT", "Alloy"};
 const char *const fxnames[] = {"Bypass",    "Drive",  "Bit crusher", "Low-pass",
                                "High-pass", "Chorus", "Compressor",  "Tempo delay",
                                "Flanger",   "Phaser", "Tremolo", "Wavefolder", "Ring mod", "Noise gate", "Diffuser", "Parametric EQ", "Reverb", "Peak limiter", "Utility", "De-esser", "Pitch shift", "Curve shaper"};

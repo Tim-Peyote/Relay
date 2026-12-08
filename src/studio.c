@@ -1,4 +1,5 @@
 #include "library.h"
+#include "native_instruments.h"
 #include "live_surface.h"
 #include "studio.h"
 #include "dynamics.h"
@@ -419,20 +420,34 @@ void sound_delete(void) {
     SDL_LockAudioDevice(device);
     ui.modal=NONE;notice(ok?"Removed from User":"Could not remove preset");
 }
+static int has_native_library(int engine) {
+    return engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50);
+}
+static int open_instrument_library(int engine,int automatic) {
+    native_browser_engine=engine;
+    ui.browser_return=ui.modal;
+    SDL_UnlockAudioDevice(device);
+    int bundled=!ui.user_bank && (engine==JP8000 || engine==MINID);
+    int found=bundled?browser_start(BROWSE_DX,engine==MINID?4:3):browser_instrument(engine);
+    int modal=FILES;
+    if(automatic && (!nentries || !strcmp(browdir,"banks"))) found=0;
+    if(found && nentries==1 && !entries[0].dir) {
+        char file[1024];
+        if(browser_path(file,sizeof file) && native_bank_read(&instrument_bank,file)) {
+            instrument_bank_row=0;modal=BANK_PROGRAMS;
+        }
+    }
+    SDL_LockAudioDevice(device);
+    if(found) ui.modal=modal;
+    return found;
+}
 static void browse_instrument(int k) {
     int pos=engine_selection(),engine=engine_order[pos],id=selected_patch();
     int ids[128],count=shown_presets(engine,ids),row=bank_cursor(ids,count);
     int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
     if(ui.instrument_open==PICK_PRESET) {
-        if(k==R && (engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50))) {
-            native_browser_engine=engine;
-            ui.browser_return=ui.modal;
-            SDL_UnlockAudioDevice(device);
-            int found=!ui.user_bank && (engine==JP8000 || engine==MINID)
-                ? browser_start(BROWSE_DX,engine==MINID?4:3) : browser_instrument(engine);
-            SDL_LockAudioDevice(device);
-            if(found) ui.modal=FILES;
-            else notice("Library unavailable");
+        if(k==R && has_native_library(engine)) {
+            if(!open_instrument_library(engine,0)) notice("Library unavailable");
             return;
         }
         if(k==SELECT && !ui.user_bank) {
@@ -487,7 +502,11 @@ static void browse_instrument(int k) {
         }
         if(dx) {ui.cue_started=0;stop_factory_cue();ui.preset=bound(row+dx,0,count-1);}
         if(k==B) {ui.cue_started=0;stop_factory_cue();inspector_action(B);}
-        if(k==A) {ui.instrument_open=PICK_PRESET;ui.engine_cursor=pos;ui.preset=row;ui.bank_back=0;sound_bank_switch(engine==song.patch[id].type && song.user_sound[id][0]);}
+        if(k==A) {
+            ui.instrument_open=PICK_PRESET;ui.engine_cursor=pos;ui.preset=row;ui.bank_back=0;
+            sound_bank_switch(engine==song.patch[id].type && song.user_sound[id][0]);
+            if(!ui.user_bank && has_native_library(engine)) open_instrument_library(engine,1);
+        }
         if(k==Y && engine==song.patch[id].type) {ui.cue_started=0;stop_factory_cue();open_editor();}
         return;
     }
