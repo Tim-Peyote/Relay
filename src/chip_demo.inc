@@ -15,17 +15,17 @@ static int make_chip_demo(Project *p) {
     blank(p);
     snprintf(p->name,sizeof p->name,"%s",demos[DEMO_CHIP].name);
     p->bpm=demos[DEMO_CHIP].bpm;p->master=86;p->arrange=1;p->order_length=6;
-    p->division=3;p->delaytype=PING;p->feedback=35;p->damping=59;p->return_a=54;
-    p->bus_time[1].space=CHAMBER_SPACE;p->room=31;p->room_size=33;p->room_damping=57;p->return_b=49;
+    p->division=3;p->delaytype=PING;p->feedback=35;p->damping=59;p->return_a=62;
+    p->bus_time[1].space=CHAMBER_SPACE;p->room=31;p->room_size=33;p->room_damping=57;p->return_b=62;
     p->return_predelay[1]=11;p->output_limiter=(PeakSettings){27,215,34};
     for(int t=0;t<LANES;t++) {
         int id=preset_by_name(patches[t]);if(id<0) return 0;
         load_preset(p,t,id);mark_preset_edit(p,t);
         snprintf(p->lane_name[t],sizeof p->lane_name[t],"%s",names[t]);
-        p->track[t].level=(uint8_t[]){94,86,75,47,58,47,53}[t];
+        p->track[t].level=(uint8_t[]){99,91,84,51,55,57,65}[t];
         p->track[t].pan=(uint8_t[]){50,49,50,35,51,70,61}[t];
-        p->track[t].aux[0]=(uint8_t[]){0,0,0,12,23,48,0}[t];
-        p->track[t].aux[1]=(uint8_t[]){0,23,0,7,12,20,5}[t];
+        p->track[t].aux[0]=(uint8_t[]){0,0,0,13,24,64,0}[t];
+        p->track[t].aux[1]=(uint8_t[]){0,33,0,10,17,27,6}[t];
         p->track_color[t]=(uint8_t[]){1,1,2,3,4,5,1}[t];
         p->output_trim[t]=(uint8_t[]){57,58,51,51,51,51,60}[t];p->mono[t]=1;
         p->bank[t]=(OscBank){.wave={0,0,0},.level={94,0,0},.tune={24,24,24},.fine={50,50,50},.pulse=24};
@@ -48,6 +48,7 @@ static int make_chip_demo(Project *p) {
     p->bank[BED].wave[1]=0;p->bank[BED].tune[1]=36;p->bank[BED].level[1]=25;
     p->pwm_depth[BED]=12;p->pwm_rate[BED]=26;
     p->rack[BASS][0].device=(Insert){COMP,83,35};p->rack_dynamics[BASS][0].key=1;
+    master_chain(p,DEMO_CHIP);
     for(int sc=0;sc<6;sc++) {
         Section s=form[sc];p->order[sc]=sc;p->bars[sc]=s.bars;
         snprintf(p->scene_name[sc],sizeof p->scene_name[sc],"%s",s.name);
@@ -84,7 +85,15 @@ static int make_chip_demo(Project *p) {
             Phrase line=(sc==3 || (sc==2 && half==1))?(Phrase)PHRASE(bridge):(Phrase)PHRASE(theme);
             for(int i=0;i<line.count;i++) {
                 Note n=line.data[i];if(sc==5 && n.row>=48) continue;
-                if(sc==4 && half && n.row>=32) n.pitch+=(n.row==40?-5:5);
+                if(sc==4 && half && n.row>=32) {
+                    /* Descend over Ab and Eb before resolving on F. */
+                    if(n.row==32) n.pitch=79;
+                    if(n.row==40) n.pitch=75;
+                    if(n.row==47) n.pitch=72;
+                    if(n.row==50) n.pitch=70;
+                    if(n.row==57) n.pitch=67;
+                    if(n.row==61) n.pitch=65;
+                }
                 hit(p,sc,LEAD,64*half+n.row,n.pitch,n.velocity,n.length);
             }
         }

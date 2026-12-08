@@ -2,10 +2,10 @@
    notes across inversions and leave the bass player's pickups uncovered. */
 static int make_house_demo(Project *p) {
     static const LaneSound band[]={
-        {"Kick","Warehouse 909",91,50,0,0},{"909 tops","909 Motor City",72,54,0,21},
-        {"Organ bass","Lift PCM Organ",82,50,0,0},{"Club piano","Hammer PCM Keys",58,44,21,34},
-        {"LA bell","Copper Chime",67,61,44,17},{"OB strings","Notch String",58,50,0,32},
-        {"Rim throw","Dub Rim Shell",43,66,59,15}
+        {"Kick","Warehouse 909",84,50,0,0},{"909 tops","909 Motor City",85,54,1,30},
+        {"Organ bass","Lift PCM Organ",91,50,0,0},{"Club piano","Hammer PCM Keys",69,39,24,36},
+        {"LA bell","Copper Chime",73,59,50,22},{"OB strings","Notch String",65,57,0,41},
+        {"Rim throw","Dub Rim Shell",57,67,74,19}
     };
     static const Section form[]={
         {"Lobby",4,0x0b},{"First lift",8,0x0f},{"Windows",8,0x5f},
@@ -26,9 +26,9 @@ static int make_house_demo(Project *p) {
     snprintf(p->name,sizeof p->name,"%s",demos[DEMO_HOUSE].name);
     p->bpm=demos[DEMO_HOUSE].bpm;p->swing=8;p->arrange=1;p->order_length=6;p->master=86;
     p->output_limiter=(PeakSettings){15,216,36};
-    p->delaytype=TAPE;p->division=3;p->feedback=39;p->damping=62;p->return_a=61;
+    p->delaytype=TAPE;p->division=3;p->feedback=39;p->damping=62;p->return_a=65;
     p->bus_time[1].space=PLATE_SPACE;p->room=42;p->room_size=43;p->room_damping=61;
-    p->return_b=57;p->return_predelay[1]=16;
+    p->return_b=64;p->return_predelay[1]=16;
     for(int t=0;t<LANES;t++) {
         int id=preset_by_name(band[t].preset);if(id<0) return 0;
         load_preset(p,t,id);snprintf(p->lane_name[t],sizeof p->lane_name[t],"%s",band[t].name);
@@ -40,6 +40,7 @@ static int make_house_demo(Project *p) {
     p->rack[KEYS][0].device=(Insert){EQ_DEVICE,0,100};p->rack[KEYS][0].eq[0]=(Band){24,11,30};
     p->rack[BED][0].device=(Insert){HIGHPASS,31,86};
     p->rack[ANSWER][0].device=(Insert){DRIVE,26,19};
+    master_chain(p,DEMO_HOUSE);
     for(int sc=0;sc<6;sc++) {
         Section s=form[sc];p->order[sc]=sc;p->bars[sc]=s.bars;
         snprintf(p->scene_name[sc],sizeof p->scene_name[sc],"%s",s.name);
@@ -91,6 +92,14 @@ static int make_house_demo(Project *p) {
             if(s.lanes&32) {
                 chord(p,sc,BED,r+(bridge?0:6),keys+1,3,bridge?87:74,bridge?14:6);
                 if(sc==4 && bar==6) hit(p,sc,LEAD,r+12,82,81,3);
+            }
+            if(sc==4 && bar==5) {
+                chord(p,sc,KEYS,r+11,(const uint8_t[]){60,63,65,68},4,94,3);
+                hit(p,sc,BASS,r+14,44,85,1);
+            }
+            if(sc==4 && bar==7) {
+                hit(p,sc,LEAD,r+4,75,99,3);hit(p,sc,LEAD,r+10,72,91,4);
+                p->clip[sc][DRUMS].steps[r+12]=(Step){0};
             }
             if((s.lanes&64) && b%2) {
                 hit(p,sc,ANSWER,r+7,52,80,1);

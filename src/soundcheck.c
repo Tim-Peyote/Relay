@@ -201,6 +201,12 @@ static int dynamics_checks(void) {
         VERIFY_DSP(fabsf(makeup-1.9952623f)<.0001f);
         slot->device.type=BYPASS;
     }
+    /* The louder side must reduce both channels by precisely the same factor. */
+    song.track[0].level=song.track[last].level=100;
+    song.rack[TRACKS][0].device=(Insert){COMP,95,100};
+    song.rack[TRACKS][0].character=22;prepare_probe();
+    steady_mix(.02f,.8f,4096,&l,&r);
+    VERIFY_DSP(r>.01f && r<.4f && fabsf(l/r-.025f)<.0001f);
     /* Master and return sidechains must read the same pre-fader key. */
     song.track[0].level=100;song.track[last].level=0;
     song.rack[TRACKS][0].device=(Insert){COMP,100,100};
@@ -300,8 +306,38 @@ static int performance_timing(void) {
     return 1;
 }
 
+static double band_amplitude(const float *pcm,int count,double hz);
+static int modulation_drive_checks(void) {
+    blank(&song);
+    song.track[0].level=100;song.track[0].pan=50;
+    song.rack[TRACKS][0].device=(Insert){CHORUS,72,65};
+    rack0_reset_mix();rack0_prepare_mix();
+    double mid=0,side=0;
+    for(int i=0;i<SR;i++) {
+        float lanes[TRACKS]={.12f*sinf(i*(6.283185307f*433/SR))},l,r;
+        rack0_mix_tracks(lanes,&l,&r);
+        if(i>2400) {mid+=(l+r)*(l+r);side+=(l-r)*(l-r);}
+    }
+    if(!isfinite(side) || side<mid*.004 || side>mid*2) return 0;
+    /* Compare the first folded harmonic to the original static nonlinear curve
+       at the same fundamental level. Keep the legitimate overtones below Nyquist. */
+    song.rack[TRACKS][0].device=(Insert){BYPASS,0,0};
+    song.rack[0][0].device=(Insert){DRIVE,90,100};
+    rack0_reset_mix();rack0_prepare_mix();
+    for(int i=0;i<SR;i++) {
+        float x=.5f*sinf(6.283185307179586*7000*i/SR),l,r,lanes[TRACKS]={x};
+        float driven=x*(1+90*.14f);
+        dry[i]=driven/(1+fabsf(driven));
+        rack0_mix_tracks(lanes,&l,&r);wet[i]=l;
+    }
+    double clean=band_amplitude(dry+4800,43200,13000)/band_amplitude(dry+4800,43200,7000);
+    double actual=band_amplitude(wet+4800,43200,13000)/band_amplitude(wet+4800,43200,7000);
+    printf("FX stereo chorus side/mid %.1f dB; drive foldback at 13 kHz %+.1f dB vs static curve.\n",
+           10*log10(side/mid),20*log10(actual/clean));
+    return isfinite(actual) && actual<clean*.85;
+}
 static int fx_checks(void) {
-    if(!performance_timing() || !creative_checks() || !dynamics_checks() || !eq_response_checks()) return 0;
+    if(!modulation_drive_checks() || !performance_timing() || !creative_checks() || !dynamics_checks() || !eq_response_checks()) return 0;
     blank(&song);
     song.bpm = 140; song.division = 1;
     song.track[0].level = 100; song.track[0].pan = 28;
@@ -356,7 +392,7 @@ static int fx_checks(void) {
     }
     for(int bus=0;bus<4;bus++) {
         blank(&song);song.track[0].pan=0;song.track[0].level=100;
-        song.returns[bus]=(Insert){DRIVE,50,100};song.return_width[bus]=0;song.return_predelay[bus]=24;
+        song.returns[bus]=(Insert){UTILITY_DEVICE,50,100};song.return_width[bus]=0;song.return_predelay[bus]=24;
         if(bus<2) song.track[0].aux[bus]=100;else song.send_cd[0][bus-2]=100;
         rack0_reset_mix();rack0_prepare_mix();
         for(int n=0;n<1600;n++) {
@@ -1020,7 +1056,7 @@ int demo_check(int full) {
         for(int i=0;i<song.order_length;i++) {total+=song.bars[i];if(i<4) before+=song.bars[i];}
         double bar=(double)SR*240/song.bpm;
         int first=lround(bar*before),last=lround(bar*(before+4)),end=lround(bar*total);
-        int sections=0;double peak=0,energy[6]={0},bass_reduction=1;
+        int sections=0;double peak=0,energy[6]={0},bass_reduction=1,master_reduction=1;
         /* Measure A and B at the actual post-effect mixer taps over the
            first and second halves of the chorus. Compare each to that mix. */
         int split=lround(bar*(before+2)),tap=-1,frames[2]={0};
@@ -1043,6 +1079,7 @@ int demo_check(int full) {
             Meter m;meters(&m);
             if(m.order_pos<0 || m.order_pos>=6) {ok=0;break;}
             sections|=1<<m.order_pos;
+            master_reduction=fmin(master_reduction,m.rack_reduction[TRACKS][1]);
             if(m.order_pos==4) bass_reduction=fmin(bass_reduction,m.rack_reduction[2][0]);
             for(int j=0;j<2*n;j++) {
                 double x=block[j];if(!isfinite(x)) {ok=0;break;}
@@ -1065,6 +1102,7 @@ int demo_check(int full) {
         }
         for(int i=0;i<6;i++) if(energy[i]<.0001*bar*song.bars[i]) ok=0;
         printf("KEY %s / bass detector / %.2f dB\n",song.name,20*log10(fmax(1e-8,bass_reduction)));
+        printf("MASTER %s / bus compressor %.2f dB\n",song.name,20*log10(fmax(1e-8,master_reduction)));
         if(sections!=63 || peak>.999 || peak<.08 || bass_reduction>.985 || bass_reduction<.10) ok=0;
         printf("DEMO %s / %d BPM / %d bars / scenes %02x / peak %.2f dBFS / %s\n",
                song.name,song.bpm,total,sections,20*log10(fmax(peak,.00001)),ok?"PASS":"FAIL");

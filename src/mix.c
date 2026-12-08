@@ -17,7 +17,7 @@ typedef struct {
     float smooth, hold, env, color_lp, allpass[4];
     uint32_t head, count;
     int prev, lag, tone, character;
-    float shape, drive_bias, gate_release;
+    float shape, drive_bias, previous_drive, gate_release;
     uint32_t lfo_phase,lfo_inc;
     float attack, release, makeup, reduction_gain;
     PeakCoeffs limiter;
@@ -253,7 +253,10 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
     if(v->type==CHORUS || v->type==FLANGE || v->type==PHASER || v->type==TREMOLO) {
         int shift=v->type==CHORUS?7:v->type==TREMOLO?4:6;
         u->lfo_inc=(uint32_t)((1u<<(22-shift))*exp2f((release-35)/20.f));
-        if(u->prev!=v->type) u->lfo_phase=phase*(1u<<(22-shift));
+        if(u->prev!=v->type) {
+            u->lfo_phase=phase*(1u<<(22-shift));
+            if(right && (v->type==CHORUS || v->type==FLANGE)) u->lfo_phase+=0x40000000u;
+        }
     }
     u->shape=(character-50)*.02f;
     if(v->type==DRIVE) u->drive_bias=shaper(u->shape);
@@ -309,6 +312,7 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
         u->smooth = u->env = u->hold = u->color_lp = 0;
         u->count = 0;
         u->head = 0;
+        u->previous_drive=0;
         memset(u->allpass, 0, sizeof u->allpass);
     }
     if (v->type == ECHO) {
@@ -390,6 +394,26 @@ void prepare_mix(void) {
     }
     delayframes = (int)(SR * 60.f / rack_tempo() * beats[song.division]);
 }
+static float filtered_key(Unit *u,float key) {
+    if(!u->hp_coeff) return key;
+    u->key_low+=u->hp_coeff*(key-u->key_low);
+    return key-u->key_low;
+}
+static void update_compressor(Unit *u,int amount,float absx) {
+    u->env += (absx > u->env ? u->attack : u->release) * (absx - u->env);
+    float index = u->env * 128.f;
+    if (index >= 256.f) u->reduction_gain = compression_gain(u->env, amount, u->character);
+    else {
+        int i = (int)index;
+        u->reduction_gain = u->compression[i] + (index-i) * (u->compression[i+1]-u->compression[i]);
+    }
+}
+
+static float wet_tone(Unit *u,float y) {
+    u->color_lp+=.13f*(y-u->color_lp);
+    float tilt=(u->tone-50)*.02f;
+    return y+(tilt<0 ? -tilt*(u->color_lp-y) : tilt*(y-u->color_lp));
+}
 static float insert(Unit *u, Insert v, float x,float detector) {
     float y = x, a = v.amount * .01f;
     switch (v.type) {
@@ -417,9 +441,16 @@ static float insert(Unit *u, Insert v, float x,float detector) {
         u->head=(u->head+1)&(IRING-1); if(u->count<IRING) u->count++;
         break;
     }
-    case DRIVE:
-        y = (shaper(x * drive[v.amount]+u->shape)-u->drive_bias) * (1 + .25f * a);
+    case DRIVE: {
+        /* Integrate the transfer curve over the input interval. Two Gaussian
+           samples suppress folded harmonics without oversampling the rack. */
+        float input=x*drive[v.amount];
+        float mid=.5f*(u->previous_drive+input)+u->shape;
+        float offset=.288675135f*(input-u->previous_drive);
+        y=(.5f*(shaper(mid-offset)+shaper(mid+offset))-u->drive_bias)*(1+.25f*a);
+        u->previous_drive=input;
         break;
+    }
     case CRUSH: {
         int period = 1 + v.amount / 6;
         if (u->count++ % (unsigned)period == 0) {
@@ -438,11 +469,15 @@ static float insert(Unit *u, Insert v, float x,float detector) {
     case FLANGE:
     case CHORUS: {
         unsigned h = u->head;
-        float motion=flutter[u->lfo_phase>>22]; u->lfo_phase+=u->lfo_inc;
-        int d = (int)(620 + 260 * a * motion);
-        if (v.type == FLANGE)
-            d = (int)(105 + 90 * a * motion);
-        y = u->count >= (unsigned)d ? u->mem[(h - d) & (IRING - 1)] : 0;
+        unsigned ix=u->lfo_phase>>22;
+        float frac=(u->lfo_phase & 0x3fffffu)*(1.f/4194304);
+        float motion=flutter[ix]+frac*(flutter[(ix+1)&1023]-flutter[ix]);
+        u->lfo_phase+=u->lfo_inc;
+        float lag=v.type==FLANGE?105+90*a*motion:620+260*a*motion;
+        unsigned delay=(unsigned)lag;
+        float first=u->count>=delay?u->mem[(h-delay)&(IRING-1)]:0;
+        float second=u->count>delay?u->mem[(h-delay-1)&(IRING-1)]:0;
+        y=first+(lag-delay)*(second-first);
         u->mem[h] = x + y * (v.type == FLANGE ? .46f+.0044f*u->character : .003f*u->character);
         u->head = (h + 1) & (IRING - 1);
         if (u->count < IRING)
@@ -521,16 +556,9 @@ static float insert(Unit *u, Insert v, float x,float detector) {
         return x+strength*(u->smooth-x);
     }
     case COMP: {
-        if(u->hp_coeff) {u->key_low+=u->hp_coeff*(detector-u->key_low);detector-=u->key_low;}
+        detector=filtered_key(u,detector);
         if(u->creative->key_listen) return detector;
-        float absx = fabsf(detector);
-        u->env += (absx > u->env ? u->attack : u->release) * (absx - u->env);
-        float index = u->env * 128.f;
-        if (index >= 256.f) u->reduction_gain = compression_gain(u->env, v.amount, u->character);
-        else {
-            int i = (int)index;
-            u->reduction_gain = u->compression[i] + (index-i) * (u->compression[i+1]-u->compression[i]);
-        }
+        update_compressor(u,v.amount,fabsf(detector));
         y=x*(u->reduction_gain*u->makeup);
         break;
     }
@@ -538,9 +566,7 @@ static float insert(Unit *u, Insert v, float x,float detector) {
         return x;
     }
     if(u->tone!=50 && v.type!=REVERB_DEVICE && !(v.type==ECHO && (u->model==BUCKET_ECHO || u->model==TAPE_ECHO))) {
-        u->color_lp+=.13f*(y-u->color_lp);
-        float tilt=(u->tone-50)*.02f;
-        y+=tilt<0 ? -tilt*(u->color_lp-y) : tilt*(y-u->color_lp);
+        y=wet_tone(u,y);
     }
     return x + (y - x) * v.mix * .01f;
 }
@@ -615,9 +641,18 @@ static void stereo_delay(float sl,float sr,float *left,float *right) {
         dl = reverse_tap(0, n);
         dr = reverse_tap(1, n);
     } else {
-        int skew = type == TAPE ? (int)(flutter[(phase >> 5) & 1023] * 15) : 0;
-        dl = tap(0, d + skew);
-        dr = tap(1, type == STEREO ? d * 3 / 4 : type == DUAL ? d * 2 / 3 : d - skew);
+        dl=tap(0,d);
+        dr=tap(1,type==STEREO?d*3/4:type==DUAL?d*2/3:d);
+        if(type==TAPE) {
+            unsigned phase_index=(phase>>5)&1023;
+            float sin_now=flutter[phase_index],sin_next=flutter[(phase_index+1)&1023];
+            float wow=15*(sin_now+(sin_next-sin_now)*(phase&31)/32.f);
+            int base=(int)floorf(wow);
+            float frac=wow-base;
+            dl=tap(0,d+base);dr=tap(1,d-base);
+            dl+=frac*(tap(0,d+base+1)-dl);
+            dr+=frac*(tap(1,d-base-1)-dr);
+        }
         if (type == MULTI) {
             dl = .55f * dl + .45f * tap(1, d / 2);
             dr = .55f * dr + .45f * tap(0, d / 3);
@@ -668,7 +703,7 @@ static void stereo_delay(float sl,float sr,float *left,float *right) {
         dark[ch] += damp * (delayed - dark[ch]);
         float repeat = dark[ch] * fb;
         if (type == TAPE || type == DUB)
-            repeat = shaper(repeat * (type == DUB ? 1.7f : 1.3f));
+            repeat /= 1.f + (type==DUB ? 1.7f : 1.3f)*fabsf(repeat);
         float input = ch ? sr : sl;
         if (type == PING)
             input = ch ? 0 : (sl + sr) * .71f;
@@ -818,8 +853,29 @@ void mix_sources(float *lanes,float *sides,unsigned active,int stride,float *ste
     if(tap>0) resample_block(take,frames);
     for(int j=0;j<bus_on;j++) {
         int slot=active_slots[TRACKS][j];
+        Insert device=song.rack[TRACKS][slot].device;
+        int type=device.type;
+        if(type==COMP) {
+            /* Detect both channels after the previous insert, then apply one
+               gain to the pair so a panned hit cannot pull the stereo image. */
+            Unit *left=&units[TRACKS][slot],*right=&units[TRACKS+1][slot];
+            int key=song.rack_dynamics[TRACKS][slot].key;
+            for(int i=0;i<frames;i++) {
+                float *pair=stereo+2*i;
+                float l=filtered_key(left,key?key_audio[key-1][i]:pair[0]);
+                float r=filtered_key(right,key?key_audio[key-1][i]:pair[1]);
+                if(left->creative->key_listen) {pair[0]=l;pair[1]=r;continue;}
+                update_compressor(left,device.amount,fmaxf(fabsf(l),fabsf(r)));
+                float gain=left->reduction_gain*left->makeup;
+                float wet_l=pair[0]*gain,wet_r=pair[1]*gain;
+                if(left->tone!=50) {wet_l=wet_tone(left,wet_l);wet_r=wet_tone(right,wet_r);}
+                pair[0]+=(wet_l-pair[0])*device.mix*.01f;
+                pair[1]+=(wet_r-pair[1])*device.mix*.01f;
+            }
+            right->reduction_gain=left->reduction_gain;
+            continue;
+        }
         slot_block(TRACKS,slot,stereo,frames,2);
-        int type=song.rack[TRACKS][slot].device.type;
         if(type!=LIMITER_DEVICE && type!=UTILITY_DEVICE) slot_block(TRACKS+1,slot,stereo+1,frames,2);
     }
     float peak=0;

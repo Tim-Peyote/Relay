@@ -14,22 +14,22 @@ const DemoInfo demos[DEMO_COUNT]={
 enum { DRUMS, TOPS, BASS, KEYS, LEAD, BED, ANSWER, LANES };
 typedef struct {const char *name,*preset;int level,pan,delay,space;} LaneSound;
 static const LaneSound instruments[DEMO_CHIP][LANES]={
-    {{"Kick","Warehouse 909",88,50,0,0},{"909 tops","909 Motor City",79,54,0,30},
-     {"303 acid","Acid Saw Line",76,50,9,0},{"M1 stabs","Hammer PCM Keys",80,42,62,32},
-     {"Model D","Three VCO Reed",57,51,30,18},{"Air","Vox Humana",45,56,0,35},
-     {"Rim throw","Drum Machine Rim",54,63,69,11}},
-    {{"Linn","Linn Night Drive",87,50,0,16},{"Shaker","Bossa Shaker",47,62,0,10},
-     {"Moog bass","Octave Driver",75,50,0,0},{"Dyno keys","Studio Tines",68,43,14,24},
-     {"P5 brass","Copper Reed Brass",64,50,25,19},{"J60 string","Cassette Strings",65,56,0,33},
-     {"Chimes","Kalimba Gourd",49,65,41,20}},
-    {{"707","707 Jack House",98,50,0,9},{"Ride","Detroit Ride",51,62,0,14},
-     {"Moog pedal","Octave Driver",66,50,0,0},{"Brass hit","Rave Orchestra",71,42,9,26},
-     {"JP8 sync","Negative Sweep",71,52,37,29},{"JP8K reply","Glass Runway",57,58,9,7},
-     {"Gate snare","Gated Arena",59,49,14,68}},
-    {{"Break cuts","Stab cut",98,50,0,8},{"Pedal","Motorik Pedal",48,65,0,12},
-     {"Reese","Reese Pair",63,50,0,0},{"Rhodes","Studio Tines",66,43,16,24},
-     {"LA glass","Copper Chime",80,51,26,23},{"JX dusk","Two DCO Silk",62,62,0,42},
-     {"Rim echo","Dub Rim Shell",53,37,73,23}}
+    {{"Kick","Warehouse 909",78,50,0,0},{"909 tops","909 Motor City",88,52,2,38},
+     {"303 acid","Acid Saw Line",92,50,18,3},{"M1 stabs","Hammer PCM Keys",91,39,66,40},
+     {"Model D","Three VCO Reed",66,55,26,23},{"Air","Vox Humana",36,62,0,42},
+     {"Rim throw","Drum Machine Rim",65,65,84,17}},
+    {{"Linn","Linn Night Drive",85,50,0,19},{"Shaker","Bossa Shaker",57,64,3,14},
+     {"Moog bass","Octave Driver",72,50,0,0},{"Dyno keys","Studio Tines",77,39,19,30},
+     {"P5 brass","Copper Reed Brass",83,50,31,24},{"J60 string","Cassette Strings",71,58,4,43},
+     {"Chimes","Kalimba Gourd",56,64,55,26}},
+    {{"707","707 Jack House",91,50,0,12},{"Ride","Detroit Ride",62,65,0,17},
+     {"Moog pedal","Octave Driver",63,50,0,0},{"Brass hit","Rave Orchestra",75,35,16,31},
+     {"JP8 sync","Negative Sweep",86,50,35,25},{"JP8K reply","Glass Runway",72,64,13,16},
+     {"Gate snare","Gated Arena",68,49,13,75}},
+    {{"Break cuts","Stab cut",98,50,0,10},{"Pedal","Motorik Pedal",56,67,0,18},
+     {"Reese","Reese Pair",67,50,0,0},{"Rhodes","Studio Tines",68,40,18,31},
+     {"LA glass","Copper Chime",91,50,34,32},{"JX dusk","Two DCO Silk",67,61,6,47},
+     {"Rim echo","Dub Rim Shell",65,32,83,27}}
 };
 typedef struct {uint8_t row,pitch,velocity,length;} Note;
 static const Note acid[]={
@@ -88,6 +88,10 @@ static const Section arrangements[DEMO_CHIP][6]={
 static void hit(Project *p,int sc,int lane,int row,int note,int velocity,int length) {
     Clip *c=&p->clip[sc][lane];
     if(!c->length) c->length=64;
+    /* Replacing a chord with a single note must release its other voices. */
+    memset(p->chord[sc][lane][row],0,sizeof p->chord[sc][lane][row]);
+    memset(p->chord_velocity[sc][lane][row],0,sizeof p->chord_velocity[sc][lane][row]);
+    memset(p->lengths[sc][lane][row],0,sizeof p->lengths[sc][lane][row]);
     c->steps[row]=(Step){note,velocity,length>1?96:73,100,1,0};
     p->lengths[sc][lane][row][0]=length>1?length:0;
 }
@@ -251,7 +255,12 @@ static void section_edits(Project *p,int id) {
            eight has a rim pickup where the kick falls away. */
         const uint8_t stab[]={62,69};
         chord(p,0,KEYS,46,stab,2,99,2);
-        hit(p,1,ANSWER,119,50,94,1);
+        /* Stop the kick under the dub answer, then let its echo cross the bar. */
+        p->clip[1][DRUMS].steps[116]=(Step){0};
+        hit(p,1,KEYS,117,69,103,2);
+        hit(p,1,ANSWER,119,50,101,1);
+        hit(p,4,BASS,109,41,97,1);hit(p,4,BASS,110,45,118,2);
+        p->clip[4][BASS].steps[109].gate=100;
         p->clip[1][ANSWER].length=128;
         hit(p,4,BASS,89,48,119,1);p->clip[4][BASS].steps[89].gate=100;
         hit(p,4,BASS,90,50,84,2);hit(p,4,KEYS,103,69,76,2);
@@ -269,6 +278,10 @@ static void section_edits(Project *p,int id) {
         const uint8_t suspension[]={57,61,66};
         chord(p,3,KEYS,48,suspension,3,89,6);
         hit(p,3,ANSWER,58,73,92,2);
+        /* Hold one upper voice through the D-to-A change, with a shorter piano answer. */
+        hit(p,4,LEAD,74,69,105,6);hit(p,4,LEAD,87,66,91,5);
+        chord(p,4,KEYS,96,(const uint8_t[]){57,61,64},3,90,10);
+        hit(p,4,ANSWER,112,71,79,3);hit(p,4,ANSWER,118,68,73,2);
         hit(p,4,LEAD,123,73,90,3);
     } else if(id==2) {
         /* Half-time entrance. The filtered version of the hook returns as
@@ -284,7 +297,10 @@ static void section_edits(Project *p,int id) {
         hit(p,3,ANSWER,55,50,112,1); /* plate rings into the drop */
         hit(p,4,ANSWER,91,50,64,1);
         hit(p,4,ANSWER,92,50,108,1);
-        hit(p,4,BED,111,67,86,1);
+        /* The second half trades a sync stab for a wide, rising answer. */
+        p->clip[4][LEAD].steps[101]=(Step){0};
+        hit(p,4,BED,101,55,91,2);hit(p,4,BED,105,59,86,2);
+        hit(p,4,BED,111,67,96,3);
         hit(p,4,LEAD,79,71,102,5);hit(p,4,BED,85,55,89,2);
         hit(p,2,LEAD,57,59,91,2);hit(p,2,LEAD,60,64,105,3);
     } else {
@@ -302,6 +318,10 @@ static void section_edits(Project *p,int id) {
         hit(p,3,DRUMS,58,67,64,1);hit(p,3,DRUMS,60,72,110,1);
         hit(p,3,DRUMS,62,69,76,1);
         p->clip[3][DRUMS].steps[62].repeat=2;
+        /* A two-beat bass rest leaves the break's ghost notes exposed. */
+        memset(p->clip[4][BASS].steps+105,0,7*sizeof(Step));
+        hit(p,4,DRUMS,109,67,70,1);
+        hit(p,4,DRUMS,111,75,82,1);p->timing[4][DRUMS][111]=2;
         hit(p,4,ANSWER,114,50,95,1);
         hit(p,3,BED,31,69,82,9);hit(p,3,LEAD,43,72,73,3);
         hit(p,4,LEAD,80,74,101,5);hit(p,4,LEAD,88,77,82,2);
@@ -359,15 +379,15 @@ static void voices(Project *p,int id) {
 }
 static void mix(Project *p,int id) {
     /* Match chorus playback levels while leaving headroom for live FX. */
-    p->output_limiter=(PeakSettings){(uint8_t[]){7,16,4,8}[id],216,34};
+    p->output_limiter=(PeakSettings){(uint8_t[]){13,17,12,12}[id],216,34};
     p->delaytype=(int[]){DUB,TAPE,DUCK,PING}[id];
-    p->division=(int[]){3,3,2,3}[id];p->feedback=(int[]){51,35,33,52}[id];
-    p->damping=(int[]){69,56,45,62}[id];p->return_a=(int[]){61,51,49,62}[id];
+    p->division=(int[]){3,3,2,3}[id];p->feedback=(int[]){44,38,34,45}[id];
+    p->damping=(int[]){69,56,45,62}[id];p->return_a=(int[]){67,61,54,69}[id];
     p->bus_time[1].space=(int[]){CHAMBER_SPACE,PLATE_SPACE,PLATE_SPACE,HALL_SPACE}[id];
     p->room=(int[]){38,53,34,62}[id];p->room_size=(int[]){46,55,43,68}[id];
-    p->room_damping=(int[]){59,52,56,65}[id];p->return_b=(int[]){57,58,54,61}[id];
+    p->room_damping=(int[]){59,52,56,65}[id];p->return_b=(int[]){63,65,58,66}[id];
     p->return_predelay[1]=(int[]){13,23,16,26}[id];
-    p->rack[BASS][0].device=(Insert){COMP,(uint8_t[]){82,74,78,79}[id],id==0?52:34};
+    p->rack[BASS][0].device=(Insert){COMP,(uint8_t[]){68,66,72,71}[id],id==0?44:38};
     p->rack_dynamics[BASS][0].key=1;
     p->rack[KEYS][0].device=(Insert){EQ_DEVICE,0,100};
     p->rack[KEYS][0].eq[0]=(Band){24,13,35};
@@ -386,6 +406,26 @@ static void mix(Project *p,int id) {
         p->rack[DRUMS][1].device=(Insert){DRIVE,21,17};
         p->room=49;p->return_predelay[1]=18;p->division=2;
     }
+}
+/* Each set carries its own editable mastering rack. Keep the low voice on
+   centre and set the compressor release against the groove of the song. */
+static void master_chain(Project *p,int id) {
+    static const struct {
+        uint8_t low_mid, presence, threshold, ratio, attack, release, makeup;
+    } settings[DEMO_COUNT]={
+        {15,19,87,13,24,47,4}, {16,19,91,12,27,63,5},
+        {15,20,89,15,26,51,5}, {16,19,87,13,21,42,4},
+        {18,16,94,10,24,45,5},  {16,19,89,12,25,56,4}
+    };
+    FxSlot *eq=&p->rack[TRACKS][0],*comp=&p->rack[TRACKS][1];
+    eq->device=(Insert){EQ_DEVICE,0,100};
+    eq->eq[0]=(Band){36,settings[id].low_mid,11};
+    eq->eq[2]=(Band){73,settings[id].presence,10};
+    comp->device=(Insert){COMP,settings[id].threshold,84};
+    comp->character=settings[id].ratio;comp->release=settings[id].release;
+    Dynamics *dyn=&p->rack_dynamics[TRACKS][1];
+    dyn->attack=settings[id].attack;dyn->makeup=settings[id].makeup;
+    p->rack_creative[TRACKS][1].key_hp=22;
 }
 static void scene_timbres(Project *p,int id) {
     int t=id==0?BASS:LEAD;
@@ -423,7 +463,7 @@ int make_demo(Project *p,int id) {
         p->track[t].aux[0]=a->delay;p->track[t].aux[1]=a->space;
         p->track_color[t]=(int[]){1,1,2,3,4,5,6}[t];
     }
-    voices(p,id);mix(p,id);
+    voices(p,id);mix(p,id);master_chain(p,id);
     for(int sc=0;sc<6;sc++) {
         Section s=arrangements[id][sc];
         snprintf(p->scene_name[sc],sizeof p->scene_name[sc],"%s",s.name);
