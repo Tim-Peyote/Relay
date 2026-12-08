@@ -182,6 +182,20 @@ static int panel_rows(NativeBank *b,const uint8_t *d,size_t size,int model) {
     }
     return b->count>0;
 }
+#include "cassette_titles.inc"
+static void name_factory_tape(NativeBank *bank) {
+    uint64_t signature=UINT64_C(14695981039346656037);
+    for(int i=0;i<bank->count;i++) {
+        const BankProgram *p=&bank->programs[i];
+        for(int j=0;j<p->length;j++) signature=(signature^p->bytes[j])*UINT64_C(1099511628211);
+    }
+    for(unsigned i=0;i<sizeof cassette_titles/sizeof *cassette_titles;i++) {
+        if(signature!=cassette_titles[i].signature) continue;
+        for(int j=0;j<bank->count;j++)
+            snprintf(bank->programs[j].name,sizeof bank->programs[j].name,"%s",cassette_titles[i].names[j]);
+        return;
+    }
+}
 int native_bank_read(NativeBank *bank,const char *path) {
     FILE *f=fopen(path,"rb");
     if(!f) return 0;
@@ -195,13 +209,13 @@ int native_bank_read(NativeBank *bank,const char *path) {
                 if(!append(&next,BANK_JUPITER,i,ram+28*i,28,0,0)) {native_bank_close(&next);return 0;}
                 snprintf(next.programs[i].name,24,"Patch %d%d",1+i/8,1+i%8);
             }
-            native_bank_close(bank);*bank=next;return 1;
+            name_factory_tape(&next);native_bank_close(bank);*bank=next;return 1;
         }
         for(int i=0;i<56;i++) {
             uint8_t raw[18];memcpy(raw,ram+16*i,16);memcpy(raw+16,ram+896+2*i,2);
             if(!append(&next,BANK_JUNO60,i,raw,18,0,0)) {native_bank_close(&next);return 0;}
         }
-        native_bank_close(bank);*bank=next;return 1;
+        name_factory_tape(&next);native_bank_close(bank);*bank=next;return 1;
     }
     long n=fseek(f,0,SEEK_END)==0?ftell(f):-1;
     if(n<=0 || n>2*1024*1024 || fseek(f,0,SEEK_SET)!=0) {fclose(f);return 0;}

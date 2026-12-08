@@ -161,7 +161,7 @@ int native_apply(Project *p,int id,const BankProgram *v) {
         d[11]=r[25]&3;d[44]=(r[25]>>2)&3;d[45]=(r[25]>>4)&3;
         d[16]=3-(r[25]>>6);d[17]=(r[26]>>2)&3;d[20]=(r[26]>>4)&3;d[50]=(r[26]>>6)&3;
         d[46]=!(r[27]&2);d[48]=!(r[27]&8);d[49]=!(r[27]&16);d[51]=!(r[27]&64);d[52]=!(r[27]&128);
-        d[60]=!(r[27]&4);memcpy(d+64,r,28);
+        d[53]=!(r[27]&32);d[60]=!(r[27]&4);memcpy(d+64,r,28);
     } else if(engine==JUNO60) {
         const uint8_t *r=v->bytes;uint8_t *d=s->osc[0].native.data;
         /* The cassette stores 56 groups of sixteen pots, then two switch

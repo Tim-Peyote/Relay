@@ -133,7 +133,9 @@ void native_prepare(NativeVoice *v,const Project *p,int id,int key,float velocit
         int hp=3-((mode>>3)&3);
         v->highpass_rate=hp<2?0:hp==2?.019f:.051f;
         v->chorus=sw&32?0:sw&64?1:2;
-        envelope(v->filter_adsr,d[11],d[12],d[13],d[14]);
+        if(type==JUNO60)
+            panel_envelope(v->filter_adsr,d[11],d[12],d[13],d[14],1.f/127,11.55075f,13.28771f,1);
+        else envelope(v->filter_adsr,d[11],d[12],d[13],d[14]);
         if(mode&4) envelope(v->amp_adsr,0,0,127,7);else memcpy(v->amp_adsr,v->filter_adsr,sizeof v->amp_adsr);
     } else if(type==OB_SIX) {
         v->pitch[0]=hz/SR*exp2f(((int)d[0]-24)/12.f);
@@ -213,7 +215,7 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
     }
     if(v->type==D50) return la_frame(v,bend,gate);
     float env=advance(&v->amp_env,&v->amp_stage,v->amp_adsr,gate);
-    float fe=advance(&v->fenv,&v->filter_stage,v->filter_adsr,gate);
+    float fe=v->type==JUPITER?0:advance(&v->fenv,&v->filter_stage,v->filter_adsr,gate);
     v->lfo=tick(v->lfo,v->delta);
     float lfo=1-4*fabsf(v->lfo-.5f);
     v->age=fminf(1,v->age+v->fade);
@@ -223,6 +225,19 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         x=v->mix[0]*osc(p,d,clip(v->width[0]+v->pwm*((v->flags&64)?-fe:lfo),.025f,.975f),v->mask[0]);
         x+=v->sub*osc(v->phase[1],d*.5f,.5f,2);
         v->phase[1]=tick(v->phase[1],d*.5f);
+    } else if(v->type==JUPITER) {
+        float contour=v->blend[0]*advance(&v->pitch_env,&v->pitch_stage,v->pitch_coeff,gate);
+        if(v->lfo_shape==0) lfo=sinf(6.2831853f*v->lfo);
+        else if(v->lfo_shape==1) lfo=2*v->lfo-1;
+        else if(v->lfo_shape==2) lfo=v->lfo<.5f?1:-1;
+        else {
+            if(v->lfo<v->delta || v->age<=v->fade) v->sub=(v->noise_state>>8)*(2.f/16777216)-1;
+            lfo=v->sub;
+        }
+        lfo*=v->age;
+        x=jupiter_oscillators(v,bend,lfo,contour,&d);
+        fe=v->filter_select?env:contour;
+        env*=1-v->amp_lfo*(.5f-.5f*lfo);
     } else if(v->type==JX8P || v->type==JP8000) {
         float pe=advance(&v->pitch_env,&v->pitch_stage,v->pitch_coeff,gate);
         if(v->lfo_shape==1) lfo=2*v->lfo-1;
@@ -277,11 +292,29 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         v->ring_pos=(v->ring_pos+1)&511;
         return output*env*v->level;
     }
-    float g=v->smooth_pole;
-    float input=x-(3.4f*v->res)*v->state[3];
-    input/=1+.18f*fabsf(input)*((v->type==JUNO || v->type==JUNO60)?1:v->drive);
-    for(int j=0;j<4;j++) {v->state[j]+=g*(input-v->state[j]);input=v->state[j];}
-    if(v->type==JP8000 || v->type==JUPITER) {
+    float input;
+    if(v->type==JUPITER || v->type==JUNO60) {
+        /* Solve feedback through all four trapezoidal stages at this sample.
+           The 12 dB switch takes the output after stage two. */
+        if(!(v->ring_pos&15)) {
+            float t=tanf(3.14159265f*v->filter_increment);
+            v->filter_g=t/(1+t);
+        }
+        float g=v->filter_g,g2=g*g,k=3.82f*v->res;
+        float mem=(1-g)*(v->state[3]+g*v->state[2]+g2*v->state[1]+g2*g*v->state[0]);
+        float z=(x-k*mem)/(1+k*g2*g2),low2=0;
+        for(int j=0;j<4;j++) {
+            float dv=g*(z-v->state[j]);z=v->state[j]+dv;v->state[j]=z+dv;
+            if(j==1) low2=z;
+        }
+        input=v->type==JUPITER && !v->slope?low2:z;
+    } else {
+        float g=v->smooth_pole;
+        input=x-(3.4f*v->res)*v->state[3];
+        input/=1+.18f*fabsf(input)*(v->type==JUNO?1:v->drive);
+        for(int j=0;j<4;j++) {v->state[j]+=g*(input-v->state[j]);input=v->state[j];}
+    }
+    if(v->type==JP8000) {
         float low=v->state[v->slope?3:1];
         input=v->filter_select==0?x-low:v->filter_select==1?v->state[0]-low:low;
     }

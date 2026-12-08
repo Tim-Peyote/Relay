@@ -9,7 +9,7 @@ typedef struct {
     float cutoff,res,filter_env,key_track,filter_lfo,vibrato,pwm,level,drive,poly,poly_b,blend[2],filter_mode,filter_g,filter_q;
     float amp_env,fenv,amp_adsr[4],filter_adsr[4],state[4],highpass,highpass_rate;
     struct {float level, slope[4],target[4];int stage;} vda[2],vdf[2];
-    float drum_pan;int pcm_hold;
+    float drum_pan,jupiter_mod;int pcm_hold;
     float layer_base[2],layer_depth[2],filter_increment,res_phase,chorus_level,bass_gain,treble_gain,bass_state,treble_state;
     float layer_level[2],layer_cut[2],layer_state[2],smooth_pole,chorus_phase,subphase;
     int mask[2],source[2],offset[2],period[2],length[2],delay[2];

@@ -75,23 +75,56 @@ static float jp_source(NativeVoice *v,float p,float inc,float second,float noise
     default:return osc(p,inc,.5f,4);
     }
 }
+/* Each Jupiter contour has its own time range. The attack aims above
+   unity as in advance(), so convert the panel time to that crossing. */
+static void panel_envelope(float *eg,int a,int d,int s,int r,float scale,
+                           float attack_range,float release_range,float key_time) {
+    float ta=.001f*exp2f(attack_range*a*scale)*key_time;
+    float td=.001f*exp2f(release_range*d*scale)*key_time;
+    float tr=.001f*exp2f(release_range*r*scale)*key_time;
+    eg[0]=1-expf(-2.397895f/(SR*ta));eg[1]=1-expf(-4.60517f/(SR*td));
+    eg[2]=s*scale;eg[3]=1-expf(-4.60517f/(SR*tr));
+}
+static void jupiter_envelope(float *eg,const uint8_t *d,float key_time) {
+    panel_envelope(eg,d[0],d[1],d[2],d[3],1.f/255,12.28771f,13.28771f,key_time);
+}
 static void prepare_jupiter(NativeVoice *v,const uint8_t *d,float hz,int key) {
-    /* JP-08 panel export, continuous values are eight-bit. */
     float bal=d[21]/255.f;
     v->pitch[0]=hz/SR*exp2f(2-(int)(d[16]%5));
-    v->pitch[1]=hz/SR*exp2f((((int)d[18]-128)*24.f/128+((int)d[19]-128)*.5f/128)/12.f)*(d[60]?.015625f:1);
-    static const int wave1[]={4,1,2,2},wave2[]={4,1,2,0};
-    v->mask[0]=wave1[d[17]&3];v->mask[1]=wave2[d[20]&3];
-    v->width[0]=d[17]==3?.03f+.46f*d[14]/255:.5f;v->width[1]=.5f;
-    v->mix[0]=.8f*(1-bal);v->mix[1]=.8f*bal;v->noise=v->mask[1]?0:v->mix[1];
-    v->poly_b=d[15]/255.f;v->flags=(!!d[46])|(d[15]?2:0);
-    v->cutoff=d[23]/255.f;v->res=d[24]/255.f;v->filter_env=d[25]/255.f*(d[51]?-1:1);
-    v->filter_lfo=d[26]/255.f;v->key_track=d[27]/255.f*(key-60)/90;v->level=d[28]/255.f;
-    v->highpass_rate=.09f*d[22]/255;v->slope=!!d[48];v->filter_select=2;v->drive=1;
-    v->delta=(.08f+23.f*d[9]*d[9]/65025.f)/SR;v->vibrato=.10f*d[12]/255.f;
-    int e=d[49]?33:29;
-    envelope(v->filter_adsr,d[e]/2,d[e+1]/2,d[e+2]/2,d[e+3]/2);
-    envelope(v->amp_adsr,d[33]/2,d[34]/2,d[35]/2,d[36]/2);
+    v->pitch[1]=hz/SR*exp2f(-1+3*d[18]/255.f+((int)d[19]-128)/3072.f)*(d[60]?.015625f:1);
+    v->osc_kind[0]=d[17]&3;v->osc_kind[1]=d[20]&3;
+    v->mix[0]=.8f*(1-bal);v->mix[1]=.8f*bal;
+    v->poly_b=d[15]/255.f;v->flags=!!d[46];v->mod_mode=d[44]&3;
+    v->pwm=d[14]/255.f;v->filter_mode=d[45]&3;
+    v->osc_lfo[0]=1.75f*d[12]/255.f;v->osc_env[0]=3.f*d[13]/255.f;
+    v->cutoff=d[23]/255.f;v->res=d[24]/255.f;v->filter_env=d[25]/255.f;
+    v->filter_lfo=d[26]/255.f;v->key_track=1.2f*d[27]/255.f*(key-60)/(12*8.9f);
+    v->level=d[28]/255.f;v->amp_lfo=.15f*(d[50]&3);v->slope=!!d[48];
+    v->highpass_rate=d[22]?1-expf(-6.2831853f*22.f*exp2f(8.f*d[22]/255.f)/SR):0;
+    v->lfo_shape=d[11]&3;v->delta=.05f*exp2f(9.64386f*d[9]/255.f)/SR;
+    v->fade=1.f/(1+4.f*SR*d[10]*d[10]/65025.f);
+    v->blend[0]=d[51]?-1:1;v->filter_select=!!d[49];
+    float key_time=exp2f((60-key)/36.f);
+    jupiter_envelope(v->pitch_coeff,d+29,d[53]?key_time:1);
+    jupiter_envelope(v->amp_adsr,d+33,d[52]?key_time:1);
+}
+static float jupiter_oscillators(NativeVoice *v,float bend,float lfo,float contour,float *step) {
+    if(!(v->ring_pos&15)) {
+        float mod=v->osc_lfo[0]*lfo+v->osc_env[0]*contour;
+        v->jupiter_mod=exp2f(clip(mod,-6,6));
+    }
+    float d1=clip(v->pitch[0]*bend*((v->mod_mode&2)?v->jupiter_mod:1),.00001f,.45f);
+    float d2=clip(v->pitch[1]*bend*((v->mod_mode&1)?v->jupiter_mod:1),.00001f,.45f);
+    float width=clip(.5f-.47f*v->pwm*(v->filter_mode==1?contour:v->filter_mode==3?lfo:1),.025f,.975f);
+    float p1=v->phase[0],p2=v->phase[1];
+    float b=v->osc_kind[1]==0?sinf(6.2831853f*p2):v->osc_kind[1]==3?
+        (v->noise_state>>8)*(2.f/16777216)-1:osc(p2,d2,width,v->osc_kind[1]==1?1:2);
+    d1=clip(d1*(1+4*v->poly_b*b),.00001f,.45f);
+    float a=osc(p1,d1,v->osc_kind[0]==2?width:.5f,v->osc_kind[0]==0?4:v->osc_kind[0]==1?1:2);
+    v->phase[1]=tick(p2,d2);
+    if(v->flags && p1+d1>=1) v->phase[1]=d2*clip((p1+d1-1)/d1,0,1);
+    *step=d1;
+    return v->mix[0]*a+v->mix[1]*b;
 }
 static void partial_envelope(PartialEnvelope *e,const uint8_t *times,const uint8_t *levels) {
     for(int s=0;s<5;s++) {
