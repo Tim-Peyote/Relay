@@ -1322,14 +1322,14 @@ void input(int k) {
     }
     if(k==R && ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET) {
         int engine=engine_order[engine_selection()];
-        if(engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50)) {studio_input(k);return;}
+        if(has_native_library(engine)) {studio_input(k);return;}
     }
     if(k==SELECT && ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank) {studio_input(k);return;}
     if (k == SELECT) {
         ui.modal = HELP;
         return;
     }
-    if(k==MENU && ui.page==INSTRUMENT && ui.instrument_open!=PICK_ENGINE) {
+    if(k==MENU && ui.page==INSTRUMENT && (ui.instrument_open!=PICK_ENGINE || has_native_library(engine_order[engine_selection()]))) {
         studio_input(k);return;
     }
     if (k == MENU) {

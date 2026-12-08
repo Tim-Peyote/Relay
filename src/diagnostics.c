@@ -295,14 +295,11 @@ static int studio_checks(void) {
     for(int pos=0;pos<ENGINES;pos++) {
         studio_shortcut(INSTRUMENT);ui.engine_cursor=pos;
         int id=selected_patch(), engine=engine_order[pos], ids[128], count=engine_presets(engine,ids);
-        a=song;ui.dirty=0;input(A);
-        if(ui.modal==BANK_PROGRAMS) input(B);
-        if(ui.modal==FILES) input(B);
+        int preset_key=has_native_library(engine)?MENU:A;
+        a=song;ui.dirty=0;input(preset_key);
         input(DOWN);input(X);input(B);
         PROVE(ui.instrument_open==PICK_ENGINE && !ui.dirty && !memcmp(&a,&song,sizeof a));
-        input(A);
-        if(ui.modal==BANK_PROGRAMS) input(B);
-        if(ui.modal==FILES) input(B);
+        input(preset_key);
         PROVE(ui.instrument_open==PICK_PRESET && count>=(engine>=PCM_KEYS?2:18));
         int total_types=0,total_sounds=0,expected_types=0;int filtered[128],roles[ROLE_COUNT]={0};
         for(int i=0;i<count;i++) roles[preset_role(ids[i])]=1;
@@ -326,7 +323,8 @@ static int studio_checks(void) {
             PROVE(ui.instrument_open==EDIT_ENGINE && song.patch[id].type==engine && patch_preset(&song,id)==ids[i]);
             input(Y);PROVE(ui.instrument_open==PICK_PRESET);
         }
-        input(B);PROVE(ui.instrument_open==EDIT_ENGINE);input(B);input(B);
+        input(B);PROVE(ui.instrument_open==EDIT_ENGINE);input(B);
+        if(ui.instrument_open==PICK_PRESET) input(B);
         PROVE(ui.instrument_open==PICK_ENGINE);
     }
     /* Walk from an unrelated sound into the bundled Roland library, then
@@ -337,11 +335,40 @@ static int studio_checks(void) {
     input(A);PROVE(ui.modal==FILES && browse_sd==3 && nentries==3);
     input(A);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank.count==128);
     input(B);input(B);PROVE(ui.modal==NONE && song.patch[selected_patch()].type==old_type);
-    input(R);input(A);input(DOWN);input(A);
+    PROVE(ui.instrument_open==PICK_ENGINE);input(A);input(A);input(DOWN);input(A);
     int native_id=selected_patch();
     PROVE(ui.modal==NONE && song.patch[native_id].type==JP8000 && !strcmp(song.sound[native_id].osc[0].native.name,native_patch_name(&song,native_id)));
     PROVE(write_file("native-check.rly",&song) && read_file("native-check.rly",&a));
     PROVE(!memcmp(&a.sound[native_id],&song.sound[native_id],sizeof(Sound)));unlink("native-check.rly");
+    input(Y);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank_row==1);
+    input(B);input(B);PROVE(ui.modal==NONE && ui.instrument_open==EDIT_ENGINE);
+    input(B);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank_row==1);
+    input(B);PROVE(ui.modal==FILES);input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_ENGINE);
+    for(int pos=0;pos<ENGINES;pos++) if(engine_order[pos]==BASS303) ui.engine_cursor=pos;
+    input(A);PROVE(ui.modal==FILES && nentries==3);
+    int panel_count=0;
+    for(int bank=0;bank<nentries;bank++) {
+        entry_index=bank;input(A);PROVE(ui.modal==BANK_PROGRAMS);
+        for(int i=0;i<instrument_bank.count;i++) {
+            BankProgram *v=&instrument_bank.programs[i];
+            PROVE(v->model==BANK_TB303 && native_apply(&a,native_id,v) && valid(&a));
+            PROVE(a.articulation[native_id].acid_wave==v->bytes[1] && a.patch[native_id].cutoff==v->bytes[2] &&
+                  a.patch[native_id].resonance==v->bytes[3] && a.bank[native_id].contour==v->bytes[4] &&
+                  a.patch[native_id].decay==v->bytes[5] && a.articulation[native_id].acid_accent==v->bytes[6]);
+        }
+        panel_count+=instrument_bank.count;
+        input(B);PROVE(ui.modal==FILES && entry_index==bank);
+    }
+    PROVE(panel_count==28);input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_ENGINE);
+    if(access("banks/M1/M1 Factory Preload.syx",R_OK)==0) {
+        for(int pos=0;pos<ENGINES;pos++) if(engine_order[pos]==PCM_KEYS) ui.engine_cursor=pos;
+        input(A);
+        if(ui.modal==BANK_PROGRAMS) {
+            PROVE(ui.single_bank && instrument_bank.count>0);
+            input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_ENGINE);
+        } else {PROVE(ui.modal==FILES && nentries>1);input(B);}
+    }
+    puts("PASS instrument bank navigation and all 28 TB-303 panel settings.");
     studio_shortcut(INSTRUMENT);ui.engine_cursor=6;input(A);ui.preset=17;input(A);
     int sound_id=selected_patch();
     song.sound[sound_id].osc[0].frames=1;

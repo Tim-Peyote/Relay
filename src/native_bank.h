@@ -1,7 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
-enum { BANK_DX7, BANK_M1, BANK_JUNO106, BANK_PROPHET5, BANK_OB6, BANK_JUNO60, BANK_JX8P, BANK_D50, BANK_JP8000, BANK_JUPITER, BANK_MINID };
+enum { BANK_DX7, BANK_M1, BANK_JUNO106, BANK_PROPHET5, BANK_OB6, BANK_JUNO60, BANK_JX8P, BANK_D50, BANK_JP8000, BANK_JUPITER, BANK_MINID, BANK_TB303 };
 typedef struct {
     int model, slot, length;
     char name[24];

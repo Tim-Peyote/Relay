@@ -5,8 +5,8 @@
 #include <string.h>
 
 const char *native_model_name(int model) {
-    static const char *const names[]={"Yamaha DX7","Korg M1","Roland JUNO-106","Sequential Prophet-5","Oberheim OB-6","Roland JUNO-60","Roland JX-8P","Roland D-50","Roland JP-8000","Jupiter-8 / JP-08","Minimoog Model D"};
-    return model>=0 && model<11 ? names[model] : "";
+    static const char *const names[]={"Yamaha DX7","Korg M1","Roland JUNO-106","Sequential Prophet-5","Oberheim OB-6","Roland JUNO-60","Roland JX-8P","Roland D-50","Roland JP-8000","Jupiter-8 / JP-08","Minimoog Model D","Roland TB-303"};
+    return (unsigned)model<sizeof names/sizeof *names ? names[model] : "";
 }
 void native_bank_close(NativeBank *bank) {
     free(bank->programs);
@@ -161,7 +161,8 @@ static int roland_image(NativeBank *bank,const uint8_t *bytes,size_t size,int jp
 /* Each line is a Jupiter-8 Editor/Assigner panel export. The first field is
    the program name, followed by sixty numeric panel settings. */
 static int panel_rows(NativeBank *b,const uint8_t *d,size_t size,int model) {
-    int fields=model==BANK_MINID?32:60,separator=model==BANK_MINID?'\t':',';
+    int fields=model==BANK_TB303?6:model==BANK_MINID?32:60;
+    int separator=model==BANK_JUPITER?',':'\t';
     for(size_t p=0;p<size;) {
         if(b->count==64) return 0;
         size_t start=p;
@@ -173,6 +174,7 @@ static int panel_rows(NativeBank *b,const uint8_t *d,size_t size,int model) {
             if(p>=size || d[p++]!=separator || p>=size || d[p]<'0' || d[p]>'9') return 0;
             unsigned n=0;
             do {n=n*10+d[p++]-'0';if(n>255) return 0;} while(p<size && d[p]>='0' && d[p]<='9');
+            if(model==BANK_TB303 && (i==1?(n!=1 && n!=2):n>100)) return 0;
             values[i]=n;
         }
         if(p<size && d[p]!='\r' && d[p]!='\n') return 0;
@@ -231,7 +233,10 @@ int native_bank_read(NativeBank *bank,const char *path) {
     if(panel) {
         const char header[]="MINIMOOG PANEL 1\n";size_t skip=sizeof header-1;
         if(length>=skip && !memcmp(data,header,skip)) ok=panel_rows(&next,data+skip,length-skip,BANK_MINID);
-        else ok=panel_rows(&next,data,length,BANK_JUPITER);
+        else if(length>=sizeof("TB303 PANEL 1\n")-1 && !memcmp(data,"TB303 PANEL 1\n",sizeof("TB303 PANEL 1\n")-1)) {
+            size_t offset=sizeof("TB303 PANEL 1\n")-1;
+            ok=panel_rows(&next,data+offset,length-offset,BANK_TB303);
+        } else ok=panel_rows(&next,data,length,BANK_JUPITER);
     }
     if(image) ok=roland_image(&next,data,length,data[3]==0);
     for(size_t pos=0;ok && !image && !panel && pos<length;) {

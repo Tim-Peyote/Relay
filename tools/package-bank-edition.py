@@ -45,7 +45,7 @@ def main():
     args = parser.parse_args()
     files = {path.relative_to(args.banks).as_posix(): path for path in sorted(args.banks.rglob("*"))
              if path.is_file() and not path.is_symlink() and path.suffix.lower() in
-             (".mid", ".midi", ".syx", ".sysex", ".wav", ".mdp", ".csv")
+             (".mid", ".midi", ".syx", ".sysex", ".wav", ".mdp", ".csv", ".303")
              and not any(part.startswith(".") for part in path.relative_to(args.banks).parts)}
     if not files or args.output.exists():
         parser.error("Supply a populated bank library and a new output directory")

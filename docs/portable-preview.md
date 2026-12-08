@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.30)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.31)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -64,7 +64,7 @@ Use **Oscillators** to set layer pitch, color, detail and balance. **Envelope** 
 
 ## Hardware program banks
 
-In **INST**, select the instrument with **A**. Relay opens its installed hardware bank, or shows a list when the instrument has several banks. Choose a bank and a program with **A**. **B** returns to the bank list and then to the Relay and User presets. **R** reopens the hardware library. **L/R** page through the bank. **B** backs out. On RG DS Plus the lower screen also selects programs by touch. Applying a program stores its parameter data in the project. Personal WAV sources must be present on each device that plays the project.
+In **INST**, select the instrument with **A**. Relay opens its installed hardware bank, or shows a list when the instrument has several banks. Choose a bank and a program with **A**. **B** retraces the screens you opened and returns to the selected instrument. After loading a hardware program, back out of the editor to revisit that program. On an instrument with hardware banks, **MENU** opens the separate Relay and User presets. **L/R** page through the bank. **B** backs out. On RG DS Plus the lower screen also selects programs by touch. Applying a program stores its parameter data in the project. Personal WAV sources must be present on each device that plays the project.
 
 | Instrument in Relay | Program library |
 | --- | --- |
@@ -77,7 +77,7 @@ In **INST**, select the instrument with **A**. Relay opens its installed hardwar
 | JX-8P | Both 32-program ROM banks (64 total). All 32 parameter blocks from bank I matched an independent JX-8P SysEx dump byte for byte. |
 | Prophet-5 and OB-6 | 200 Prophet-5 Rev4 programs and 500 OB-6 programs from the manufacturers’ restore banks. |
 | Minimoog D | 25 Model D sound charts ship as editable oscillator, mixer, contour and filter settings. Open the charts with **R**. The original Model D stores sounds on paper. |
-| TB-303 | Monophonic saw or square oscillator, resonant filter, accents and slides. The original machine stores note patterns. Set slides and accents per step in Relay. |
+| TB-303 | Monophonic saw or square oscillator, resonant filter, accents and slides. Three offline banks hold 28 editable panel settings. Roland Manual contains the four sound examples on pages 34–35 of the original owner’s manual, with dial positions estimated from the drawings. Bass Panels and Acid Panels contain twelve Relay patches each. The original TB-303 stores note patterns. Loading a panel changes the sound and preserves the clip, its slides and its accents. [Roland TB-303 manual](https://cdn.roland.com/assets/media/pdf/TB-303_OM.pdf) |
 | Drum Kit | TR-606, TR-707, TR-808, TR-909 and LinnDrum LM-2 kits use recordings of hardware hits. The 606 includes accent pairs, and the 808 includes different bass drum decays. [Recording credits and kit coverage](../app/licenses/Drum-recordings.txt) |
 
 **Wave sources.** Programs marked **Relay waves** use original Relay waveforms. The M1 and D-50 models include an independently synthesized source library covering their internal oscillator and percussion selections. This makes the complete tested preload banks playable. To substitute personal samples, put 16-bit PCM WAVs in `banks/PCM/M1/NNN.wav`, `banks/PCM/M1-Drums/NNN.wav` or `banks/PCM/D-50/NNN.wav`. M1 oscillator and D-50 file numbers start at 000, M1 drum numbers at 001. WAV `smpl` metadata supplies the root key, fractional tuning and forward loop. Reopen Relay after adding WAVs. These synths approximate the hardware signal paths.
@@ -134,7 +134,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.30/Relay-021-alpha30-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.31/Relay-021-alpha31-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

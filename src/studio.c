@@ -420,22 +420,42 @@ void sound_delete(void) {
     SDL_LockAudioDevice(device);
     ui.modal=NONE;notice(ok?"Removed from User":"Could not remove preset");
 }
-static int has_native_library(int engine) {
-    return engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50);
+int has_native_library(int engine) {
+    return engine==DX || engine==MINID || engine==BASS303 || (engine>=PCM_KEYS && engine<=D50);
 }
-static int open_instrument_library(int engine,int automatic) {
+static char last_program_file[1024];
+static int last_program_slot,last_program_engine=-1;
+static char last_program_name[24];
+void remember_bank_program(void) {
+    if(!browser_path(last_program_file,sizeof last_program_file)) last_program_file[0]=0;
+    last_program_slot=instrument_bank_row;last_program_engine=native_browser_engine;
+    snprintf(last_program_name,sizeof last_program_name,"%s",instrument_bank.programs[instrument_bank_row].name);
+}
+static int open_instrument_library(int engine,int automatic,int restore) {
     native_browser_engine=engine;
-    ui.browser_return=ui.modal;
+    ui.browser_return=ui.modal;ui.single_bank=0;
     SDL_UnlockAudioDevice(device);
-    int bundled=!ui.user_bank && (engine==JP8000 || engine==MINID);
-    int found=bundled?browser_start(BROWSE_DX,engine==MINID?4:3):browser_instrument(engine);
+    int bundled=(automatic || !ui.user_bank) &&
+        (engine==JP8000 || engine==MINID || engine==BASS303);
+    int source=engine==JP8000?3:engine==MINID?4:5;
+    int found=bundled?browser_start(BROWSE_DX,source):browser_instrument(engine);
     int modal=FILES;
     if(automatic && (!nentries || !strcmp(browdir,"banks"))) found=0;
-    if(found && nentries==1 && !entries[0].dir) {
+    if(found) {
         char file[1024];
-        if(browser_path(file,sizeof file) && native_bank_read(&instrument_bank,file)) {
-            instrument_bank_row=0;modal=BANK_PROGRAMS;
+        int single=nentries==1 && !entries[0].dir;
+        for(int i=0;i<nentries && (single || restore);i++) {
+            entry_index=i;
+            if(entries[i].dir || !browser_path(file,sizeof file)) continue;
+            int match=restore && !strcmp(file,last_program_file);
+            if(!single && !match) continue;
+            if(native_bank_read(&instrument_bank,file)) {
+                instrument_bank_row=match?bound(last_program_slot,0,instrument_bank.count-1):0;
+                ui.single_bank=single;modal=BANK_PROGRAMS;
+            }
+            break;
         }
+        if(modal==FILES) entry_index=0;
     }
     SDL_LockAudioDevice(device);
     if(found) ui.modal=modal;
@@ -447,7 +467,7 @@ static void browse_instrument(int k) {
     int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
     if(ui.instrument_open==PICK_PRESET) {
         if(k==R && has_native_library(engine)) {
-            if(!open_instrument_library(engine,0)) notice("Library unavailable");
+            if(!open_instrument_library(engine,0,0)) notice("Library unavailable");
             return;
         }
         if(k==SELECT && !ui.user_bank) {
@@ -502,10 +522,11 @@ static void browse_instrument(int k) {
         }
         if(dx) {ui.cue_started=0;stop_factory_cue();ui.preset=bound(row+dx,0,count-1);}
         if(k==B) {ui.cue_started=0;stop_factory_cue();inspector_action(B);}
-        if(k==A) {
-            ui.instrument_open=PICK_PRESET;ui.engine_cursor=pos;ui.preset=row;ui.bank_back=0;
+        if(k==A || k==MENU) {
+            ui.engine_cursor=pos;ui.preset=row;ui.bank_back=0;
+            if(k==A && has_native_library(engine) && open_instrument_library(engine,1,0)) return;
+            ui.instrument_open=PICK_PRESET;
             sound_bank_switch(engine==song.patch[id].type && song.user_sound[id][0]);
-            if(!ui.user_bank && has_native_library(engine)) open_instrument_library(engine,1);
         }
         if(k==Y && engine==song.patch[id].type) {ui.cue_started=0;stop_factory_cue();open_editor();}
         return;
@@ -546,6 +567,9 @@ void studio_input(int k) {
     if(instrument && ui.instrument_open!=EDIT_ENGINE) {browse_instrument(k);return;}
     if(instrument && k==MENU) {start_save(selected_patch());return;}
     if(instrument && k==Y) {
+        int id=selected_patch(),engine=song.patch[id].type;
+        if(has_native_library(engine) && !song.user_sound[id][0] && patch_preset(&song,id)<0 &&
+           open_instrument_library(engine,1,engine==last_program_engine)) return;
         ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);return;
     }
     int rows=studio_rows(); ui.rack=bound(ui.rack,0,rows-1);
@@ -576,7 +600,15 @@ void studio_input(int k) {
             int bus=ui.rack;studio_shortcut(PROCESS);ui.rack=RACK_SLOTS;ui.panel=1;ui.param=bus;return;
         }
         if(ui.panel) ui.panel=0;
-        else if(instrument) {ui.instrument_open=PICK_PRESET;ui.bank_back=0;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);}
+        else if(instrument) {
+            int id=selected_patch(),engine=song.patch[id].type;
+            ui.instrument_open=PICK_ENGINE;ui.bank_back=0;ui.engine_cursor=-1;ui.preset=-1;
+            if(!has_native_library(engine)) {
+                ui.instrument_open=PICK_PRESET;sound_bank_switch(song.user_sound[id][0]!=0);return;
+            }
+            if(engine==last_program_engine && !song.user_sound[id][0] &&
+               !strcmp(native_patch_name(&song,id),last_program_name)) open_instrument_library(engine,1,1);
+        }
         else studio_shortcut(SESSION);
         return;
     }
@@ -624,6 +656,9 @@ void studio_input(int k) {
             if(ui.page==MASTER && ui.rack==RACK_SLOTS+1) {ui.modal=PERFORM;ui.fx_tab=ui.xy=0;return;}
             ui.panel=1;ui.param=0;
             if(instrument && !ui.rack) {
+                int engine=song.patch[selected_patch()].type;
+                ui.panel=0;
+                if(has_native_library(engine) && open_instrument_library(engine,1,engine==last_program_engine)) return;
                 ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);
             }
         }

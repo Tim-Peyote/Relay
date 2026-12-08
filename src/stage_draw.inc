@@ -163,7 +163,7 @@ static void browser_draw(void) {
     if (browse_kind == BROWSE_TEMPLATE) label(27, 154, 0, MUTED, "Saved instrument setups");
     else if (browse_kind == BROWSE_DRAFT) label(27,154,0,MUTED,"Open a working copy or cue it on deck B");
     else if (browse_kind == BROWSE_DELETED) label(27, 154, 0, MUTED, "Projects in internal storage");
-    else txt(27, 154, 0, LIME, "%s  /  %.72s", browse_sd==4?"SOUND CHARTS":browse_sd==3?"ROLAND LIBRARY":browse_sd == 2 ? "GRAINBRICK" : browse_sd == 1 ? "SD CARD" : "INTERNAL",
+    else txt(27, 154, 0, LIME, "%s  /  %.72s", browse_sd==5?"TB-303 PANELS":browse_sd==4?"SOUND CHARTS":browse_sd==3?"ROLAND LIBRARY":browse_sd == 2 ? "GRAINBRICK" : browse_sd == 1 ? "SD CARD" : "INTERNAL",
         strlen(browdir) > 72 ? browdir + strlen(browdir) - 72 : browdir);
     int first = visible(entry_index, nentries, 8);
     if (!nentries)

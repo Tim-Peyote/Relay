@@ -14,6 +14,7 @@ int native_engine_for(int model) {
     case BANK_JUNO60: return JUNO60;
     case BANK_PROPHET5: return PROPHET;
     case BANK_MINID: return MINID;
+    case BANK_TB303: return BASS303;
     case BANK_JX8P: return JX8P;
     case BANK_JP8000: return JP8000;
     case BANK_D50: return D50;
@@ -24,7 +25,7 @@ int native_engine_for(int model) {
 }
 static int have_source(int n) {return native_pcm_source(BANK_M1,n) || n==0 || n==6 || n==89 || n==91 || n==93 || n==94 || n==98 || n==99;}
 int native_playable(const BankProgram *v) {
-    static const int lens[]={128,143,18,133,1024,18,59,448,239,61,33};
+    static const int lens[]={128,143,18,133,1024,18,59,448,239,61,33,7};
     if(v->model<0 || (unsigned)v->model>=sizeof lens/sizeof *lens || native_engine_for(v->model)<0) return 0;
     if(v->length!=lens[v->model] && !(v->model==BANK_DX7 && v->length==155) &&
        !(v->model==BANK_PROPHET5 && v->length==128) && !(v->model==BANK_JUPITER && v->length==28) && !(v->model==BANK_M1 && v->length==353)) return 0;
@@ -151,6 +152,18 @@ void native_init_patch(Project *p,int id,int variant,const char *name) {
 int native_apply(Project *p,int id,const BankProgram *v) {
     if(id<0 || id>=PATCHES || !native_playable(v)) return 0;
     int engine=native_engine_for(v->model);
+    if(engine==BASS303) {
+        const uint8_t *d=v->bytes;
+        load_preset(p,id,preset_by_name("Acid Saw Line"));
+        p->articulation[id].acid_wave=d[1];
+        p->patch[id].cutoff=d[2];p->patch[id].resonance=d[3];
+        p->bank[id].contour=d[4];p->patch[id].decay=d[5];p->articulation[id].acid_accent=d[6];
+        p->factory_id[id]=p->factory_id_high[id]=p->preset_ref[id]=0;p->user_sound[id][0]=0;
+        WaveBank *wave=&p->sound[id].osc[0];
+        memcpy(wave->native.tag,"RBN1",4);
+        snprintf(wave->native.name,sizeof wave->native.name,"%s",v->name);
+        return 1;
+    }
     p->patch[id]=(Patch){.type=engine,.sustain=100,.cutoff=100,.release=engine==DX?74:55};
     play_defaults(&p->play[id]);p->expression[id]=EXPRESSION_DEFAULT;
     p->modulation[id]=(VoiceMod){0};p->filter_mode[id]=0;p->mono[id]=0;

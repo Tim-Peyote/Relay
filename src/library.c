@@ -220,7 +220,7 @@ static int listdir(void) {
             if (dir || !(ends(fn, ".rlt") || ends(fn, ".rly")))
                 continue;
         } else if (!dir && !((browse_kind == BROWSE_PROJECT && ends(fn, ".rly")) ||
-                      (browse_kind == BROWSE_DX && (ends(fn, ".syx") || ends(fn, ".sysex") || ends(fn,".wav") || ends(fn,".mid") || ends(fn,".midi") || ends(fn,".csv") || ends(fn,".mdp"))) ||
+                      (browse_kind == BROWSE_DX && (ends(fn, ".syx") || ends(fn, ".sysex") || ends(fn,".wav") || ends(fn,".mid") || ends(fn,".midi") || ends(fn,".csv") || (ends(fn,".mdp") || ends(fn,".303")))) ||
                       (browse_kind != BROWSE_PROJECT && browse_kind != BROWSE_DX && ends(fn, ".wav"))))
             continue;
         if (dir && ends(fn, ".relay") && browse_kind != BROWSE_PROJECT)
@@ -245,15 +245,15 @@ int browser_start(int kind, int sd) {
     char runtime[sizeof root];
     if(sd==1) location=card_root();
     else if(sd==2) location=grain_root(0);
-    else if(kind==BROWSE_DX && (sd==3 || sd==4))
-        location=relay_asset(sd==3?"factory/JP-8000":"factory/Minimoog-D",runtime,sizeof runtime);
+    else if(kind==BROWSE_DX && (sd>=3 && sd<=5))
+        location=relay_asset(sd==3?"factory/JP-8000":sd==4?"factory/Minimoog-D":"factory/TB-303",runtime,sizeof runtime);
     if(!location || !*location || snprintf(root,sizeof root,"%s",location)>=(int)sizeof root) return 0;
     strcpy(browdir, root);
     return listdir();
 }
 int browser_instrument(int engine) {
     static const char *const paths[ENGINES]={
-        [DX]="DX7",[PCM_KEYS]="M1",[JUNO]="JUNO-106",[JUNO60]="JUNO-60",
+        [BASS303]="TB-303",[DX]="DX7",[PCM_KEYS]="M1",[JUNO]="JUNO-106",[JUNO60]="JUNO-60",
         [JX8P]="JX-8P",[JUPITER]="Jupiter-8",[D50]="D-50",
         [PROPHET]="Prophet-5",[OB_SIX]="OB-6",[JP8000]="JP-8000",[MINID]="Minimoog-D"
     };

@@ -89,6 +89,7 @@ static void context_dock(Dock *d,int h) {
     }
     if(ui.page==INSTRUMENT && ui.instrument_open!=EDIT_ENGINE) {
         d->title=engines[engine_order[engine_selection()]];
+        if(ui.instrument_open==PICK_ENGINE && has_native_library(engine_order[engine_selection()])) dock_add(d,(SDL_Rect){28,h-330,968,72},DOCK_KEY,MENU,tr("Relay / User presets"));
         int y=h-234;
         grid_button(d,0,2,y,100,DOCK_KEY,UP,tr("Previous"));
         grid_button(d,1,2,y,100,DOCK_KEY,DOWN,tr("Next"));

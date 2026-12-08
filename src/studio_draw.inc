@@ -505,7 +505,8 @@ static void engine_picker(void) {
         rect(376,206,2,435,LINE);rect(375,206+first*435/size,4,8*435/size,MUTED);
     }
     if(bank && !personal) txt(28,646,0,MUTED,"SELECT   Type / %s",tr(role_names[ui.role]));
-    if(bank && (engine==DX || engine==MINID || (engine>=PCM_KEYS && engine<=D50))) label(407,646,0,MUTED,engine==JP8000 && !personal?"R   Roland sound library":engine==MINID && !personal?"R   Moog sound charts":"R   Instrument banks");
+    if(!bank && has_native_library(engine)) label(407,646,0,MUTED,"MENU   Relay / User presets");
+    if(bank && has_native_library(engine)) label(407,646,0,MUTED,engine==JP8000 && !personal?"R   Roland sound library":engine==MINID && !personal?"R   Moog sound charts":"R   Instrument banks");
     if(personal && n) label(28,646,0,MUTED,"MENU  Delete preset");
     instrument_preview(engine,personal?-1:ids[row],row,n,bank);
 }
