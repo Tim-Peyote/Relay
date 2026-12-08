@@ -128,6 +128,46 @@ static int ends(const char *name, const char *ext) {
     int n = strlen(name), k = strlen(ext);
     return n >= k && !strcasecmp(name + n - k, ext);
 }
+/* Only enumerate local demo names when entering the chooser. Full project
+   validation and sample preparation run on the regular project loader. */
+typedef struct { char file[256],title[256]; } LocalDemo;
+static LocalDemo *demo_files;
+int local_demo_count;
+static int demo_candidate(const struct dirent *entry) {
+    return entry->d_name[0]!='.' && ends(entry->d_name,".rly") &&
+           (entry->d_type==DT_REG || entry->d_type==DT_UNKNOWN);
+}
+void refresh_local_demos(void) {
+    free(demo_files);demo_files=NULL;local_demo_count=0;
+    struct dirent **list=NULL;
+    int count=scandir("projects/demos",&list,demo_candidate,alphasort);
+    if(count<=0) {free(list);return;}
+    demo_files=calloc((size_t)count,sizeof *demo_files);
+    for(int i=0;i<count;i++) {
+        const struct dirent *entry=list[i];
+        if(demo_files) {
+            char path[512];struct stat st;
+            snprintf(path,sizeof path,"projects/demos/%s",entry->d_name);
+            if(entry->d_type==DT_REG || (!stat(path,&st) && S_ISREG(st.st_mode))) {
+                LocalDemo *demo=&demo_files[local_demo_count++];
+                snprintf(demo->file,sizeof demo->file,"%s",entry->d_name);
+                snprintf(demo->title,sizeof demo->title,"%.*s",(int)strlen(demo->file)-4,demo->file);
+            }
+        }
+        free(list[i]);
+    }
+    free(list);
+}
+DemoInfo library_demo_info(int index) {
+    if(index>=local_demo_count) return demos[index-local_demo_count];
+    return (DemoInfo){demo_files[index].title,"Local demo",0};
+}
+int library_load_demo(Project *out,int index) {
+    if(index<0 || index>=local_demo_count+DEMO_COUNT) return 0;
+    if(index>=local_demo_count) return make_demo(out,index-local_demo_count);
+    char path[512];snprintf(path,sizeof path,"projects/demos/%s",demo_files[index].file);
+    return read_file(path,out);
+}
 static int compare(const void *ap, const void *bp) {
     const Entry *a = ap, *b = bp;
     if (a->dir != b->dir)

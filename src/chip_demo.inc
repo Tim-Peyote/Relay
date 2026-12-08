@@ -43,6 +43,10 @@ static int make_chip_demo(Project *p) {
     p->bank[KEYS].wave[0]=2;p->bank[KEYS].pulse=14;p->patch[KEYS].cutoff=67;
     p->bank[LEAD].wave[0]=2;p->bank[LEAD].pulse=28;p->pwm_depth[LEAD]=24;p->pwm_rate[LEAD]=18;
     p->bank[BED].wave[0]=2;p->bank[BED].pulse=45;p->patch[BED].cutoff=58;
+    /* Give the answer and lead different PWM movement on their own oscillators. */
+    p->articulation[LEAD].sid_pulse[0]=27;p->articulation[BED].sid_pulse[0]=63;
+    p->bank[BED].wave[1]=0;p->bank[BED].tune[1]=36;p->bank[BED].level[1]=25;
+    p->pwm_depth[BED]=12;p->pwm_rate[BED]=26;
     p->rack[BASS][0].device=(Insert){COMP,83,35};p->rack_dynamics[BASS][0].key=1;
     for(int sc=0;sc<6;sc++) {
         Section s=form[sc];p->order[sc]=sc;p->bars[sc]=s.bars;
@@ -68,6 +72,12 @@ static int make_chip_demo(Project *p) {
                 for(int n=0;n<6;n++) hit(p,sc,KEYS,r+start+n,root+24+offsets[n],80-(n%3)*7,1);
             }
             if(s.lanes&32 && (b&1)) {hit(p,sc,BED,r+5,root+24+third[b],78,3);hit(p,sc,BED,r+10,root+31,71,2);}
+            if(sc==2 && bar==7) {
+                hit(p,sc,BED,r+12,67,92,2);hit(p,sc,BED,r+15,70,83,1);
+            }
+            if(sc==4 && bar==6) {
+                hit(p,sc,KEYS,r+1,75,93,2);hit(p,sc,KEYS,r+5,72,76,1);
+            }
             if(s.lanes&64) for(int j=2;j<16;j+=4) hit(p,sc,ANSWER,r+j,89,j==6?82:65,1);
         }
         if(s.lanes&16) for(int half=0;half<s.bars/4;half++) {

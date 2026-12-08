@@ -462,7 +462,7 @@ LFO to wave morph|低频振荡器至波形渐变|파형 모핑 LFO|波形モー�
 Snap loop to zero|循环点吸附到过零处|루프 영점 맞춤|ループをゼロ交差に合わせる|Smyčka na průchod nulou|Boucle au passage par zéro
 Demos|演示项目|데모|デモ|Ukázky|Démos
 Classics|经典|클래식|クラシック|Klasika|Classiques
-Four playable projects|四个演示项目|데모 프로젝트 4개|4つのデモプロジェクト|Čtyři ukázkové projekty|Quatre projets de démo
+Local demo|本地演示|로컬 데모|ローカルデモ|Místní demo|Démo locale
 START  Play after opening|START 打开后播放|START 열고 재생|START 開いて再生|START Přehrát po otevření|START Lire après ouverture
 A  Open     B  Projects|A 打开   B 项目|A 열기   B 프로젝트|A 開く   B プロジェクト|A Otevřít   B Projekty|A Ouvrir   B Projets
 Drum model|鼓模型|드럼 모델|ドラムモデル|Model bubnu|Modèle de batterie

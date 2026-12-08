@@ -131,7 +131,7 @@ static int read_primary(void *arg,SDL_atomic_t *phase) {
     switch(load->source) {
     case LOAD_SLOT: ok=read_slot(load->index,&prepared);break;
     case LOAD_EMPTY: new_empty_project(&prepared);ok=1;break;
-    case LOAD_DEMO: ok=make_demo(&prepared,load->index);break;
+    case LOAD_DEMO: ok=library_load_demo(&prepared,load->index);break;
     case LOAD_PACK: ok=read_pack(load->path,&prepared);break;
     default: ok=read_file(load->path,&prepared);break;
     }
@@ -160,12 +160,15 @@ static void open_primary(int source,int index,const char *path,const char *title
 int home_demo_index(void) {return 1+project_count+has_drafts+has_deleted;}
 int home_settings_index(void) {return home_demo_index()+1;}
 int home_count(void) {
-    if(ui.homecat==HOME_DEMOS) return DEMO_COUNT;
+    if(ui.homecat==HOME_DEMOS) return local_demo_count+DEMO_COUNT;
     if(ui.homecat==HOME_NEW) return 2;
     if(ui.cue_library) return 1+project_count+!!deck_previous();
     return home_settings_index()+2;
 }
 void home_pick(int category,int position,int open_selection) {
+    if(category==HOME_DEMOS && ui.homecat!=HOME_DEMOS) {
+        SDL_UnlockAudioDevice(device);refresh_local_demos();SDL_LockAudioDevice(device);
+    }
     if(ui.homecat!=category || ui.homepos!=position) overwrite_guard=0;
     ui.homecat=category;
     ui.homepos=bound(position,0,home_count()-1);
@@ -210,7 +213,7 @@ static void choose(int k) {
     overwrite_guard = 0;
     int slot = ui.homecat == 0 ? project_slots[ui.homepos - 1] : -1;
     if(k==A) {
-        if(ui.homecat==HOME_DEMOS) open_primary(LOAD_DEMO,ui.homepos,NULL,demos[ui.homepos].name);
+        if(ui.homecat==HOME_DEMOS) open_primary(LOAD_DEMO,ui.homepos,NULL,library_demo_info(ui.homepos).name);
         else if(slot>=0) open_primary(LOAD_SLOT,slot,NULL,library_slots[slot]);
         else open_primary(LOAD_EMPTY,0,NULL,"Empty Session");
     } else if(!ui.library_only && slot>=0) {

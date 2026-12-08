@@ -44,8 +44,11 @@ static void library_dock(Dock *d,int h,int page) {
         int saved=!files && category==HOME_PROJECTS && position<=project_count;
         DockControl *card=dock_add(d,r,action,position,saved||files||category==HOME_DEMOS?name:tr(name));
         card->selected=files?i==entry_index:position==ui.homepos;
-        if(!files && category==HOME_DEMOS)
-            snprintf(card->detail,sizeof card->detail,"%s / %d BPM",demos[i].genre,demos[i].bpm);
+        if(!files && category==HOME_DEMOS) {
+            DemoInfo demo=library_demo_info(i);
+            if(demo.bpm) snprintf(card->detail,sizeof card->detail,"%s / %d BPM",demo.genre,demo.bpm);
+            else snprintf(card->detail,sizeof card->detail,"%s",tr(demo.genre));
+        }
         else if(saved) snprintf(card->detail,sizeof card->detail,tr("%d BPM  /  Clips: %d"),
                      library_bpm[project_slots[i]],library_patterns[project_slots[i]].clips);
         else if(!files && category==HOME_NEW && !i)

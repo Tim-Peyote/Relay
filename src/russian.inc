@@ -174,7 +174,7 @@
     {"Fine tune","Подстройка"},
     {"Finish WAV take","Завершить запись"},
     {"Four notes already on this step","На шаге уже четыре ноты"},
-    {"Four playable projects","Четыре демо-проекта"},
+    {"Local demo","Локальное демо"},
     {"Frequency","Частота"},
     {"Gain","Усиление"},
     {"Gated shell","Корпус с гейтом"},

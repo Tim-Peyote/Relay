@@ -60,7 +60,7 @@ static void cover(int x, int y, int w, int h, int seed, Color accent) {
 
 }
 static const char *home_item(int index) {
-    if(ui.homecat==HOME_DEMOS) return demos[index].name;
+    if(ui.homecat==HOME_DEMOS) return library_demo_info(index).name;
     if(ui.homecat==HOME_NEW) return index==0?"Empty Session":"My templates";
     if (!index) return ui.cue_library ? "Browse project packs" : "New project";
     if (ui.cue_library && index > project_count) return "Previous live set";
@@ -113,8 +113,9 @@ static void home_draw(const Meter *m) {
     const char *title = home_item(idx);
     label_raw(561,438,2,TEXT,!ui.homecat && idx>0 && idx<=project_count?title:tr(title));
     if(show_demos) {
-        label_raw(561,501,1,MUTED,demos[idx].genre);
-        txt(561,550,2,accent,"%d BPM",demos[idx].bpm);
+        DemoInfo demo=library_demo_info(idx);
+        label_raw(561,501,1,MUTED,tr(demo.genre));
+        if(demo.bpm) txt(561,550,2,accent,"%d BPM",demo.bpm);
     } else if (creating && !idx) {
         label(561,501,0,MUTED,"Start from scratch");
     } else if (creating) {
@@ -123,7 +124,7 @@ static void home_draw(const Meter *m) {
         txt(561, 501, 1, MUTED, "%.20s", deck_previous());
         label(561, 550, 0, CORAL, "Includes live edits");
     } else if (idx==home_demo_index() && !ui.cue_library) {
-        label(561,501,0,MUTED,"Four playable projects");
+        txt(561,501,0,MUTED,"%d",DEMO_COUNT+local_demo_count);
     } else if (idx==home_settings_index() && !ui.cue_library) {
         label(561,501,0,MUTED,"Theme, language and updates");
         label_raw(561,550,1,accent,"Relay " RELAY_BUILD);

@@ -813,7 +813,7 @@ static int articulation_checks(void) {
         double expected=band_amplitude(window,3072,frequencies[step]);
         if(expected<.0001 || expected<4*band_amplitude(window,3072,frequencies[(step+1)%3])) return 0;
     }
-    if(!make_demo(&song,0) || song.patch[2].type!=LADDER ||
+    if(!make_demo(&song,0) || song.patch[2].type!=BASS303 ||
        song.articulation[2].acid_wave!=1 || !song.play[2].legato) return 0;
     for(int change=0;change<=1;change++) {
         blank(&song);load_preset(&song,0,preset_by_name("Dry acid"));
@@ -1009,8 +1009,8 @@ int demo_check(int full) {
     int ok=1;
     for(int id=0;ok && id<DEMO_COUNT;id++) {
         stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);
-        if(ui.homecat!=HOME_DEMOS || home_count()!=DEMO_COUNT) {ok=0;break;}
-        home_pick(HOME_DEMOS,id,1);
+        if(ui.homecat!=HOME_DEMOS || home_count()!=DEMO_COUNT+local_demo_count) {ok=0;break;}
+        home_pick(HOME_DEMOS,local_demo_count+id,1);
         if(ui.modal!=NONE || ui.loadedslot!=-1 || ui.dirty ||
            strcmp(song.name,demos[id].name) || !song.arrange) {ok=0;break;}
         static Project copy;
@@ -1075,13 +1075,49 @@ int demo_check(int full) {
 }
 
 
+/* Render the same editable project the library opens, without overwriting
+   a user slot or borrowing a factory demo's arrangement length. */
+int render_local_demos(void) {
+    blank(&song);engine_init();
+    stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);
+    int count=local_demo_count,ok=count>0;
+    for(int id=0;ok && id<count;id++) {
+        home_pick(HOME_DEMOS,id,1);
+        if(ui.modal!=NONE || ui.loadedslot!=-1 || ui.dirty || !song.arrange || !song.order_length) {ok=0;break;}
+        int bars=0;
+        for(int i=0;i<song.order_length;i++) bars+=song.bars[i];
+        int64_t end=llround((double)SR*240*bars/song.bpm);
+        if(!record_start()) {ok=0;break;}
+        transport();
+        double peak=0,power=0;
+        for(int64_t frame=0;frame<end && ok;) {
+            int n=(int)fmin(512,end-frame);
+            render(block,n);
+            for(int i=0;i<2*n;i++) {
+                double x=block[i];
+                if(!isfinite(x)) {ok=0;break;}
+                power+=x*x;peak=fmax(peak,fabs(x));
+            }
+            capture_block(block,n);frame+=n;
+        }
+        const char *path=record_stop();
+        ok=ok && peak>.001 && peak<=1 && !strncmp(path,"recordings/",11);
+        printf("LOCAL %s / %d BPM / %d bars / %.2f dBFS peak / %.2f dBFS RMS / %s\n",
+               library_demo_info(id).name,song.bpm,bars,20*log10(fmax(peak,1e-10)),
+               10*log10(fmax(power/(2*end),1e-20)),path);
+        reset_transport();stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);
+        if(local_demo_count!=count) ok=0;
+    }
+    decks_close();free_samples();return ok;
+}
+
 /* Use the post-insert, post-fader tap with the whole band playing. Solo would
    change the signal seen by the keyed compressor on the bass. */
 int demo_stems_check(void) {
     blank(&song);engine_init();
     int ok=1;
     for(int id=0;ok && id<DEMO_COUNT;id++) {
-        stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);home_pick(HOME_DEMOS,id,1);
+        stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);home_pick(HOME_DEMOS,local_demo_count+id,1);
         if(ui.modal!=NONE || strcmp(song.name,demos[id].name)) {ok=0;break;}
         for(int t=0;t<TRACKS && song.lane_name[t][0];t++) {
             int sc=4;

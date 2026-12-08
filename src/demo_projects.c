@@ -15,20 +15,20 @@ enum { DRUMS, TOPS, BASS, KEYS, LEAD, BED, ANSWER, LANES };
 typedef struct {const char *name,*preset;int level,pan,delay,space;} LaneSound;
 static const LaneSound instruments[DEMO_CHIP][LANES]={
     {{"Kick","Warehouse 909",88,50,0,0},{"909 tops","909 Motor City",79,54,0,30},
-     {"Acid line","Psy Saw 303",76,50,9,0},{"Dub keys","House Drawbars",58,42,62,32},
-     {"Signal","Three VCO Solo",49,51,30,18},{"Air","Vox Humana",45,56,0,35},
+     {"303 acid","Acid Saw Line",76,50,9,0},{"M1 stabs","Hammer PCM Keys",80,42,62,32},
+     {"Model D","Three VCO Reed",57,51,30,18},{"Air","Vox Humana",45,56,0,35},
      {"Rim throw","Drum Machine Rim",54,63,69,11}},
     {{"Linn","Linn Night Drive",87,50,0,16},{"Shaker","Bossa Shaker",47,62,0,10},
-     {"Motor bass","101 Rubber Bass",73,50,0,0},{"Dyno keys","Studio Tines",68,43,14,24},
-     {"Neon lead","Poly Brass 1-1",45,50,25,19},{"String bed","PWM Ensemble",49,56,0,33},
+     {"Moog bass","Octave Driver",75,50,0,0},{"Dyno keys","Studio Tines",68,43,14,24},
+     {"P5 brass","Copper Reed Brass",64,50,25,19},{"J60 string","Cassette Strings",65,56,0,33},
      {"Chimes","Kalimba Gourd",49,65,41,20}},
     {{"707","707 Jack House",98,50,0,9},{"Ride","Detroit Ride",51,62,0,14},
-     {"VCO bass","Taurus Pedal",56,50,0,0},{"Brass hit","Rave Orchestra",71,42,9,26},
-     {"Octaves","Rave Octaves",78,52,37,29},{"Razor","Reese Pair",52,58,9,7},
+     {"Moog pedal","Octave Driver",66,50,0,0},{"Brass hit","Rave Orchestra",71,42,9,26},
+     {"JP8 sync","Negative Sweep",71,52,37,29},{"JP8K reply","Glass Runway",57,58,9,7},
      {"Gate snare","Gated Arena",59,49,14,68}},
     {{"Break cuts","Stab cut",98,50,0,8},{"Pedal","Motorik Pedal",48,65,0,12},
      {"Reese","Reese Pair",63,50,0,0},{"Rhodes","Studio Tines",66,43,16,24},
-     {"Glass lead","Poly Brass 1-1",57,51,26,23},{"Breath","Tape Flute Trio",43,62,0,42},
+     {"LA glass","Copper Chime",80,51,26,23},{"JX dusk","Two DCO Silk",62,62,0,42},
      {"Rim echo","Dub Rim Shell",53,37,73,23}}
 };
 typedef struct {uint8_t row,pitch,velocity,length;} Note;
@@ -253,6 +253,8 @@ static void section_edits(Project *p,int id) {
         chord(p,0,KEYS,46,stab,2,99,2);
         hit(p,1,ANSWER,119,50,94,1);
         p->clip[1][ANSWER].length=128;
+        hit(p,4,BASS,89,48,119,1);p->clip[4][BASS].steps[89].gate=100;
+        hit(p,4,BASS,90,50,84,2);hit(p,4,KEYS,103,69,76,2);
         hit(p,3,LEAD,59,69,92,2);
         hit(p,3,LEAD,62,72,80,1);
         memset(p->clip[3][BASS].steps+54,0,10*sizeof(Step));
@@ -260,6 +262,9 @@ static void section_edits(Project *p,int id) {
         /* Open on the keys and the hook, let the Linn enter in bar two.
            The middle eight answers the lead an octave below the last chord. */
         memset(p->clip[0][DRUMS].steps,0,16*sizeof(Step));
+        /* Let the strings answer the electric piano across the bar line. */
+        hit(p,1,BED,59,68,72,8);hit(p,1,BED,72,66,67,6);
+        p->clip[1][BED].length=128;
         hit(p,2,LEAD,67,66,95,5);hit(p,2,LEAD,76,69,83,3);
         const uint8_t suspension[]={57,61,66};
         chord(p,3,KEYS,48,suspension,3,89,6);
@@ -280,6 +285,8 @@ static void section_edits(Project *p,int id) {
         hit(p,4,ANSWER,91,50,64,1);
         hit(p,4,ANSWER,92,50,108,1);
         hit(p,4,BED,111,67,86,1);
+        hit(p,4,LEAD,79,71,102,5);hit(p,4,BED,85,55,89,2);
+        hit(p,2,LEAD,57,59,91,2);hit(p,2,LEAD,60,64,105,3);
     } else {
         /* Establish the harmonies over a half-time break before the first
            full chop. The bridge gives the sampler its own pickup into bar 1. */
@@ -296,49 +303,50 @@ static void section_edits(Project *p,int id) {
         hit(p,3,DRUMS,62,69,76,1);
         p->clip[3][DRUMS].steps[62].repeat=2;
         hit(p,4,ANSWER,114,50,95,1);
+        hit(p,3,BED,31,69,82,9);hit(p,3,LEAD,43,72,73,3);
+        hit(p,4,LEAD,80,74,101,5);hit(p,4,LEAD,88,77,82,2);
     }
 }
 static void voices(Project *p,int id) {
-    /* Make the bass transient leave room for the downbeat. Restrict harmonics
-       and sustain according to the part, including the underlying generators. */
-    Patch *bass=&p->patch[BASS],*lead=&p->patch[LEAD];
+    Patch *bass=&p->patch[BASS];
+    uint8_t *lead=p->sound[LEAD].osc[0].native.data;
     if(id==0) {
-        bass->cutoff=36;bass->resonance=69;bass->decay=29;p->articulation[BASS].acid_accent=73;
-        p->bank[BASS].contour=72;p->play[BASS].glide=20;
-        lead->cutoff=46;lead->attack=5;lead->release=18;
-        p->bank[LEAD].level[1]=27;p->bank[LEAD].level[2]=0;p->bank[LEAD].fine[1]=55;
-        p->patch[KEYS].release=13;p->patch[KEYS].cutoff=59;
-        p->bank[LEAD].wave[1]=2;p->bank[LEAD].pulse=21;p->bank[LEAD].contour=74;
-        p->patch[TOPS].tone=58;p->pad[TOPS][2]=(DrumPad){25,57,92};mark_preset_edit(p,TOPS);
+        bass->cutoff=36;bass->resonance=72;bass->decay=29;
+        p->articulation[BASS].acid_accent=78;p->bank[BASS].contour=74;
+        p->play[BASS].glide=22;
+        p->bank[LEAD].level[1]=43;p->bank[LEAD].level[2]=16;
+        p->patch[LEAD].cutoff=57;p->patch[LEAD].release=16;
+        p->sound[KEYS].osc[0].native.data[98]=12;
+        p->pad[TOPS][2]=(DrumPad){25,57,92};mark_preset_edit(p,TOPS);
     } else if(id==1) {
-        bass->cutoff=43;bass->release=8;p->timbre[BASS].sub=23;
-        lead->cutoff=61;lead->attack=7;lead->release=24;lead->shape=33;
-        p->pwm_depth[LEAD]=18;p->play[LEAD].width=52;p->sound[LEAD].detune=39;
-        p->patch[BED].attack=25;p->patch[BED].cutoff=48;p->play[BED].width=78;
-        p->sound[KEYS].dx[16]=69;p->sound[KEYS].dx[2*21+16]=81;
-        p->timbre[LEAD].filter_env.depth=64;p->timbre[LEAD].filter_env.attack=24;
-        p->timbre[LEAD].filter_env.decay=51;lead->cutoff=48;
-        p->patch[BED].release=36;p->pad[DRUMS][1]=(DrumPad){22,65,89};mark_preset_edit(p,DRUMS);
+        bass->cutoff=56;bass->release=12;p->bank[BASS].level[2]=27;
+        lead[17]=77;lead[44]=9;lead[46]=38;lead[49]=33;
+        uint8_t *strings=p->sound[BED].osc[0].native.data;
+        strings[5]=85;strings[11]=48;strings[14]=44;
+        p->sound[KEYS].dx[16]=72;p->sound[KEYS].dx[58]=82;
+        p->pad[DRUMS][1]=(DrumPad){22,65,89};mark_preset_edit(p,DRUMS);
     } else if(id==2) {
-        p->bank[BASS].level[2]=32;p->bank[BASS].fine[1]=58;bass->release=12;
-        p->bank[BASS].wave[1]=2;p->bank[BASS].pulse=27;p->play[BASS].glide=9;
+        bass->cutoff=55;bass->release=12;p->bank[BASS].contour=61;
+        p->bank[BASS].level[2]=28;p->play[BASS].glide=9;
+        /* VCO-1 clocks VCO-2. Sweep only the slave while the bass holds E. */
+        lead[13]=123;lead[44]=1;lead[46]=1;lead[51]=0;
+        lead[23]=165;lead[25]=119;lead[29]=0;lead[30]=105;lead[31]=28;
+        uint8_t *jp=p->sound[BED].osc[0].native.data;
+        jp[31]=63;jp[32]=78;jp[41]=88;jp[54]=1;jp[57]=24;
         p->pad[DRUMS][0]=(DrumPad){22,64,99};p->pad[DRUMS][1]=(DrumPad){25,64,95};
         p->timbre[DRUMS].drum_color.drive=48;mark_preset_edit(p,DRUMS);
-        bass->cutoff=50;p->bank[BASS].contour=58;
-        Sound *s=&p->sound[LEAD];s->unison=3;s->detune=26;s->warp=9;s->blend=28;s->sub=0;
-        lead->cutoff=42;lead->attack=2;lead->release=18;p->play[LEAD].width=55;
-        p->timbre[LEAD].filter_env.depth=84;p->timbre[LEAD].filter_env.attack=8;p->timbre[LEAD].filter_env.decay=37;
-        p->sound[BED].sub=0;p->sound[BED].detune=63;p->timbre[BED].filter_env.depth=78;
-        p->timbre[BED].filter_env.attack=12;p->timbre[BED].filter_env.decay=20;
-        p->patch[BED].release=8;p->patch[BED].cutoff=68;
     } else {
         p->sound[BASS].detune=37;p->sound[BASS].sub=12;p->play[BASS].width=0;
         bass->cutoff=47;bass->release=12;p->sound[BASS].lfo_depth=11;
-        lead->attack=7;lead->release=28;lead->cutoff=48;p->play[LEAD].width=61;
-        p->timbre[LEAD].filter_env.depth=55;p->timbre[LEAD].filter_env.attack=21;p->timbre[LEAD].filter_env.decay=57;
-        p->sound[BASS].unison=2;p->sound[BASS].warp=21;p->timbre[BASS].filter_env.depth=65;
-        p->timbre[BASS].filter_env.attack=17;p->timbre[BASS].filter_env.decay=48;
-        p->pwm_depth[LEAD]=24;p->sound[KEYS].dx[16]=62;
+        p->sound[BASS].unison=2;p->sound[BASS].warp=21;
+        p->timbre[BASS].filter_env.depth=65;p->timbre[BASS].filter_env.attack=17;
+        p->timbre[BASS].filter_env.decay=48;p->sound[KEYS].dx[16]=69;
+        for(int tone=0;tone<2;tone++) {
+            uint8_t *partial=lead+tone*192;
+            partial[39]=2;partial[40]=49;partial[43]=39;
+        }
+        uint8_t *jx=p->sound[BED].osc[0].native.data;
+        jx[34]=96;jx[52]=30;jx[55]=48;
         strcpy(p->patch[DRUMS].sample,"Factory/Rivet break.wav");
         p->sample_edit[DRUMS]=SAMPLE_EDIT_DEFAULT;p->sample_edit[DRUMS].mode=SAMPLE_SLICES;
         p->sample_edit[DRUMS].slices=3;p->sample_opts[DRUMS].root=60;p->patch[DRUMS].sample_start=0;
@@ -347,7 +355,7 @@ static void voices(Project *p,int id) {
     }
     mark_preset_edit(p,BASS);mark_preset_edit(p,LEAD);
     if(id!=2) mark_preset_edit(p,KEYS);
-    if(id==1 || id==2) mark_preset_edit(p,BED);
+    if(id!=0) mark_preset_edit(p,BED);
 }
 static void mix(Project *p,int id) {
     /* Match chorus playback levels while leaving headroom for live FX. */
@@ -387,9 +395,10 @@ static void scene_timbres(Project *p,int id) {
     v->attack=id==0?0:8;v->release=id==0?8:27;
     if(id==0) {v->resonance=53;p->bank[slot].contour=55;p->articulation[slot].acid_accent=57;}
     else {
-        p->timbre[slot].filter_env.depth=id==2?54:32;
-        p->timbre[slot].filter_env.attack=id==2?2:24;
-        p->timbre[slot].filter_env.decay=39;
+        uint8_t *d=p->sound[slot].osc[0].native.data;
+        if(id==1) {d[17]=49;d[44]=32;d[49]=47;}
+        if(id==2) {d[13]=54;d[44]=1;d[46]=1;d[23]=107;d[30]=121;}
+        if(id==3) {d[39]=11;d[43]=54;d[192+39]=18;}
     }
     mark_preset_edit(p,slot);
     p->track[t].free_mode=1;

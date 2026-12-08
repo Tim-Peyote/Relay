@@ -330,7 +330,16 @@ SDL_AudioDeviceID open_relay_output(const SDL_AudioSpec *want,SDL_AudioSpec *got
         fprintf(stderr,"RelayStage unavailable (%s), opening shared output\n",SDL_GetError());
         SDL_setenv("AUDIODEV","default",1);
     }
-    return SDL_OpenAudioDevice(NULL,0,want,got,0);
+    SDL_AudioDeviceID output=SDL_OpenAudioDevice(NULL,0,want,got,0);
+    /* BananaOS releases the menu's ALSA handle asynchronously on app launch. */
+    if(!output && handheld_model==RG_DS_PLUS) {
+        Uint32 since=SDL_GetTicks();
+        while(!output && strstr(SDL_GetError(),"busy") && SDL_GetTicks()-since<3000) {
+            SDL_Delay(100);
+            output=SDL_OpenAudioDevice(NULL,0,want,got,0);
+        }
+    }
+    return output;
 }
 static const char *const boot_steps[]={"Reading sound banks","Indexing samples","Preparing instruments","Reading projects","Opening audio and MIDI"};
 static int load_library(void *unused,SDL_atomic_t *phase) {
@@ -388,6 +397,9 @@ int main(int argc, char **argv) {
     if(argc==2 && (!strcmp(argv[1],"--setcheck") || !strcmp(argv[1],"--stage-soak"))) {extern int setcheck(int);return setcheck(!strcmp(argv[1],"--stage-soak"))?0:2;}
     if(argc==2 && !strcmp(argv[1],"--drum-storage-check")) {extern int drum_storage_check(void);return drum_storage_check()?0:2;}
     if(argc==2 && !strcmp(argv[1],"--drum-check")) {extern int drum_check(void);return drum_check()?0:2;}
+    if(argc==2 && !strcmp(argv[1],"--render-local-demos")) {
+        extern int render_local_demos(void);return render_local_demos()?0:2;
+    }
     if(argc==2 && !strcmp(argv[1],"--demo-stems")) {extern int demo_stems_check(void);return demo_stems_check()?0:2;}
     if(argc==2 && (!strcmp(argv[1],"--demo-check") || !strcmp(argv[1],"--render-demos"))) {
         extern int demo_check(int full);return demo_check(!strcmp(argv[1],"--render-demos"))?0:2;

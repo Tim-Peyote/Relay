@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.14)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.15)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -20,16 +20,16 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 
 ## Play the demo projects
 
-Open **Projects → Demos**, choose a title and press START. Each set has seven editable tracks and six chained scenes. Save a copy from Project to keep your changes. **New project → Empty Session** opens a blank set. **My templates** holds your saved setups. [Listen to four bars from each demo](../preview/demo-reel.wav)
+Open **Projects → Demos**, choose a title and press START. Each of the six factory sets has seven editable tracks and six chained scenes. Local arrangements saved as .rly files in `projects/demos/` appear first in the same chooser. Open one and save a copy to edit it as a project. Save a copy from Project to keep your changes. **New project → Empty Session** opens a blank set. **My templates** holds your saved setups. [Listen to four bars from each demo](../preview/demo-reel.wav)
 
 | Project | Tempo | Inside the session |
 | --- | ---: | --- |
-| [Redline Ritual](../preview/demos/redline-ritual.m4a) | 142 | A darker opening acid patch gives way to accented slides and a two-call oscillator hook. Organ stabs and rim throws feed a dotted dub echo. |
-| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 94 | FM tines and Linn drums under an F-sharp minor brass hook. Velocity opens the brass filter while the PWM strings swell behind it. |
-| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 126 | An octave bass riff, shared kick and snare downbeats, pitched brass hits and a high-passed Reese response. The lead opens into a brighter filter contour at the drop. |
-| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 168 | An original stereo break cut into sixteen slices, ghost-snare doubles, centred Reese, Rhodes and a pulsed glass lead. An eighth-note throw answers the backbeat. |
-| [Latchkey](../preview/demos/latchkey.m4a) | 146 | Seven Chip patches play a pitched triangle kick, LFSR snare and hat, triangle bass, pulse arpeggio, melody and counterline. Six scenes take the opening motif into a different bridge and back. |
-| [Last Lift](../preview/demos/last-lift.m4a) | 124 | A 36-bar house set for layered organ bass and piano stabs. Clap and hats share the plate, while syncopated keys feed a tape echo. |
+| [Redline Ritual](../preview/demos/redline-ritual.m4a) | 142 | A darker opening acid patch gives way to accented slides and a two-call oscillator hook. Short M1 piano stabs and rim throws feed a dotted dub echo behind the dedicated TB-303 and a Minimoog reply. |
+| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 94 | FM tines and Linn drums under an F-sharp minor brass hook. A Minimoog plays the motor bass. The Prophet lead trades phrases with the JUNO-60 strings. |
+| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 126 | Minimoog pedal bass and a 707 back a hard-synced Jupiter-8. A high-passed JP-8000 answers the sync riff as the gated snare rings into the drop. |
+| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 168 | An original stereo break cut into sixteen slices, ghost-snare doubles, centred Reese, FM keys, D-50 bell and JX-8P strings. An eighth-note throw answers the backbeat. |
+| [Latchkey](../preview/demos/latchkey.m4a) | 146 | Seven Chip patches play a pitched triangle kick, LFSR snare and hat, triangle bass, pulse arpeggio, melody and counterline. Independent pulse widths give the lead and counterline different movement. The reply returns as a pickup to the last chorus. |
+| [Last Lift](../preview/demos/last-lift.m4a) | 124 | A 36-bar house set for layered organ bass and piano stabs. D-50 bells and offbeat OB-6 strings leave space for the organ. Clap and hats share a plate, and syncopated keys feed a tape echo. |
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
@@ -41,7 +41,7 @@ The 56 Classics are original Relay programs. Studio Tines uses three FM pairs wi
 
 In **Vector WT → Oscillators**, set **Osc A pitch** and **Osc B pitch** over two octaves in either direction. Fine tuning is in cents. Try **Rave Octaves** for an octave stack or **Reese Pair** for a bass with beating oscillators.
 
-In **SID Trio → Counter melody**, one held key cycles through three pitches at 50 Hz. The three oscillators have independent pulse widths and share the PWM LFO. **Redline Ritual → Acid line** uses Psy Saw 303, a single saw with resonant filtering. Choose Rubber sequence for the square wave. In the step editor, **Accent** raises velocity above the accent threshold (104) and **Slide to next** extends the gate into the following note when legato is enabled. Accents open the filter and increase the level, and the filter envelope carries across a slide.
+In **SID Trio → Counter melody**, one held key cycles through three pitches at 50 Hz. The three oscillators have independent pulse widths and share the PWM LFO. **Redline Ritual → 303 acid** uses the dedicated TB-303 engine, a single saw with resonant filtering. Choose Rubber sequence for the square wave. In the step editor, **Accent** raises velocity above the accent threshold (104) and **Slide to next** extends the gate into the following note when legato is enabled. Accents open the filter and increase the level, and the filter envelope carries across a slide.
 
 [Hear the 12-second dry recording](../preview/chip-acid-sampler.wav). The three four-second sections are level-matched for listening. Counter melody plays first. Dry acid starts at 0:04, with accents and slides at 0:06. The sampler plays a stereo WAV imported at 44.1 kHz from 0:08 and reverses individual slices at 0:10. External WAVs are copied to the sample library. The source view shows the filename, waveform and active region. Gate loops support optional zero-crossing alignment. Tune, loop endpoints, crossfade and stereo can be adjusted while a note is held.
 
@@ -75,7 +75,7 @@ In **INST**, select an engine and open its preset list. Press **R** for hardware
 
 ## Browse by touch on RG DS Plus
 
-The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. Tap **Demos** for the five scores or **New project** for Empty Session and your own templates. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
+The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. Tap **Demos** for the six factory sets and any local scores or **New project** for Empty Session and your own templates. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
 
 | Touch library | Application settings |
 | --- | --- |
@@ -117,7 +117,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.14/Relay-021-alpha14-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.15/Relay-021-alpha15-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

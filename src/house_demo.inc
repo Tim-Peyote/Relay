@@ -4,7 +4,7 @@ static int make_house_demo(Project *p) {
     static const LaneSound band[]={
         {"Kick","Warehouse 909",91,50,0,0},{"909 tops","909 Motor City",72,54,0,21},
         {"Organ bass","Lift PCM Organ",82,50,0,0},{"Club piano","Hammer PCM Keys",58,44,21,34},
-        {"Bell reply","Kalimba Gourd",49,61,44,17},{"Strings","PWM Ensemble",40,50,0,32},
+        {"LA bell","Copper Chime",67,61,44,17},{"OB strings","Notch String",58,50,0,32},
         {"Rim throw","Dub Rim Shell",43,66,59,15}
     };
     static const Section form[]={
@@ -88,7 +88,10 @@ static int make_house_demo(Project *p) {
                 Note n=hook[i];if(n.row/16!=b || (bridge && i%2)) continue;
                 hit(p,sc,LEAD,r+n.row%16,n.pitch+(bridge?-5:0),n.velocity,n.length);
             }
-            if(s.lanes&32) chord(p,sc,BED,r,keys+1,3,bridge?87:74,bridge?14:7);
+            if(s.lanes&32) {
+                chord(p,sc,BED,r+(bridge?0:6),keys+1,3,bridge?87:74,bridge?14:6);
+                if(sc==4 && bar==6) hit(p,sc,LEAD,r+12,82,81,3);
+            }
             if((s.lanes&64) && b%2) {
                 hit(p,sc,ANSWER,r+7,52,80,1);
                 if(b==3) hit(p,sc,ANSWER,r+13,55,96,1);
