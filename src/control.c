@@ -210,7 +210,30 @@ int fields(Field *fs) {
                     F("Mixer drive",&p->shape,0,100,PERCENT);
                 }
             }
-        } else if (p->type>=PCM_KEYS) {
+        } else if(modern_engine(p->type)) {
+            LayerSettings *m=&s->layers;
+            F("Load table A",NULL,0,0,ACT);F("Load table B",NULL,0,0,ACT);
+            for(int j=0;j<2;j++) {
+                F(j?"Layer B mode":"Layer A mode",&m->mode[j],0,3,NUM);
+                F(j?"Layer B color":"Layer A color",j?&p->shape:&p->tone,0,100,PERCENT);
+                F(j?"Layer B detail":"Layer A detail",j?&m->detail_b:&s->warp,0,100,PERCENT);
+                F(j?"Layer B pitch":"Layer A pitch",&song.bank[patch].tune[j],0,48,OSC_TUNE);
+                F(j?"Layer B fine":"Layer A fine",&song.bank[patch].fine[j],0,100,OSC_FINE);
+                F(j?"Layer B bloom":"Layer A bloom",&m->attack[j],0,100,PERCENT);
+                F(j?"B contour decay":"A contour decay",&m->decay[j],0,100,PERCENT);
+                F(j?"Layer B motion":"Layer A motion",&m->motion[j],0,100,PERCENT);
+            }
+            F("Layer balance",&s->blend,0,100,PERCENT);
+            F("Cross modulation",&m->cross,0,100,PERCENT);
+            for(int j=0;j<2;j++) {
+                F(j?"Route 2 source":"Route 1 source",&s->routes[j].source,0,ROUTE_PRESSURE,NUM);
+                F(j?"Route 2 target":"Route 1 target",&s->routes[j].target,0,MOD_TARGETS-1,NUM);
+                F(j?"Route 2 depth":"Route 1 depth",&s->routes[j].amount,0,98,NUM);
+            }
+            F("Unison voices",&s->unison,1,4,NUM);F("Unison detune",&s->detune,0,100,PERCENT);
+            F("Unison width",&play->width,0,100,PERCENT);F("Sub oscillator",&s->sub,0,100,PERCENT);
+            F("Morph LFO rate",&s->lfo_rate,0,100,PERCENT);F("Morph LFO depth",&s->lfo_depth,0,100,PERCENT);
+        } else if (p->type>=PCM_KEYS && p->type<=D50) {
             F(p->type==JUNO60?"Open cassette bank":p->type==JUPITER?"Open panel bank":"Open SysEx bank",NULL,0,0,ACT);
             uint8_t *raw=s->osc[0].native.data;
             if(p->type==PCM_KEYS) {
@@ -335,7 +358,7 @@ int fields(Field *fs) {
         }
         int id=selected_patch();
         ExpressionMap *map=&song.expression[id];
-        int last_target=p->type==VECTOR?EXPR_POSITION:EXPR_LEVEL;
+        int last_target=table_engine(p->type)?EXPR_POSITION:EXPR_LEVEL;
         F("Bend range",&map->bend_range,0,24,NUM);
         F("Pressure target",&map->pressure_target,EXPR_OFF,last_target,NUM);
         F("Pressure depth",&map->pressure_depth,0,100,NUM);
@@ -525,6 +548,20 @@ void value_text(char *buf, int cap, Field f) {
     int v = f.value                          ? *f.value
             : !strcmp(f.label, "Operator")   ? ui.op
                                              : 0;
+    if(!strncmp(f.label,"Route ",6)) {
+        if(strstr(f.label,"source")) snprintf(buf,cap,"%s",(const char *const[]){"Off","LFO","Env A","Env B","Velocity","Wheel","Pressure"}[bound(v,0,ROUTE_PRESSURE)]);
+        else if(strstr(f.label,"target")) snprintf(buf,cap,"%s",(const char *const[]){"Color A","Color B","Balance","Detail A","Detail B","Cross mod","Cutoff"}[bound(v,0,MOD_TARGETS-1)]);
+        else snprintf(buf,cap,"%+d%%",(v-49)*100/49);
+        return;
+    }
+    if(!strcmp(f.label,"Layer A mode") || !strcmp(f.label,"Layer B mode")) {
+        snprintf(buf,cap,"%s",layer_mode_name(song.patch[selected_patch()].type,v));return;
+    }
+    if(!strcmp(f.label,"Layer A motion") || !strcmp(f.label,"Layer B motion")) {
+        snprintf(buf,cap,"%+d%%",2*(v-50));return;
+    }
+    if(strstr(f.label," bloom")) {snprintf(buf,cap,"%.0f ms",.6f+1600.f*v*v*v*.000001f);return;}
+    if(strstr(f.label," contour decay")) {snprintf(buf,cap,"%.0f ms",9.f+3400.f*v*v*v*.000001f);return;}
     if(!strcmp(f.label,"Playback")) {snprintf(buf,cap,"%s",(const char *[]){"Gate","One-shot","Slices","Beat warp"}[v]);return;}
     if(!strcmp(f.label,"Loop beats")) {snprintf(buf,cap,"%d beats",1<<v);return;}
     if(!strcmp(f.label,"Glide time")) {snprintf(buf,cap,"%d ms",glide_ms(v));return;}

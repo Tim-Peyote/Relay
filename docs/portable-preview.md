@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.18)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.19)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -46,6 +46,14 @@ In **SID Trio → Counter melody**, one held key cycles through three pitches at
 [Hear the 12-second dry recording](../preview/chip-acid-sampler.wav). The three four-second sections are level-matched for listening. Counter melody plays first. Dry acid starts at 0:04, with accents and slides at 0:06. The sampler plays a stereo WAV imported at 44.1 kHz from 0:08 and reverses individual slices at 0:10. External WAVs are copied to the sample library. The source view shows the filename, waveform and active region. Gate loops support optional zero-crossing alignment. Tune, loop endpoints, crossfade and stereo can be adjusted while a note is held.
 
 In the [24-second dry comparison](../preview/voice-comparison.wav), the bass starts at 0:00, keys at 0:08 and pad at 0:16. Each phrase plays first from alpha 6, then from alpha 7. Both passes use the same MIDI notes, velocities and gates. Each excerpt is matched to −20 LUFS.
+
+## Prism WT and Alloy
+
+In **INST**, choose **Prism WT** for two importable tables. Each oscillator can play straight, bend phase, use phase modulation or change the balance of odd and even harmonics. In Odd / even mode, Detail at 50% preserves the original spectrum. **Alloy** lets you select Analog, Harmonic, Phase FM or Wavetable independently for layers A and B. Each instrument has twelve factory sounds.
+
+Use **Oscillators** to set layer pitch, color, detail and balance. **Envelope** has separate bloom and decay controls for the layers. **Modulation** has bipolar layer motion, an LFO, cross modulation and two assignable routes. Route velocity, envelopes, LFO, mod wheel or pressure to a layer, the mix or the filter. **Source** imports tables A and B. Save a sound from the instrument's own preset browser. The project keeps its wave cycles and layer settings.
+
+[Hear Prism WT and Alloy in a 25-second phrase](../preview/prism-and-alloy.m4a). Undertow Reese opens alone, Polar Ribbon joins on the third bar, Felt and Wire enters on the fifth and Glass Horizon on the seventh. All four parts play through the Relay mixer.
 
 ## Hardware program banks
 
@@ -117,7 +125,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.18/Relay-021-alpha18-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.19/Relay-021-alpha19-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

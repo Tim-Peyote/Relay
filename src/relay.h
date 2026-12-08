@@ -3,7 +3,9 @@
 #include <stdint.h>
 #include <stddef.h>
 enum { TRACKS = 12, SCENES = 24, STEPS = 128, PATCHES = 32, SR = 48000, POLY = 4, FACTORY_SOURCES = 8, BANK = 8192 };
-enum { ANALOG, FM, WAVE, PLUCK, KICK, SNARE, HAT, SAMPLE, DX, VECTOR, KIT, GRANULAR, CHIP, LADDER, PCM_KEYS, JUNO, PROPHET, OB_SIX, JUNO60, JX8P, JP8000, JUPITER, D50, BASS303, MINID, ENGINES };
+enum { ANALOG, FM, WAVE, PLUCK, KICK, SNARE, HAT, SAMPLE, DX, VECTOR, KIT, GRANULAR, CHIP, LADDER, PCM_KEYS, JUNO, PROPHET, OB_SIX, JUNO60, JX8P, JP8000, JUPITER, D50, BASS303, MINID, PRISM, ALLOY, ENGINES };
+static inline int modern_engine(int type) {return type==PRISM || type==ALLOY;}
+static inline int table_engine(int type) {return type==VECTOR || modern_engine(type);}
 static inline int ladder_model(int type) {return type==LADDER || type==BASS303 || type==MINID;}
 enum { BYPASS, DRIVE, CRUSH, LOWPASS, HIGHPASS, CHORUS, COMP, ECHO, FLANGE, PHASER, TREMOLO, FOLD, RINGMOD, GATEFX, DIFFUSER, FXCOUNT };
 enum { MONO, STEREO, PING, TAPE, MULTI, REVERSE, DUB, DUAL, DUCK, DIFFUSE, GRAINS, SHIMMER, DELAYS };
@@ -54,10 +56,31 @@ typedef struct {
     };
     char name[18];
 } WaveBank;
+/* DX and the two modern engines have mutually exclusive program data.
+   The route bytes fit in the first operator's rate/level storage; both
+   WaveBank slots remain available for imported material.
+   Sound has the same on-disk layout in projects and personal presets. */
 typedef struct {
-    uint8_t dx[156], unison, detune, blend, warp, lfo_rate, lfo_depth, sub;
+    uint8_t mode[2], attack[2], decay[2], motion[2], detail_b, cross, tag;
+} LayerSettings;
+typedef struct {uint8_t source,target,amount;} LayerRoute;
+enum { ROUTE_OFF,ROUTE_LFO,ROUTE_ENV_A,ROUTE_ENV_B,ROUTE_VELOCITY,ROUTE_WHEEL,ROUTE_PRESSURE };
+enum { MOD_COLOR_A,MOD_COLOR_B,MOD_BLEND,MOD_DETAIL_A,MOD_DETAIL_B,MOD_CROSS,MOD_FILTER,MOD_TARGETS };
+enum { LAYER_TAG=0xa9 };
+#define LAYER_DEFAULT ((LayerSettings){.mode={0,1},.attack={0,12},.decay={70,85},.motion={50,50},.detail_b=35,.tag=LAYER_TAG})
+typedef struct {
+    union {
+        uint8_t dx[156];
+        struct {LayerRoute routes[2];uint8_t dx_parameters[139];LayerSettings layers;};
+    };
+    uint8_t unison, detune, blend, warp, lfo_rate, lfo_depth, sub;
     WaveBank osc[2];
 } Sound;
+static inline const char *layer_mode_name(int type,int mode) {
+    static const char *const prism[]={"Straight","Bend","Phase FM","Odd / even"};
+    static const char *const alloy[]={"Analog","Harmonic","Phase FM","Wavetable"};
+    return (type==PRISM?prism:alloy)[mode&3];
+}
 enum { RACK_SLOTS=4, EQ_DEVICE=FXCOUNT, REVERB_DEVICE=FXCOUNT+1, LIMITER_DEVICE=FXCOUNT+2, UTILITY_DEVICE=FXCOUNT+3, DEESS_DEVICE, PITCH_DEVICE, SHAPER_DEVICE };
 typedef struct {Insert device; uint8_t tone, character, release; Band eq[4];} FxSlot;
 typedef struct { uint8_t wave[3], level[3], tune[3], fine[3], pulse, sync, ring, contour; } OscBank;

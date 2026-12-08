@@ -161,11 +161,40 @@ static float preview_pair(const PreviewFrame pair[2],const Sound *s,float phase,
     float a=preview_osc(pair,phase,s->warp), b=preview_osc(pair+1,phase*(1+.00012f*detune),s->warp);
     return a+(b-a)*s->blend*.01f;
 }
+static void layer_panel(const Project *model,int id,int top) {
+    const Sound *s=&model->sound[id];
+    LayerSettings m=s->layers.tag==LAYER_TAG?s->layers:LAYER_DEFAULT;
+    int engine=model->patch[id].type;
+    for(int j=0;j<2;j++) {
+        int x=408+j*290;
+        Color ink=j?CORAL:LIME;
+        rect(x,top,280,92,CELL);
+        txt(x+10,top+5,1,ink,"%c   %s",'A'+j,layer_mode_name(engine,m.mode[j]));
+        float position=(j?model->patch[id].shape:model->patch[id].tone)*.01f;
+        PreviewFrame source={0};
+        if(engine==PRISM) source=preview_frame(s,j,position);
+        float at=m.attack[j]*.01f,dec=m.decay[j]*.01f;
+        float attack=.0006f+1.6f*at*at*at,decay=.009f+3.4f*dec*dec*dec;
+        int previous=top+76;
+        for(int i=0;i<122;i++) {
+            float t=i/72.f;
+            float amplitude=(1-expf(-t/attack))*(.48f+.52f*expf(-t/decay));
+            int y=top+76-(int)(45*amplitude);
+            if(engine==PRISM) y=top+55-(int)(22*preview_osc(&source,i/121.f,0));
+            if(i) rect(x+10+2*i,y<previous?y:previous,2,abs(y-previous)+1,ink);
+            previous=y;
+        }
+        int level=j?s->blend:100-s->blend;
+        rect(x+10,top+84,257,2,LINE);
+        if(level) rect(x+10,top+84,257*level/100,2,ink);
+    }
+}
 static void studio_trace(int id,const AttackScope *scope) {
     const Patch *p=&song.patch[id]; int y=244;
     rect(406,198,584,98,CELL);
     rect(419,y,555,1,LINE);
     int asset=-1;
+    if(modern_engine(p->type)) {layer_panel(&song,id,199);return;}
     if(p->type==CHIP || ladder_model(p->type)) {oscillator_strip(&song,id,199,ui.osc);return;}
     if(p->type==KIT) {
         extern const int drumnotes[];extern const char *const drumlabels[];
@@ -384,7 +413,7 @@ static void instrument_preview(int engine,int preset,int row,int count,int bank)
         "Excited string resonator","Pitch envelope / sine body","Drum body + filtered noise",
         "Metal oscillators + noise","Pitched PCM playback","Six operators / 32 algorithms",
         "Dual wavetable / unison","Drum machines","Overlapping sample grains",
-        "C64-style pulse / triangle / sync","Three oscillators / ladder filter","Key-zoned PCM / two layers","DCO / sub / stereo chorus","Dual VCO / poly modulation","Dual VCO / state-variable filter","DCO / envelope PWM / chorus","Dual DCO / cross modulation","Seven-saw stack / virtual analog","Dual VCO / switchable filter","Four LA partials / structure","Monophonic acid / accent / slide","Three VCOs / ladder contour"
+        "C64-style pulse / triangle / sync","Three oscillators / ladder filter","Key-zoned PCM / two layers","DCO / sub / stereo chorus","Dual VCO / poly modulation","Dual VCO / state-variable filter","DCO / envelope PWM / chorus","Dual DCO / cross modulation","Seven-saw stack / virtual analog","Dual VCO / switchable filter","Four LA partials / structure","Monophonic acid / accent / slide","Three VCOs / ladder contour","Dual tables / harmonic warp","Parallel synth layers"
     };
     label(405,147,3,TEXT,engines[engine]);label(408,209,1,MUTED,families[engine]);
     if(!preview) {
@@ -406,6 +435,8 @@ static void instrument_preview(int engine,int preset,int row,int count,int bank)
             int x=417+63*i;rect(x,321,56,73,CELL);label(x+9,327,1,i==0?CORAL:TEXT,pad_abbreviation(preview->kit[0],i));
             hit_preview(x+4,358,47,26,preview->kit[0],drumnotes[i],preview->pad[0][i].decay,FAINT);
         }
+    } else if(modern_engine(engine)) {
+        layer_panel(preview,0,290);
     } else if(engine==VECTOR || engine==WAVE) {
         table_preview(engine,preview);
     } else if(engine==SAMPLE || engine==GRANULAR) {

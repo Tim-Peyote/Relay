@@ -397,7 +397,31 @@ static const Preset native_keys[]={
     {"Acid Saw Line",BASS303,70,44,0,40,85,8,38,82,0,ROLE_BASS},
     {"Hollow Acid",BASS303,70,42,0,36,85,8,44,65,1,ROLE_BASS},
     {"Three VCO Reed",MINID,58,50,0,53,81,20,71,16,0,ROLE_KEYS},
-    {"Octave Driver",MINID,80,54,0,33,83,14,47,38,1,ROLE_BASS}
+    {"Octave Driver",MINID,80,54,0,33,83,14,47,38,1,ROLE_BASS},
+    {"Undertow Reese",PRISM,78,36,0,45,75,11,55,22,0,ROLE_BASS},
+    {"Prism Rush",PRISM,66,84,1,51,84,20,87,16,1,ROLE_LEAD},
+    {"Hollow Current",PRISM,36,62,0,39,68,6,63,38,2,ROLE_BASS},
+    {"Porcelain Steps",PRISM,40,78,0,31,20,16,92,9,3,ROLE_PLUCK},
+    {"Polar Ribbon",PRISM,37,68,22,65,91,44,74,15,4,ROLE_PAD},
+    {"Folded Chrome",PRISM,62,28,2,43,78,13,86,24,5,ROLE_LEAD},
+    {"Rain Index",PRISM,29,80,0,39,12,32,93,6,6,ROLE_BELL},
+    {"Slow Meridian",PRISM,52,31,28,73,87,46,74,13,7,ROLE_TEXTURE},
+    {"Pressure Glass",PRISM,45,54,1,52,60,25,85,11,8,ROLE_KEYS},
+    {"Black Channel",PRISM,63,26,0,33,78,10,49,32,9,ROLE_BASS},
+    {"Signal Bloom",PRISM,61,46,15,73,92,49,79,9,10,ROLE_PAD},
+    {"Arc Driver",PRISM,72,52,0,37,77,12,89,21,11,ROLE_LEAD},
+    {"Felt and Wire",ALLOY,26,58,0,52,66,21,84,8,0,ROLE_KEYS},
+    {"Bronze Room",ALLOY,72,53,0,57,24,45,90,7,1,ROLE_BELL},
+    {"Glass Horizon",ALLOY,38,61,13,65,92,48,82,12,2,ROLE_PAD},
+    {"Rubber Alloy",ALLOY,79,33,0,32,72,8,56,30,3,ROLE_BASS},
+    {"Violet Tines",ALLOY,64,29,0,52,58,28,88,11,4,ROLE_KEYS},
+    {"Dry Marimba",ALLOY,42,68,0,28,12,11,90,6,5,ROLE_PLUCK},
+    {"Ember Reed",ALLOY,62,52,3,44,83,18,81,18,6,ROLE_LEAD},
+    {"Tidal Choir",ALLOY,67,41,21,72,93,50,73,15,7,ROLE_PAD},
+    {"Split Lantern",ALLOY,43,82,11,72,83,41,79,12,8,ROLE_TEXTURE},
+    {"Foundry Fifth",ALLOY,53,29,0,38,78,11,60,23,9,ROLE_BASS},
+    {"Night Mallet",ALLOY,50,31,0,34,32,22,86,8,10,ROLE_PLUCK},
+    {"Linen Strings",ALLOY,45,76,15,62,86,40,77,12,11,ROLE_PAD}
 };
 static const Preset *record_for(int id) {
     if(id>=NATIVE_FIRST) return &native_keys[id-NATIVE_FIRST];
@@ -456,6 +480,12 @@ static const uint8_t classic_trim[ENGINES][CLASSICS_PER_ENGINE]={
     [LADDER]={52,56,49,54},
 };
 int preset_trim(int id) {
+    static const uint8_t layer_trim[]={
+        59,64,55,64,62,64,63,61,64,55,63,59,
+        58,60,58,56,55,58,58,61,60,55,61,56
+    };
+    int first=preset_count()-(int)sizeof layer_trim;
+    if(id>=first && id<preset_count()) return layer_trim[id-first];
     if(id>=NATIVE_FIRST) return 52;
     if(id>=CLUB_FIRST) return id==CLUB_FIRST?43:53;
     if(id<ORIGINAL_COUNT) return factory_trim[id];
@@ -568,6 +598,7 @@ static void program_tines(Sound *s,int suitcase) {
 }
 
 #include "drum_presets.inc"
+#include "modern_presets.inc"
 
 void load_preset(Project *p,int id,int i) {
     const Preset *q=record_for(i);
@@ -784,7 +815,8 @@ void load_preset(Project *p,int id,int i) {
         memset(&s->osc[0],0,sizeof s->osc[0]);
         *o=(OscBank){.wave={1,1,2},.tune={24,24,variant?12:36},.fine={50,55,47},.level={90,73,42},.contour=variant?68:52,.pulse=48};
         p->keytrack[id]=variant?35:74;p->play[id].legato=1;p->play[id].glide=variant?16:27;
-    } else if(i>=NATIVE_FIRST) native_init_patch(p,id,q->variant,q->name);
+    } else if(modern_engine(q->engine)) program_layers(p,id,variant);
+    else if(i>=NATIVE_FIRST) native_init_patch(p,id,q->variant,q->name);
     else if(i>=CLUB_FIRST) {classic_dx(s,4+i-CLUB_FIRST);p->mono[id]=i==CLUB_FIRST;}
     if(preset_is_classic(i)) program_classic(p,id,(i-ORIGINAL_COUNT)%CLASSICS_PER_ENGINE);
     if(q->engine==KIT) {

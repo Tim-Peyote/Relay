@@ -97,6 +97,14 @@ int sounds_ok(const Project *p) {
             p->sample_opts[k].loop > 1 || p->sample_opts[k].reverse > 1)
             return 0;
         const Sound *s = &p->sound[k];
+        if(modern_engine(p->patch[k].type) && s->layers.tag==LAYER_TAG) {
+            const LayerSettings *m=&s->layers;
+            for(int j=0;j<2;j++)
+                if(m->mode[j]>3 || m->attack[j]>100 || m->decay[j]>100 || m->motion[j]>100) return 0;
+            if(m->detail_b>100 || m->cross>100) return 0;
+            for(int j=0;j<2;j++)
+                if(s->routes[j].source>ROUTE_PRESSURE || s->routes[j].target>=MOD_TARGETS || s->routes[j].amount>98) return 0;
+        }
         uint8_t test[156];
         memcpy(test, s->dx, 156);
         sanitize_dx(test);

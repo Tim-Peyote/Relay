@@ -640,7 +640,7 @@ static void inspector(const Meter *m) {
         } else
             for (int i = 0; i < 270; i++) {
                 float q = i * .065f, amp = 0;
-                if (p->type == VECTOR) {
+                if (table_engine(p->type) && (p->type!=ALLOY || song.sound[k].layers.mode[0]==3)) {
                     int frames = song.sound[k].osc[0].frames;
                     const int16_t *a, *b;
                     float frac;

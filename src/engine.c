@@ -17,6 +17,9 @@ typedef struct {
     float filter_mix[3], filter_delta[5], string_coeff, string_input, string_output;
     int timbre_ramp, mod_active, mod_wave;
     float mod_phase, mod_increment, mod_cutoff, mod_amp, mod_gain, mod_pole, target_gain, target_pole, velocity;
+    float layer_rise[2],layer_fall[2],layer_attack[2],layer_decay[2];
+    float layer_color[2],layer_step[2],layer_lfo_step,layer_detail[2],layer_cross,layer_blend,layer_filter,layer_filter_goal;
+    LayerSettings layers;
     float fm_previous, fm_envelope, fm_fall, fm_feedback, fm_offset, sub_mix, wave_bend;
     float tone_step,shape_step,pwm_phase, pwm_inc, tracking, osc_phase[3], osc_inc[3], ladder[4], contour, contour_decay;
     int model_chart,chart_wave[3],chart_mod_osc,chart_mod_filter,chart_eg_stage;
@@ -272,7 +275,7 @@ void reset_transport(void) {
     reset_mix();
     patch_samples();
     for (int k = 0; k < PATCHES; k++)
-        if(song.patch[k].type==VECTOR) vector_prepare(DECK,k,&song.sound[k]);
+        if(table_engine(song.patch[k].type)) vector_prepare(DECK,k,&song.sound[k]);
 }
 void engine_init(void) {
     init_sample_filter();
@@ -605,8 +608,13 @@ static void prepare_voice(Voice *v, int onset) {
        modulation and resonance keep the filter engaged at full travel. */
     float open_mix[3];
     int source_filter=v->type==DX || v->type==SAMPLE || v->type==GRANULAR ||
-        v->type==VECTOR || (v->type>=PCM_KEYS && v->type<=D50);
-    if(source_filter && cutoff>86 && !song.filter_mode[id] && !p->resonance && !m->cutoff && !m->velocity) {
+        table_engine(v->type) || (v->type>=PCM_KEYS && v->type<=D50);
+    int routed_filter=0;
+    if(modern_engine(v->type) && song.sound[id].layers.tag==LAYER_TAG) {
+        const LayerRoute *r=song.sound[id].routes;
+        for(int j=0;j<2;j++) if(r[j].source && r[j].target==MOD_FILTER && r[j].amount!=49) routed_filter=1;
+    }
+    if(source_filter && !routed_filter && cutoff>86 && !song.filter_mode[id] && !p->resonance && !m->cutoff && !m->velocity) {
         float open=(cutoff-86)/14.f;
         open_mix[0]=open*open*(3-2*open);open_mix[1]=1-open_mix[0];open_mix[2]=0;
         mix=open_mix;
@@ -661,7 +669,7 @@ static void prepare_voice(Voice *v, int onset) {
         }
     }
     if(v->beat_count) v->beat_step=rack_tempo()*v->beat_count/(60.*SR*(1<<song.play[id].beat_length));
-    if (v->type == VECTOR) {
+    if (table_engine(v->type)) {
         v->width_target=song.play[id].width*.01f;
         int decay=song.play[id].wt_decay;
         v->wt_fall=expf(-32.f/(SR*(.005f+.00025f*decay*decay)));
@@ -674,9 +682,28 @@ static void prepare_voice(Voice *v, int onset) {
             if(onset || cents!=v->wt_pitch_key[o]) {
                 v->wt_pitch_key[o]=cents;v->wt_ratio[o]=exp2f(cents/1200.f);
             }
+        }
+        for(int o=0;o<2;o++) {
             float hz=v->hz*v->bend_target*v->wt_ratio[o]*(1+.0085f*s->warp)*(o?1.012f:1);
+            if(modern_engine(v->type)) {
+                LayerSettings m=s->layers.tag==LAYER_TAG?s->layers:LAYER_DEFAULT;
+                if(v->type==PRISM && m.mode[o]==2) {
+                    float mod_ratio=o?2.f:v->wt_ratio[1]/v->wt_ratio[0];
+                    hz*=1+2*mod_ratio*(o?m.detail_b:s->warp)*.01f;
+                }
+            }
             if(onset || hz!=v->wt_hz[o]) {
                 v->wt_hz[o]=hz;v->wt_band[o]=bound((int)ceilf(log2f(hz*127.f/(SR*.39f))),0,6);
+            }
+        }
+        if(modern_engine(v->type)) {
+            v->layers=s->layers.tag==LAYER_TAG?s->layers:LAYER_DEFAULT;
+            v->layer_lfo_step=(.06f+.001f*s->lfo_rate*s->lfo_rate)*32/SR;
+            for(int j=0;j<2;j++) {
+                float a=v->layers.attack[j]*.01f,c=v->layers.decay[j]*.01f;
+                v->layer_attack[j]=1-expf(-1.f/(SR*(.0006f+1.6f*a*a*a)));
+                v->layer_decay[j]=expf(-1.f/(SR*(.009f+3.4f*c*c*c)));
+                if(onset) {v->layer_rise[j]=0;v->layer_fall[j]=1;}
             }
         }
         if (v->unison == s->unison && v->detune == s->detune) return;
@@ -833,7 +860,7 @@ static Voice *note_on(int t, int prog, Step step, int held) {
     if (v->type == DX) {
         dx_trigger(v->uid, song.sound[prog].dx, step.note, step.vel,rendered_frames);
     }
-    if (v->type == VECTOR) {
+    if (table_engine(v->type)) {
         for (int u = 0; u < 4; u++) {
             /* Keep the centre pair locked. The outer voices enter at
                independent phases so successive chords do not share a comb. */
@@ -1200,6 +1227,7 @@ static void sampler_frame(Voice *v,float *mid,float *side) {
     if(v->stereo_sample) {v->side_last+=coeff*(d-v->side_last);*side=(v->side_last+(d-v->side_last)*v->shape)*v->sample_side_gain;}
     v->head+=v->rate;
 }
+#include "modern_voice.inc"
 static float voice_sample(Voice *v) {
     if(v->timbre_ramp) {v->tone+=v->tone_step;v->shape+=v->shape_step;v->timbre_ramp--;}
     float side=0;v->side_output=0;
@@ -1241,6 +1269,7 @@ static float voice_sample(Voice *v) {
     case DX:
         x = dx_sample(v->uid,v->held>0,v->dx_bend);
         break;
+    case PRISM: case ALLOY: x=modern_frame(v,inc,&side);break;
     case VECTOR: {
         Sound *s = &song.sound[v->program];
         v->lfo += (.06f + s->lfo_rate * s->lfo_rate * .001f) / SR;
@@ -1443,6 +1472,10 @@ static float voice_sample(Voice *v) {
     }
     if(v->type==WAVE) v->wave_motion+=.04f*((v->mod_active?v->wave_target:0)-v->wave_motion);
     float pole=v->freq;
+    if(modern_engine(v->type)) {
+        v->layer_filter+=.09f*(v->layer_filter_goal-v->layer_filter);
+        pole=fminf(1.30f,pole*v->layer_filter);
+    }
     if(v->mod_active) {
         if((v->age&15)==1) {
             float p=v->mod_phase;

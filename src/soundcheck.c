@@ -804,6 +804,59 @@ static double band_amplitude(const float *pcm,int count,double hz) {
     }
     return hypot(re,im)/count;
 }
+static int modern_response_check(void) {
+    int ids[32];
+    for(int type=PRISM;type<=ALLOY;type++) {
+        int count=engine_presets(type,ids);
+        if(count!=12) return 0;
+        blank(&song);load_preset(&song,0,ids[0]);
+        Sound *s=&song.sound[0];
+        memset(s->routes,0,sizeof s->routes);
+        s->unison=1;s->sub=0;s->blend=0;s->layers.cross=0;
+        s->layers.motion[0]=50;s->layers.attack[0]=0;
+        song.patch[0].attack=0;song.patch[0].sustain=100;
+        song.patch[0].cutoff=100;song.patch[0].resonance=0;
+        song.patch[0].tone=90;song.modulation[0]=(VoiceMod){0};
+        song.expression[0].wheel_depth=0;
+        s->layers.mode[0]=type==PRISM?3:2;
+        if(type==PRISM) {
+            WaveBank *w=&s->osc[0];w->frames=1;
+            for(int i=0;i<WTSIZE;i++) {
+                double phase=i*6.28318530718/WTSIZE;
+                int16_t pcm=lround(13000*(sin(phase)+.75*sin(2*phase)));
+                memcpy(w->pcm[0][i],&pcm,2);
+            }
+        }
+        s->warp=0;
+        s->routes[0]=(LayerRoute){ROUTE_WHEEL,MOD_DETAIL_A,98};
+        char path[]="/tmp/relay-layer-XXXXXX";
+        int fd=mkstemp(path);
+        if(fd<0) return 0;
+        close(fd);
+        static Project copy;
+        int saved=write_file(path,&song) && read_file(path,&copy) &&
+                  !memcmp(s,&copy.sound[0],sizeof *s);
+        unlink(path);
+        if(!saved) return 0;
+        double partials[2][2];
+        for(int state=0;state<2;state++) {
+            reset_transport();reset_master_history();
+            midi_expression(0,MIDI_WHEEL,0,state?127:0);
+            midi_note(0,69,105);
+            render_channel(dry,16384);
+            partials[state][0]=band_amplitude(dry+4096,12288,440);
+            partials[state][1]=band_amplitude(dry+4096,12288,880);
+        }
+        midi_expression(0,MIDI_WHEEL,0,0);
+        printf("Layer response %s, H1/H2: %.5f/%.5f -> %.5f/%.5f\n",engines[type],
+               partials[0][0],partials[0][1],partials[1][0],partials[1][1]);
+        if(type==PRISM && !(partials[0][0]>8*partials[0][1] &&
+                            partials[1][1]>8*partials[1][0])) return 0;
+        if(type==ALLOY && !(partials[0][1]>3*partials[1][1] && partials[1][0]>.001)) return 0;
+    }
+    puts("PASS independent oscillator response, MIDI modulation and project recall.");
+    return 1;
+}
 static int chip_patch_check(void) {
     int ids[32],count=engine_presets(CHIP,ids),checked=0;
     for(int k=0;k<count;k++) {
@@ -1446,7 +1499,7 @@ int soundcheck(void) {
     if(!load_factory_sources()) return 0;
     blank(&song); engine_init();
     if(!oscillator_balance() || !vector_interval_check() || !transposition_check() || !template_auditions() || !sid_timing_check() || !chip_patch_check()) return 0;
-    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !native_response_check() || !articulation_checks() || !instrument_controls()) return 0;
+    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !native_response_check() || !modern_response_check() || !articulation_checks() || !instrument_controls()) return 0;
     for (int k = 0; k < KIT_COUNT; k++) {
         blank(&song); song.patch[0].type=KIT; song.kit[0]=k;
         for (int h = 0; h < 9; h++) {

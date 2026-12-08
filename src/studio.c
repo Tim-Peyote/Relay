@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 extern const int drumnotes[];
-const int engine_order[ENGINES]={ANALOG,LADDER,CHIP,FM,DX,WAVE,VECTOR,PLUCK,SAMPLE,GRANULAR,KIT,KICK,SNARE,HAT,PCM_KEYS,JUNO,PROPHET,OB_SIX,JUNO60,JX8P,JP8000,JUPITER,D50,BASS303,MINID};
+const int engine_order[ENGINES]={ANALOG,LADDER,CHIP,FM,DX,WAVE,VECTOR,PRISM,ALLOY,PLUCK,SAMPLE,GRANULAR,KIT,KICK,SNARE,HAT,PCM_KEYS,JUNO,PROPHET,OB_SIX,JUNO60,JX8P,JP8000,JUPITER,D50,BASS303,MINID};
 static const char *const groups[]={"Presets","Voices","Oscillators","Envelope","Filter","Modulation","Source"};
 int engine_selection(void) {
     if (ui.engine_cursor>=0 && ui.engine_cursor<ENGINES) return ui.engine_cursor;
@@ -28,6 +28,8 @@ static int group_for(Field f) {
     if(!strcmp(s,"Fine tune") && (ladder_model(song.patch[selected_patch()].type) || song.patch[selected_patch()].type==CHIP)) return 2;
     if(!strcmp(s,"Legato") || !strcmp(s,"Glide time")) return 1;
     if(!strcmp(s,"Bend range") || !strncmp(s,"Pressure ",sizeof("Pressure ")-1) || !strncmp(s,"Wheel ",6)) return 5;
+    if(!strncmp(s,"Route ",6) || strstr(s," motion") || !strcmp(s,"Cross modulation")) return 5;
+    if(strstr(s," bloom") || strstr(s," contour decay")) return 3;
     if(!strcmp(s,"WT envelope") || !strcmp(s,"WT env decay")) return 5;
     if(!strcmp(s,"Assign WAV") || !strcmp(s,"Clear layer") || !strcmp(s,"Velocity layer") ||
        !strcmp(s,"Velocity split") || !strcmp(s,"Choke group")) return song.patch[selected_patch()].type==KIT?2:6;
@@ -87,7 +89,7 @@ const char *studio_row(int r,char *buf,int cap) {
         if(g==2) {
             static const char *const sections[ENGINES]={
                 "Oscillator","FM operators","Wavetable","String","Kick voice","Snare voice","Hi-hat voice",
-                "Sample tone","FM operators","Oscillators","Drum voices","Grains","Oscillators","Oscillator mixer","PCM layers","DCO / filter","Oscillator mixer","SEM oscillators","DCO / chorus","DCO / cross mod","Virtual oscillators","VCO / sync","LA partials","Bass circuit","Oscillator mixer"
+                "Sample tone","FM operators","Oscillators","Drum voices","Grains","Oscillators","Oscillator mixer","PCM layers","DCO / filter","Oscillator mixer","SEM oscillators","DCO / chorus","DCO / cross mod","Virtual oscillators","VCO / sync","LA partials","Bass circuit","Oscillator mixer","Table oscillators","Layer engines"
             };
             return sections[engine];
         }
@@ -165,7 +167,7 @@ int studio_knobs(Knob *out) {
             int type=song.patch[patch].type;
             int source=((type==SAMPLE || type==GRANULAR) && song.sample_edit[patch].stereo)?sample_file_index(&song.patch[patch]):-1;
             int stereo=aux || ui.page==MASTER || (source>=0 && samples[source].side) ||
-                (type==VECTOR && song.sound[patch].unison>1 && song.play[patch].width);
+                (table_engine(type) && (song.sound[patch].unison>1 || type==ALLOY) && song.play[patch].width);
             if(type==KIT || (type==SAMPLE && song.play[patch].keymap && song.sample_edit[patch].stereo))
                 for(int z=0;!stereo && z<SAMPLE_ZONES;z++) for(int l=0;l<2;l++) {
                     int asset=sample_by_name(song.play[patch].zone[z].wav[l]);
@@ -462,7 +464,7 @@ static void browse_instrument(int k) {
                 SDL_LockAudioDevice(device);
                 if(!ready) {notice(error);return;}
                 stop_factory_cue();ui.cue_started=0;user_apply(&song,id);
-                if(engine==VECTOR) vector_prepare(deck_id(),id,&song.sound[id]);
+                if(table_engine(engine)) vector_prepare(deck_id(),id,&song.sound[id]);
                 patch_samples();ui.dirty=1;open_editor();audition_patch(ui.track,id,instrument_key(engine));
             }
             if(k!=B) return;
@@ -496,7 +498,7 @@ static void browse_instrument(int k) {
     if(k==A) {
         ui.cue_started=0;stop_factory_cue();
         load_preset(&song,id,ids[row]);
-        if(engine==VECTOR) vector_prepare(deck_id(),id,&song.sound[id]);
+        if(table_engine(engine)) vector_prepare(deck_id(),id,&song.sound[id]);
         patch_samples();ui.dirty=1;open_editor();
         audition_patch(ui.track,id,instrument_key(engine));
         notice(preset_name(ids[row]));
