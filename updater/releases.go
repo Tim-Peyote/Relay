@@ -65,6 +65,17 @@ type offer struct {
 	asset asset
 }
 
+func assetName(v version, platform string) string {
+	if v.alpha == 100000 {
+		return fmt.Sprintf("Relay-build-%03d-%s", v.number, suffixes[platform])
+	}
+	return fmt.Sprintf("Relay-%03d-alpha%d-%s", v.number, v.alpha, suffixes[platform])
+}
+
+type httpStatus int
+
+func (s httpStatus) Error() string { return fmt.Sprintf("GitHub HTTP %d", int(s)) }
+
 func selectRelease(rows []release, current, platform string) (offer, error) {
 	cur, ok := parseTag(current)
 	suffix := suffixes[platform]
@@ -78,10 +89,7 @@ func selectRelease(rows []release, current, platform string) (offer, error) {
 		if !ok || r.Draft || !v.newer(best) || r.Prerelease != (v.alpha != 100000) || (cur.alpha == 100000 && r.Prerelease) {
 			continue
 		}
-		name := fmt.Sprintf("Relay-build-%03d-%s", v.number, suffix)
-		if r.Prerelease {
-			name = fmt.Sprintf("Relay-%03d-alpha%d-%s", v.number, v.alpha, suffix)
-		}
+		name := assetName(v, platform)
 		for _, a := range r.Assets {
 			if a.Name != name {
 				continue
@@ -125,7 +133,7 @@ func get(ctx context.Context, c *http.Client, addr string) (io.ReadCloser, error
 	}
 	if res.StatusCode != 200 {
 		res.Body.Close()
-		return nil, fmt.Errorf("GitHub HTTP %d", res.StatusCode)
+		return nil, httpStatus(res.StatusCode)
 	}
 	return res.Body, nil
 }
@@ -135,6 +143,9 @@ func latest(ctx context.Context, c *http.Client, current, platform string) (offe
 	bestVersion, _ := parseTag(current)
 	for page := 1; page <= 10; page++ {
 		body, err := get(ctx, c, fmt.Sprintf("%s&page=%d", addr, page))
+		if err == httpStatus(http.StatusForbidden) || err == httpStatus(http.StatusTooManyRequests) {
+			return webOffer(ctx, c, current, platform)
+		}
 		if err != nil {
 			return offer{}, err
 		}
