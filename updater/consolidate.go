@@ -120,6 +120,32 @@ func removeRetiredContent() error {
 		return err
 	}
 	return removeFactoryFiles(filepath.Join("factory", "demos"), map[string][]string{
+		"redline-ritual.rly": {
+			"276204c35001adf70f581d9e79ed7b66463eb34243c91d67a598a075f091c66c",
+			"9b337d279fbe1f69ff260ce9a0dcc0f8f1e067032c47f825dbcfc1a21bf8649e",
+			"9d6da03e04aa553f09dda7f1e35abbbcf81ea62dedaab0037f1296cf2f686b1f",
+			"a06ad1b97ef4b1aee11123e2d672d09670f7efe053587833946c3f0b13c74853",
+			"bd8c553aa21444cd2076795b3c45cbc37a1c9ae8efb8bb027a0e72509c36e6a6",
+			"e4caedc5708950ad103f3897ceb219a9f1faaf7d7dcd506e911791a89ba68eaf",
+			"fd61b1e32bd073302c35ee7120c1377cf4d1ad0cc46483a2192da701f9fe1a0e",
+		},
+		"last-lift.rly": {
+			"1743a590571bc63acfff3bf97e92b5ae17fecff232cd836b1b1925a64591d43b",
+			"77e6a6a27e7c121c1039edbe23432e86807ab8adbf14938b7643aa9bf67c49e0",
+			"ac8b085fc6bf993d71cf0a900f3755252ce4bdc2fd5ea9e253a43cececb8fae4",
+			"c962e6beb6e9d7f531d34ad9836f38f8cccb63406eeb2e30bb42a3da86e750e5",
+			"f11f79aa20609063751c0cb47aeb486052cec98e1df24e527e6e95f0d616d3d2",
+			"f4a3d3116dc370b690d780fbbe350838694e7152b35e3ee4c2cdc3095574719c",
+		},
+		"full-beam.rly": {
+			"193cc2d365662a1d3f0d6539ac206d30a4eb0fef7c0e996c3b933a4a25ba8e0b",
+			"426d1d66f33ee292a39bc9e62ab92ac50bf35150958d0741e8afdb981fcc1392",
+			"8893617b1787a48d8f11487b52f6473d687942be019fa9b121daf4ba008390c5",
+			"bcd3648ed6113a1b2295ddae639c692e311aa68fce03625d5876af70a4683c7d",
+		},
+		"shed-skin.rly": {
+			"3fef0ed4f3560d704c8fb8a2a59690f608076ffbaeb027d03645aa9ccbd69769",
+		},
 		"afterimage-fm.rly": {
 			"adb2a7dedcfc4ea41185bbdf1d6a7954fa5523ab82b6c8ac50c56d598f106ed3",
 			"cdb93c4afa0d804ad8f6bde71d10d42e2c69df4b5ed76eda4290e749cea0a273",
