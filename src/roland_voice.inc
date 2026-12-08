@@ -126,10 +126,10 @@ static float jupiter_oscillators(NativeVoice *v,float bend,float lfo,float conto
     *step=d1;
     return v->mix[0]*a+v->mix[1]*b;
 }
-static void partial_envelope(PartialEnvelope *e,const uint8_t *times,const uint8_t *levels) {
+static void partial_envelope(PartialEnvelope *e,const uint8_t *times,const uint8_t *levels,float time_scale) {
     for(int s=0;s<5;s++) {
-        float sec=.002f*exp2f(clip(times[s],0,100)*.128f);
-        e->slope[s]=1-expf(-5.f/(SR*sec));e->target[s]=clip(levels[s]/100.f,0,1);
+        float sec=.002f*time_scale*exp2f(clip(times[s],0,100)*.128f);
+        e->slope[s]=1-expf(-5.f/(SR*sec));e->target[s]=s==4?(levels[s]!=0):clip(levels[s]/100.f,0,1);
     }
 }
 static float partial_step(PartialEnvelope *e,int gate) {
@@ -151,7 +151,8 @@ static void prepare_la(NativeVoice *v,const uint8_t *d,int key,float velocity) {
         const NativePCM *wave=v->partial[i].wave;
         if(wave) v->partial[i].rate=wave->rate/(float)SR*exp2f((pitch-wave->root-wave->fine)/12.f);
         v->partial[i].inc=440.f/SR*exp2f((pitch-69)/12.f);
-        v->partial[i].saw=!!r[6];v->partial[i].pulse=.03f+.47f*clip(r[8]/100.f,0,1);
+        v->partial[i].saw=!!r[6];float width=r[8]*.01f+((int)r[9]-7)*(.055f*(velocity-.5f));
+        v->partial[i].pulse=clip(width,.02f,.98f);
         float balance=common[47]/100.f;
         float amp=.65f*(common[46]&(1<<(i&1))?1:0)*clip(r[35]/100.f,0,1);
         int mode=d[402];
@@ -163,11 +164,13 @@ static void prepare_la(NativeVoice *v,const uint8_t *d,int key,float velocity) {
         }
         amp*=clip(d[416]*.01f,0,1);
         v->partial[i].amp=amp*(i%2?balance:1-balance)*clip(1+(velocity-1)*((int)r[36]-50)/50.f,0,2);
-        v->partial[i].cut=clip(r[13]*.01f,0,1);
-        v->partial[i].depth=clip(r[18]*.01f,0,1);
+        float octaves=(key-60)/12.f;
+        float follow=tracking[r[15]<=14?r[15]:3];
+        v->partial[i].cut=r[13]*.01f+follow*octaves/8.7f;
+        v->partial[i].depth=clip(r[18]*.01f,0,1)*(1-(1-velocity)*clip(r[19]*.01f,0,1));
         v->partial[i].res=1.6f-1.48f*clip(r[14]/30.f,0,1);
-        partial_envelope(&v->partial[i].filter_eg,r+22,r+27);
-        partial_envelope(&v->partial[i].amp_eg,r+39,r+44);
+        partial_envelope(&v->partial[i].filter_eg,r+22,r+27,exp2f(-octaves*clip(r[21],0,4)*.125f));
+        partial_envelope(&v->partial[i].amp_eg,r+39,r+44,exp2f(-octaves*clip(r[50],0,4)*.125f));
     }
 }
 static float la_frame(NativeVoice *v,float bend,int gate) {
@@ -177,7 +180,17 @@ static float la_frame(NativeVoice *v,float bend,int gate) {
         for(int j=0;j<2;j++) {
             int i=t*2+j;if(!v->partial[i].amp) continue;
             float inc=clip(v->partial[i].inc*bend,.00001f,.45f);
-            float wave=v->partial[i].wave?native_pcm_read(v->partial[i].wave,&v->partial[i].cursor,v->partial[i].rate*bend):osc(v->partial[i].phase,inc,v->partial[i].pulse,v->partial[i].saw?1:2);
+            float wave;
+            if(v->partial[i].wave) wave=native_pcm_read(v->partial[i].wave,&v->partial[i].cursor,v->partial[i].rate*bend);
+            else {
+                float phase=v->partial[i].phase,width=v->partial[i].pulse;
+                if(v->partial[i].saw) {
+                    /* Two ramp resets one pulse-width apart. At 50 percent
+                       the fundamental cancels and the partial sounds an octave up. */
+                    float shifted=phase-width;if(shifted<0) shifted+=1;
+                    wave=.72f*(osc(phase,inc,.5f,1)+osc(shifted,inc,.5f,1));
+                } else wave=osc(phase,inc,width,2)-(2*width-1);
+            }
             v->partial[i].phase=tick(v->partial[i].phase,inc);
             if(!v->partial[i].wave) {
                 float fe=partial_step(&v->partial[i].filter_eg,gate);

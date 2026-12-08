@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.17)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.18)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -20,7 +20,7 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 
 ## Play the demo projects
 
-Open **Projects → Demos**, choose a title and press START. Each factory set has eight editable sections. Select a scene to inspect its drum fills, note lengths and chord voicings. Local arrangements saved as .rly files in `projects/demos/` appear first in the same chooser. Save from **Project** to keep an editable copy. Each factory set has its own master EQ and stereo bus compressor. Open **Sends** to hear how the echo and reverb returns fit the arrangement. **New project → Empty Session** opens a blank set. **My templates** holds your saved setups. [Listen to four bars from each demo](../preview/demo-reel.wav)
+Open **Projects → Demos**, choose a title and press START. Each factory set has eight editable sections. Select a scene to inspect its drum fills, note lengths and chord voicings. In Afterimage FM the Prophet lead opens with playing strength. In Glass Canopy the LA bell answers the break over a three-voice Reese bass. Local arrangements saved as .rly files in `projects/demos/` appear first in the same chooser. Save from **Project** to keep an editable copy. Each factory set has its own master EQ and stereo bus compressor. Open **Sends** to hear how the echo and reverb returns fit the arrangement. **New project → Empty Session** opens a blank set. **My templates** holds your saved setups. [Listen to four bars from each demo](../preview/demo-reel.wav)
 
 | Project | Tempo | Inside the session |
 | --- | ---: | --- |
@@ -117,7 +117,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.17/Relay-021-alpha17-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.18/Relay-021-alpha18-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

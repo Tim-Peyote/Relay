@@ -447,6 +447,10 @@ static void prepare_voice(Voice *v, int onset) {
     }
     if(v->type>=PCM_KEYS && v->type<=D50 && v->type==p->type) {
         native_prepare(&v->native,&song,id,v->key,v->velocity,onset,v->seed);
+        if(onset && v->native.chorus) {
+            double cycles=(double)rendered_frames*(v->native.chorus==1?.47:.81)/SR;
+            v->native.chorus_phase=(float)(cycles-floor(cycles));
+        }
         if(onset && (v->type==JUNO || v->type==JUNO60 || v->type==JX8P || v->type==JP8000 || (v->type==PCM_KEYS && v->native.drum_pan))) v->stereo_sample=1;
         if(onset && (v->type==JUNO || v->type==JUNO60 || v->type==JX8P || v->type==JP8000)) memset(native_chorus[v->uid%(TRACKS*POLY)],0,sizeof native_chorus[0]);
     }
@@ -590,9 +594,23 @@ static void prepare_voice(Voice *v, int onset) {
     if(onset || !v->mod_active) v->mod_gain=v->mod_pole=v->target_gain=v->target_pole=1.f;
     static const float direct[3]={1,0,0};
     const float *mix = filter_mix[song.filter_mode[id]];
-    if(ladder_model(v->type) && song.articulation[id].acid_wave && !song.filter_mode[id]) mix=direct;
+    /* Its cutoff and resonance already drive the four-pole ladder in trio().
+       Keep the post filter available for explicit modulation and other modes. */
+    if(ladder_model(v->type) && !song.filter_mode[id] &&
+       (song.articulation[id].acid_wave || !m->cutoff)) mix=direct;
     if(p->type==KIT && song.kit[id] && !song.filter_mode[id] && cutoff==100 && !p->resonance &&
        !m->cutoff && !m->velocity) mix=direct;
+    /* The patch filter is an optional stage after a native voice or recording.
+       Crossfade its last octave to dry when the panel is neutral. Filter
+       modulation and resonance keep the filter engaged at full travel. */
+    float open_mix[3];
+    int source_filter=v->type==DX || v->type==SAMPLE || v->type==GRANULAR ||
+        v->type==VECTOR || (v->type>=PCM_KEYS && v->type<=D50);
+    if(source_filter && cutoff>86 && !song.filter_mode[id] && !p->resonance && !m->cutoff && !m->velocity) {
+        float open=(cutoff-86)/14.f;
+        open_mix[0]=open*open*(3-2*open);open_mix[1]=1-open_mix[0];open_mix[2]=0;
+        mix=open_mix;
+    }
     float freq = cutoff_freq[cutoff], damp = 1.5f - p->resonance * .012f;
     freq*=1.f-m->velocity*.0095f*(1.f-v->velocity);
     if (onset) {
@@ -817,8 +835,10 @@ static Voice *note_on(int t, int prog, Step step, int held) {
     }
     if (v->type == VECTOR) {
         for (int u = 0; u < 4; u++) {
-            v->ph[0][u] = u * .19f;
-            v->ph[1][u] = u * .17f;
+            /* Keep the centre pair locked. The outer voices enter at
+               independent phases so successive chords do not share a comb. */
+            v->ph[0][u]=u?.5f+.5f*bipolar(&v->seed):0;
+            v->ph[1][u]=u?.5f+.5f*bipolar(&v->seed):0;
         }
     }
     if(p->type==KIT && zone>=0) v->choke=play->zone[zone].choke;
@@ -1032,10 +1052,12 @@ static float trio(Voice *v) {
         case 1: y=2*phase-1-blep(phase,inc); break;
         case 2: {
             int width=sid && art->sid_pulse[j]?art->sid_pulse[j]:o->pulse;
-            float pulse=acid?.50f:fminf(.98f,fmaxf(.02f,trio_pulse_width(width)+pwm));
+            /* The comparator threshold changes the bass-register pulse width.
+               Follow instantaneous pitch through a slide. */
+            float pulse=acid?.45f+.29f/(1+inc*(SR/115.f)):fminf(.98f,fmaxf(.02f,trio_pulse_width(width)+pwm));
             float edge=phase-pulse; if(edge<0) edge++;
             y=(phase<pulse?1.f:-1.f)+blep(phase,inc)-blep(edge,inc);
-            if(sid) y-=2*pulse-1;
+            if(sid || acid) y-=2*pulse-1;
             break;
         }
         default:

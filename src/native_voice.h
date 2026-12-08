@@ -11,7 +11,7 @@ typedef struct {
     struct {float level, slope[4],target[4];int stage;} vda[2],vdf[2];
     float drum_pan,jupiter_mod;int pcm_hold;
     float layer_base[2],layer_depth[2],filter_increment,res_phase,chorus_level,bass_gain,treble_gain,bass_state,treble_state;
-    float layer_level[2],layer_cut[2],layer_state[2],smooth_pole,chorus_phase,subphase;
+    float layer_level[2],layer_cut[2],layer_state[2],smooth_pole,chorus_phase,chorus_lp,jp_norm[2],subphase;
     int mask[2],source[2],offset[2],period[2],length[2],delay[2];
     int type,amp_stage,filter_stage,chorus,flags,ring_pos;
     float stack_phase[7], stack_spread[7], stack_mix, feedback, memory;

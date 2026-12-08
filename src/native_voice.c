@@ -106,13 +106,22 @@ void native_prepare(NativeVoice *v,const Project *p,int id,int key,float velocit
     if(memcmp(p->sound[id].osc[0].native.tag,"RBN1",4)) d=type==PCM_KEYS?initial_pcm:(type==JUNO || type==JUNO60)?initial_j:type==OB_SIX?initial_ob:initial_p;
     int juno=type==JUNO || type==JUNO60;
     v->type=type;
-    if(start) {v->noise_state=seed|1;v->phase[1]=type==PROPHET?(seed&65535)/65536.f:0;}
+    if(start) {
+        v->noise_state=seed|1;
+        if(juno || type==JX8P || type==JUPITER || type==PROPHET || type==OB_SIX) {
+            /* The envelope opens on oscillators already in flight. A divided
+               sub must agree with the fundamental at the instant of key-on. */
+            v->phase[0]=(seed>>8)/16777216.f;
+            v->subphase=.5f*(v->phase[0]+(seed&128u ? 1.f : 0.f));
+            v->phase[1]=juno?v->subphase:((seed*1664525u+1013904223u)>>8)/16777216.f;
+        }
+    }
     if(type==PCM_KEYS) {prepare_pcm(v,d,key,velocity,start);return;}
     float hz=440.f*exp2f((key-69)/12.f);
     static const uint8_t init_jx[59]={[11]=32,[12]=32,[13]=64,[16]=32,[17]=32,[19]=64,[20]=64,[28]=113,[34]=105,[41]=120,[54]=117};
     static const uint8_t init_jp[239]={[25]=64,[27]=64,[31]=57,[32]=86,[35]=25,[36]=50,[39]=2,[40]=1,[41]=107,[44]=64,[46]=64,[51]=119,[52]=64,[56]=119,[59]=64,[60]=64,[73]=2};
     static const uint8_t init_jup[61]={[16]=2,[17]=1,[18]=128,[19]=128,[20]=1,[23]=225,[28]=220,[31]=220,[35]=220,[48]=1};
-    static const uint8_t init_la[448]={[0]=24,[1]=50,[2]=11,[6]=1,[8]=50,[13]=92,[35]=98,[36]=50,[44]=100,[45]=100,[46]=100,[47]=100,[174]=1,[406]=24,[407]=24,[408]=50,[409]=50,[416]=100,[417]=50};
+    static const uint8_t init_la[448]={[0]=24,[1]=50,[2]=11,[6]=1,[8]=22,[9]=7,[15]=3,[13]=92,[35]=98,[36]=50,[44]=100,[45]=100,[46]=100,[47]=100,[174]=1,[406]=24,[407]=24,[408]=50,[409]=50,[416]=100,[417]=50};
     if(type>=JX8P && memcmp(p->sound[id].osc[0].native.tag,"RBN1",4))
         d=type==JP8000?init_jp:type==JX8P?init_jx:type==JUPITER?init_jup:init_la;
     if(type==JP8000) {prepare_jp(v,d,hz,key,start,seed);return;}
@@ -276,11 +285,12 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
     v->phase[0]=tick(p,d);v->noise_state=v->noise_state*1664525u+1013904223u;
     x+=v->noise*((v->noise_state>>8)*(2.f/16777216)-1);
     v->highpass+=v->highpass_rate*(x-v->highpass);x-=v->highpass;
+    if(v->type==PROPHET && v->drive>1) fe*=.64f+.36f*fe;
     float dial=clip(v->cutoff+.65f*v->filter_env*fe+v->key_track+.28f*v->filter_lfo*lfo+pole_mod,0,1);
     /* Smooth control changes. Recompute the exponential only at control rate. */
     if((v->ring_pos&15)==0) {
         v->filter_increment=32*exp2f(dial*8.9f)/SR;
-        v->smooth_pole=1-expf(-6.2831853f*v->filter_increment);
+        if(v->type==JUNO || v->type==JX8P) v->smooth_pole=1-expf(-6.2831853f*v->filter_increment);
     }
     if(v->type==OB_SIX) {
         if((v->ring_pos&15)==0) {v->filter_g=tanf(3.14159265f*(32*exp2f(dial*8.9f))/SR);v->filter_q=1.5f-1.42f*v->res;}
@@ -293,7 +303,25 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         return output*env*v->level;
     }
     float input;
-    if(v->type==JUPITER || v->type==JUNO60) {
+    if(v->type==JP8000) {
+        /* Use the actual low, band or high output at both stages. Subtracting
+           a four-pole lowpass from dry produces only a first-order low cut. */
+        if(!(v->ring_pos&15)) {
+            v->filter_g=tanf(3.14159265f*v->filter_increment);
+            v->filter_q=1.414214f-1.25f*v->res;
+            v->jp_norm[0]=1/(1+v->filter_g*(v->filter_g+v->filter_q));
+            v->jp_norm[1]=1/(1+v->filter_g*(v->filter_g+1.414214f));
+        }
+        input=x;
+        for(int stage=0;stage<=v->slope;stage++) {
+            float *state=v->state+2*stage;
+            float k=stage?1.414214f:v->filter_q,g=v->filter_g;
+            float bp=(state[0]+g*(input-state[1]))*v->jp_norm[stage];
+            float lp=state[1]+g*bp,hp=input-k*bp-lp;
+            state[0]=2*bp-state[0];state[1]=2*lp-state[1];
+            input=v->filter_select==0?hp:v->filter_select==1?1.414214f*bp:lp;
+        }
+    } else if(v->type==JUPITER || v->type==JUNO60 || v->type==PROPHET) {
         /* Solve feedback through all four trapezoidal stages at this sample.
            The 12 dB switch takes the output after stage two. */
         if(!(v->ring_pos&15)) {
@@ -302,6 +330,12 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         }
         float g=v->filter_g,g2=g*g,k=3.82f*v->res;
         float mem=(1-g)*(v->state[3]+g*v->state[2]+g2*v->state[1]+g2*g*v->state[0]);
+        if(v->type==PROPHET) {
+            float color=v->drive;
+            x=x*(1+.18f*color)/(1+.42f*color*fabsf(x));
+            k=(color>1?3.92f:3.74f)*v->res;
+            mem/=1+.26f*color*fabsf(mem);
+        }
         float z=(x-k*mem)/(1+k*g2*g2),low2=0;
         for(int j=0;j<4;j++) {
             float dv=g*(z-v->state[j]);z=v->state[j]+dv;v->state[j]=z+dv;
@@ -314,10 +348,6 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         input/=1+.18f*fabsf(input)*(v->type==JUNO?1:v->drive);
         for(int j=0;j<4;j++) {v->state[j]+=g*(input-v->state[j]);input=v->state[j];}
     }
-    if(v->type==JP8000) {
-        float low=v->state[v->slope?3:1];
-        input=v->filter_select==0?x-low:v->filter_select==1?v->state[0]-low:low;
-    }
     if((v->type==PROPHET || v->type==JUNO || v->type==JUNO60) && v->res>.90f) {
         /* Self-oscillation is playable even with the oscillator mixer closed. */
         v->res_phase=tick(v->res_phase,v->filter_increment);
@@ -329,11 +359,18 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         y+=v->bass_gain*v->bass_state+v->treble_gain*(y-v->treble_state);
     }
     if((v->type==JUNO || v->type==JUNO60 || v->type==JX8P || v->type==JP8000) && v->chorus) {
-        line[v->ring_pos]=y;
+        /* Band-limit the bucket-brigade path only. The dry attack reaches
+           both outputs immediately while the delayed image keeps moving. */
+        float wet_input=y;
+        if(v->type!=JP8000) {
+            v->chorus_lp+=.52f*(y-v->chorus_lp);
+            wet_input=v->chorus_lp;
+        }
+        line[v->ring_pos]=wet_input;
         float m=1-4*fabsf(v->chorus_phase-.5f);
         v->chorus_phase=tick(v->chorus_phase,(v->chorus==1?.47f:.81f)/SR);
-        float left=delay_tap(line,v->ring_pos,177+48*m),right=delay_tap(line,v->ring_pos,177-48*m);
-        float wet=v->type==JP8000?.32f*v->chorus_level:.21f;
+        float left=delay_tap(line,v->ring_pos,177+(v->chorus==1?59:82)*m),right=delay_tap(line,v->ring_pos,177-(v->chorus==1?59:82)*m);
+        float wet=v->type==JP8000?.32f*v->chorus_level:.29f;
         y=(1-1.19f*wet)*y+wet*(left+right);*side=wet*(left-right);
     }
     v->ring_pos=(v->ring_pos+1)&511;

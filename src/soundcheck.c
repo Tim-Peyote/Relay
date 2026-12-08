@@ -1,5 +1,6 @@
 #include "studio.h"
 #include "sample_filter.h"
+#include "native_voice.h"
 #include "library.h"
 #include "dynamics.h"
 #include "factory_cues.h"
@@ -838,6 +839,42 @@ static int chip_patch_check(void) {
            1000.*total/(256.*frequency),1000.*worst/frequency,late);
     return 1;
 }
+static double partial_level(int note,int harmonic) {
+    NativeVoice voice={0};
+    float line[512]={0};
+    native_prepare(&voice,&song,0,note,.85f,1,12345);
+    double hz=440*exp2((note-69)/12.)*harmonic;
+    for(int i=0;i<SR/4;i++) {
+        float side=0;
+        dry[i]=native_sample(&voice,1,1,&side,line);
+    }
+    return band_amplitude(dry+SR/8,SR/8,hz);
+}
+static int native_response_check(void) {
+    blank(&song);song.patch[0].type=JP8000;
+    uint8_t *d=song.sound[0].osc[0].native.data;
+    memset(d,0,1024);memcpy(song.sound[0].osc[0].native.tag,"RBN1",4);
+    d[30]=5;d[25]=d[27]=d[44]=d[46]=d[52]=d[59]=d[60]=64;
+    d[35]=25;d[36]=50;d[41]=64;d[51]=d[56]=127;d[73]=2;
+    for(int mode=0;mode<=2;mode+=2) {
+        d[39]=mode;double ratio[2];
+        for(int steep=0;steep<=1;steep++) {
+            d[40]=steep;
+            double bass=partial_level(40,1),treble=partial_level(93,1);
+            ratio[steep]=mode==0?treble/bass:bass/treble;
+        }
+        if(!(ratio[1]>3*ratio[0] && ratio[0]>2)) return 0;
+    }
+    song.patch[0].type=D50;memset(d,0,1024);
+    d[0]=24;d[1]=50;d[2]=11;d[6]=1;d[8]=50;d[9]=7;d[13]=100;d[15]=3;
+    d[35]=100;d[36]=50;d[44]=d[45]=d[46]=d[47]=100;d[174]=1;
+    d[406]=d[407]=24;d[408]=d[409]=50;d[416]=100;d[417]=50;
+    double fundamental=partial_level(69,1),octave=partial_level(69,2);
+    d[8]=20;double shifted=partial_level(69,1);
+    if(!(octave>.01 && shifted>.01 && octave>20*fundamental && shifted>20*fundamental)) return 0;
+    puts("PASS JP high/low slopes and LA octave at half pulse width.");
+    return 1;
+}
 static int articulation_checks(void) {
     blank(&song);load_preset(&song,0,preset_by_name("Pocket pulse"));
     Articulation *art=&song.articulation[0];
@@ -850,7 +887,7 @@ static int articulation_checks(void) {
         if(expected<.0001 || expected<4*band_amplitude(window,3072,frequencies[(step+1)%3])) return 0;
     }
     if(!make_demo(&song,0) || song.patch[2].type!=BASS303 ||
-       song.articulation[2].acid_wave!=1 || !song.play[2].legato) return 0;
+       song.articulation[2].acid_wave!=2 || !song.articulation[TRACKS].acid_wave || !song.play[2].legato) return 0;
     for(int change=0;change<=1;change++) {
         blank(&song);load_preset(&song,0,preset_by_name("Dry acid"));
         song.articulation[0].acid_accent=change?100:0;
@@ -1039,6 +1076,28 @@ static int template_auditions(void) {
 }
 /* Play the full arrangements through the same project loader and transport as
    the handheld. Record four bars from each final section for the release reel. */
+typedef struct {
+    unsigned bins[256], blocks, late;
+    double ms_per_tick, worst;
+} RenderTimes;
+static void timed_render(RenderTimes *times,int frames) {
+    Uint64 begin=SDL_GetPerformanceCounter();
+    render(block,frames);
+    if(frames!=512) return;
+    double ms=(SDL_GetPerformanceCounter()-begin)*times->ms_per_tick;
+    times->bins[bound((int)ceil(ms*8),0,255)]++;
+    times->blocks++;times->worst=fmax(times->worst,ms);
+    if(ms>512000./SR) times->late++;
+}
+static void report_render_times(const RenderTimes *times) {
+    unsigned total=0;int bin=0;
+    for(;bin<255;bin++) {
+        total+=times->bins[bin];
+        if(total>=.99*times->blocks) break;
+    }
+    printf("DSP %s: p99 %.3f ms, worst %.3f ms, over deadline %u/%u at 512 frames\n",
+           song.name,bin/8.,times->worst,times->late,times->blocks);
+}
 int demo_check(int full) {
     blank(&song);engine_init();
     if(!full && !record_start()) return 0;
@@ -1061,6 +1120,7 @@ int demo_check(int full) {
            first and second halves of the chorus. Compare each to that mix. */
         int split=lround(bar*(before+2)),tap=-1,frames[2]={0};
         double bus_energy[2]={0},full_energy[2]={0};
+        RenderTimes times={.ms_per_tick=1000./SDL_GetPerformanceFrequency()};
         if(full && !record_start()) {ok=0;break;}
         transport();
         for(int frame=0;ok && frame<end;) {
@@ -1071,7 +1131,7 @@ int demo_check(int full) {
                 if(tap>=0 && !resample_begin(TRACKS+1+tap,deck_id())) {ok=0;break;}
             }
             int boundary=frame<first?first:frame<split?split:frame<last?last:end;
-            int n=bound(boundary-frame,1,512);render(block,n);
+            int n=bound(boundary-frame,1,512);timed_render(&times,n);
             if(tap>=0) {
                 frames[tap]+=n;
                 for(int j=0;j<2*n;j++) full_energy[tap]+=(double)block[j]*block[j];
@@ -1107,6 +1167,7 @@ int demo_check(int full) {
         if(sections!=expected || peak>.999 || peak<.08 || bass_reduction>.985 || bass_reduction<.10) ok=0;
         printf("DEMO %s / %d BPM / %d bars / scenes %02x / peak %.2f dBFS / %s\n",
                song.name,song.bpm,total,sections,20*log10(fmax(peak,.00001)),ok?"PASS":"FAIL");
+        report_render_times(&times);
         if(full && strncmp(record_stop(),"recordings/",11)) ok=0;
         reset_transport();
     }
@@ -1129,9 +1190,10 @@ int render_local_demos(void) {
         if(!record_start()) {ok=0;break;}
         transport();
         double peak=0,power=0;
+        RenderTimes times={.ms_per_tick=1000./SDL_GetPerformanceFrequency()};
         for(int64_t frame=0;frame<end && ok;) {
             int n=(int)fmin(512,end-frame);
-            render(block,n);
+            timed_render(&times,n);
             for(int i=0;i<2*n;i++) {
                 double x=block[i];
                 if(!isfinite(x)) {ok=0;break;}
@@ -1140,6 +1202,7 @@ int render_local_demos(void) {
             capture_block(block,n);frame+=n;
         }
         const char *path=record_stop();
+        report_render_times(&times);
         ok=ok && peak>.001 && peak<=1 && !strncmp(path,"recordings/",11);
         printf("LOCAL %s / %d BPM / %d bars / %.2f dBFS peak / %.2f dBFS RMS / %s\n",
                library_demo_info(id).name,song.bpm,bars,20*log10(fmax(peak,1e-10)),
@@ -1383,7 +1446,7 @@ int soundcheck(void) {
     if(!load_factory_sources()) return 0;
     blank(&song); engine_init();
     if(!oscillator_balance() || !vector_interval_check() || !transposition_check() || !template_auditions() || !sid_timing_check() || !chip_patch_check()) return 0;
-    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !articulation_checks() || !instrument_controls()) return 0;
+    if (!fx_checks() || !time_checks() || !pitch_check() || !filter_check() || !drum_references() || !native_response_check() || !articulation_checks() || !instrument_controls()) return 0;
     for (int k = 0; k < KIT_COUNT; k++) {
         blank(&song); song.patch[0].type=KIT; song.kit[0]=k;
         for (int h = 0; h < 9; h++) {

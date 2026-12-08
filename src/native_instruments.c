@@ -111,7 +111,7 @@ void native_init_patch(Project *p,int id,int variant,const char *name) {
         for(int i=0;i<4;i++) {
             uint8_t *r=d+(i/2)*192+(i%2)*64,*com=d+(i/2)*192+128;
             r[0]=(uint8_t[]){24,24,variant?43:36,variant?48:24}[i];r[1]=50+(i&1)*4;r[2]=11;r[6]=!variant;
-            r[8]=47;r[13]=variant?89:72;r[35]=92;r[36]=65;r[39]=variant?0:30;r[40]=59;r[41]=37;r[43]=43;r[44]=100;r[45]=variant?32:90;r[46]=variant?10:88;r[47]=variant?3:85;
+            r[8]=variant?43:(i%2?70:21);r[9]=variant?9:7;r[15]=7;r[13]=variant?89:72;r[35]=92;r[36]=65;r[39]=variant?0:30;r[40]=59;r[41]=37;r[43]=43;r[44]=100;r[45]=variant?32:90;r[46]=variant?10:88;r[47]=variant?3:85;
             com[10]=variant?1:0;com[46]=3;com[47]=47;
         }
         break;
