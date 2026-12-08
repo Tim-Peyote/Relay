@@ -141,12 +141,12 @@ static int demo_candidate(const struct dirent *entry) {
    project header carries the payload checksum, which changes on a normal save.
    Selection is read-only, including during a trial boot before consolidation. */
 static int previous_factory_demo(const char *name) {
-    static const struct {const char *name; uint32_t checksums[4];} copies[]={
-        {"Confusion.rly", {0x5b5180adu, 0x70cfb290u, 0xabe51c07u, 0x3a324e78u}},
+    static const struct {const char *name; uint32_t checksums[5];} copies[]={
+        {"Confusion.rly", {0x5b5180adu, 0x70cfb290u, 0xabe51c07u, 0x3a324e78u, 0x9ce4e681u}},
         {"Flower in a Hurricane.rly", {0x2f1d6cf6u, 0xc350c00u, 0x92ab5ca8u}},
-        {"Control.rly", {0xf2c74c92u, 0xebc5497bu, 0x4541caabu, 0x80aaa8e3u}},
-        {"Show Me Love.rly", {0x6d0c4df4u, 0xf524d73du, 0x88c10129u, 0x225ce064u}},
-        {"The Logical Song.rly", {0x0ebea594u, 0x2811cbc4u, 0x9aa59d92u, 0x70140cafu}},
+        {"Control.rly", {0xf2c74c92u, 0xebc5497bu, 0x4541caabu, 0x80aaa8e3u, 0xba1282d5u}},
+        {"Show Me Love.rly", {0x6d0c4df4u, 0xf524d73du, 0x88c10129u, 0x225ce064u, 0x49011c62u}},
+        {"The Logical Song.rly", {0x0ebea594u, 0x2811cbc4u, 0x9aa59d92u, 0x70140cafu, 0x3f1620ccu}},
     };
     for(size_t i=0;i<sizeof copies/sizeof copies[0];i++) {
         if(strcmp(name,copies[i].name)) continue;

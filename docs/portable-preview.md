@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.33)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.34)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -28,7 +28,18 @@ The preview includes editable arrangements of Confusion, Control, Flower in a Hu
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
-The bass in Show Me Love loads Program 17 (Organ 2) from the Korg M1 factory preload. StoneBridge identifies this program in his account of making the remix. Relay renders the patch with its own PCM sources. The Logical Song lead uses Raveline from Roland's Techno 1 expansion. Other patch choices are Relay arrangements: the session files do not establish which patches those artists used in the studio. Confusion adds a 707 rim to its 909 drums. Show Me Love pairs a 909 kick and clap with 707 hats. Flower in a Hurricane uses Linn drums, OB-6 Pulse Bass, DX7 Clav and a five-zone electric-string instrument with two velocity layers. [StoneBridge interview](https://funktasy.com/exclusive-interviews/stonebridge/) · [TR-909 recording credits](../app/licenses/Drum-recordings.txt)
+### Arrangement sources
+
+| Session | Source and scope |
+| --- | --- |
+| Confusion | Pump Panel's Reconstruction Mix uses a vocoded refrain, TR-909 and TB-303. The Relay bass uses the holds, rests and octave changes from two hardware transcriptions, with their register and timing checked against the mix. [Tim Taylor interview](https://iumag.co.uk/tim-taylor-exclusive-interview/) · [First 303 transcription](https://djjondent.blogspot.com/2014/01/tb-303-new-order-confusion-blade-movie.html) · [Second 303 transcription](https://djjondent.blogspot.com/2020/04/famous-303-bassline-patterns-page-1.html) |
+| Control | The reference is the 1994 Juno Reactor Instrumental. The guitar adaptation documents three figures: an intro, a chromatic main riff and a verse. Relay voices these electronically and follows the recording for section placement. [Label recording and credits](https://www.youtube.com/watch?v=Oawgws1Prl0) · [Tablature](https://www.guitartabs.cc/tabs/t/traci_lords/control_tab.html) |
+| Show Me Love | StoneBridge identifies Korg M1 program 17, chorus strings and a Yamaha TX81Z intro. Relay uses Organ 2 on bass and an FM patch for the intro and its returns. The short MIDI reference covers part of the arrangement; the club recording supplies the longer structure. [StoneBridge interview](https://funktasy.com/exclusive-interviews/stonebridge/) · [Hit Trax MIDI reference](https://www.mididb.com/s-robin/show-me-love-midi/) |
+| The Logical Song | The reference is Scooter's *Ramp!*. The longer fan sequence carries the melody and independent synth parts; the Hit Trax excerpt supplies a second check on the opening melody. The session follows the recorded 144 BPM edit. [Scooter MIDI archive](https://www.scootertechno.ru/midi.htm) · [Hit Trax excerpt](https://www.mididb.com/scooter/the-logical-song-midi/) · [GEERDES score details](https://geerdes.media/apps/midifile/ramp-the-logical-song-scooter-21453.00.html) |
+| Flower in a Hurricane | The session is Relay's own instrumental arrangement. Musicnotes publishes a voice, piano and chords edition. The band describes further production changes to the guitar riff after its initial recording. [Single credits](https://justice.church/pages/gtavi) · [Sheet music](https://www.musicnotes.com/sheetmusic/justice-ft-tame-impala-with-sza-and-king-gizzard-the-lizard-wizard/flower-in-a-hurricane/MN0316739) · [Stu Mackenzie interview](https://www.guitarworld.com/artists/music-releases/king-gizzard-flower-in-a-hurricane-gta-6) |
+
+
+In the opening *Ramp!* excerpt, 51 of 55 Hit Trax melody attacks match a Relay lead at the same MIDI pitch within one sixteenth note, using one fixed offset. Four attacks fall outside that match. This check covers the excerpt only.
 
 ## Build a drum kit and an effects rack
 
@@ -134,7 +145,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.33/Relay-021-alpha33-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.34/Relay-021-alpha34-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)
