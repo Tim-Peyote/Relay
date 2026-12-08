@@ -233,6 +233,12 @@ static void choose(int k) {
     }
 }
 static void home_input(int k) {
+    if(k==START && ui.homecat==HOME_DEMOS && !ui.cue_library) {
+        /* Opening can fail or ask the player to confirm unsaved edits. */
+        choose(A);
+        if(ui.modal==NONE) transport();
+        return;
+    }
     if (k != A)
         overwrite_guard = 0;
     int last=home_count()>0?home_count()-1:0;

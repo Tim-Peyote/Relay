@@ -152,7 +152,7 @@ static void home_draw(const Meter *m) {
                        : ui.library_only ? (idx && idx <= project_count ? "A  Open     X  Delete     B  Exit" : "A  Select     B  Exit")
                        : idx && idx <= project_count ? "A  Open     X  Delete     Y  Cue     B  Back"
                        : "A  Select     B  Back     MENU  Project",
-              show_demos ? "START  Play after opening" : creating ? "New projects start with empty clips"
+              show_demos && !ui.cue_library ? "START  Open and play" : creating ? "New projects start with empty clips"
                        : ui.library_only && !ui.cue_library ? "L/R  Page     SELECT  Settings" : m->running ? "Current set is playing" : "L/R  Page     START  Transport");
 
 }

@@ -440,7 +440,7 @@
     {"SEQ",{"编排","체인","曲順","SEQ","SÉQ"}},
     {"SET",{"设置","설정","設定","NAST","RÉGL"}},
     {"SETTINGS",{"设置","설정","設定","Nastavení","Réglages"}},
-    {"START  Play after opening",{"START 打开后播放","START 열고 재생","START 開いて再生","START Přehrát po otevření","START Lire après ouverture"}},
+    {"START  Open and play",{"START 打开后播放","START 열고 재생","START 開いて再生","START Přehrát po otevření","START Lire après ouverture"}},
     {"STEP",{"步进","스텝","ステップ","KROK","PAS"}},
     {"STOP",{"停止","정지","停止","STOP","STOP"}},
     {"Sample end",{"采样终点","샘플 끝","サンプル終了","Konec vzorku","Fin de l’échantillon"}},

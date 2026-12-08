@@ -1304,13 +1304,15 @@ int render_local_demos(void) {
     stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);
     int count=local_demo_count,ok=count>0;
     for(int id=0;ok && id<count;id++) {
-        home_pick(HOME_DEMOS,id,1);
+        home_pick(HOME_DEMOS,id,0);
+        input(START);
+        Meter state;meters(&state);
+        if(!state.running) {ok=0;break;}
         if(ui.modal!=NONE || ui.loadedslot!=-1 || ui.dirty || !song.arrange || !song.order_length) {ok=0;break;}
         int bars=0;
         for(int i=0;i<song.order_length;i++) bars+=song.bars[i];
         int64_t end=llround((double)SR*240*bars/song.bpm);
         if(!record_start()) {ok=0;break;}
-        transport();
         double peak=0,power=0;
         RenderTimes times={.ms_per_tick=1000./SDL_GetPerformanceFrequency()};
         for(int64_t frame=0;frame<end && ok;) {

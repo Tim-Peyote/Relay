@@ -379,7 +379,7 @@
     {"SEQ","СЕКВ"},
     {"SET","НАСТ"},
     {"SETTINGS","НАСТРОЙКИ"},
-    {"START  Play after opening","START  Играть после открытия"},
+    {"START  Open and play","START  Открыть и играть"},
     {"STEP","ШАГ"},
     {"STOP","СТОП"},
     {"Sample end","Конец семпла"},
