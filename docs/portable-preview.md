@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.32)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.33)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -24,11 +24,11 @@ With a clip selected in Session, press **Y** for pattern actions. Open, stop, mu
 
 Relay lists the bundled sessions alongside personal additions in `projects/demos/`. In **Projects → Demos**, **START** opens and plays the highlighted session from its first scene. **A** opens it stopped. To cue on deck B, select it with **A** in the deck B library. Save from **Project** to keep an editable copy. Both decks use the same catalog.
 
-The preview includes editable arrangements of Confusion, Control, Show Me Love and The Logical Song with their sample dependencies. Open any of them from Projects → Demos after installation or an in-app update.
+The preview includes editable arrangements of Confusion, Control, Flower in a Hurricane, Show Me Love and The Logical Song with their sample dependencies. Open any of them from Projects → Demos after installation or an in-app update.
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
-The bass in Show Me Love loads Program 17 (Organ 2) from the Korg M1 factory preload. StoneBridge identifies this program in his account of making the remix. Relay renders the patch with its own PCM sources. The Logical Song lead uses Raveline from Roland's Techno 1 expansion. Other patch choices are Relay arrangements: the session files do not establish which patches those artists used in the studio. The kick, snare and hats in these sessions use the hardware recordings in the 909 kit. [StoneBridge interview](https://funktasy.com/exclusive-interviews/stonebridge/) · [TR-909 recording credits](../app/licenses/Drum-recordings.txt)
+The bass in Show Me Love loads Program 17 (Organ 2) from the Korg M1 factory preload. StoneBridge identifies this program in his account of making the remix. Relay renders the patch with its own PCM sources. The Logical Song lead uses Raveline from Roland's Techno 1 expansion. Other patch choices are Relay arrangements: the session files do not establish which patches those artists used in the studio. Confusion adds a 707 rim to its 909 drums. Show Me Love pairs a 909 kick and clap with 707 hats. Flower in a Hurricane uses Linn drums, OB-6 Pulse Bass, DX7 Clav and a five-zone electric-string instrument with two velocity layers. [StoneBridge interview](https://funktasy.com/exclusive-interviews/stonebridge/) · [TR-909 recording credits](../app/licenses/Drum-recordings.txt)
 
 ## Build a drum kit and an effects rack
 
@@ -134,7 +134,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.32/Relay-021-alpha32-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.33/Relay-021-alpha33-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

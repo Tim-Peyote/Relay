@@ -11,6 +11,29 @@ import tarfile
 import tempfile
 import zipfile
 
+def verify_demo_content(archive, prefix, expected):
+    def check(files):
+        if files != expected:
+            missing = sorted(expected.keys() - files.keys())
+            changed = sorted(name for name in files.keys() & expected.keys() if files[name] != expected[name])
+            raise ValueError(f"{archive.name}: incomplete demo content (missing={missing}, changed={changed})")
+
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as package:
+            check({name: hashlib.sha256(package.read(prefix + name)).digest()
+                   for name in expected if prefix + name in package.namelist()})
+    else:
+        files = {}
+        with tarfile.open(archive, "r|gz") as package:
+            for member in package:
+                if not member.isfile() or not member.name.startswith(prefix):
+                    continue
+                name = member.name[len(prefix):]
+                if name in expected:
+                    files[name] = hashlib.sha256(package.extractfile(member).read()).digest()
+        check(files)
+
+
 def verify_banana_archives(app_path, runtime_path, entry_script):
     with tarfile.open(app_path) as app, tarfile.open(runtime_path) as runtime:
         files = {f.name for f in runtime if f.isfile()}
@@ -61,6 +84,14 @@ if any(out.iterdir()):
     parser.error("Choose an empty output directory")
 assets = {"brick": "TRIMUI-Brick-Pro.zip", "banana": "BananaOS-RG-DS-Plus.tar.gz",
           "arm64": "Linux-aarch64.tar.gz", "armhf": "Linux-armhf.tar.gz"}
+factory = root / "app" / "factory"
+sessions = sorted((factory / "sessions").glob("*.rly"))
+required_demos = {"Confusion", "Control", "Flower in a Hurricane", "Show Me Love", "The Logical Song"}
+if missing := required_demos - {path.stem for path in sessions}:
+    parser.error(f"Missing factory arrangements: {sorted(missing)}")
+demo_files = sessions + sorted((factory / "session-samples").glob("*.wav"))
+demo_hashes = {path.relative_to(root / "app").as_posix(): hashlib.sha256(path.read_bytes()).digest()
+               for path in demo_files}
 checksums = []
 for platform, suffix in assets.items():
     binary = (args.armhf if platform == "armhf" else args.arm64).resolve()
@@ -91,6 +122,8 @@ for platform, suffix in assets.items():
         app = out / (prefix + "-BananaOS-Apps.tar.gz")
         subprocess.run([root / "tools/package-linux.sh", binary, app, "banana"], env=env, check=True)
         verify_banana_archives(app, asset, root / "ports/banana/Relay.sh")
+        verify_demo_content(app, "store/apps/Relay/", demo_hashes)
         checksums.append(f"{hashlib.sha256(app.read_bytes()).hexdigest()}  {app.name}")
+    verify_demo_content(asset, "Relay/", demo_hashes)
     checksums.append(f"{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}")
 (out / "SHA256SUMS.txt").write_text("\n".join(sorted(checksums, key=lambda x: x.split()[1])) + "\n")

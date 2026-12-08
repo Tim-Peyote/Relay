@@ -141,11 +141,12 @@ static int demo_candidate(const struct dirent *entry) {
    project header carries the payload checksum, which changes on a normal save.
    Selection is read-only, including during a trial boot before consolidation. */
 static int previous_factory_demo(const char *name) {
-    static const struct {const char *name; uint32_t checksums[3];} copies[]={
-        {"Confusion.rly", {0x5b5180adu, 0x70cfb290u, 0xabe51c07u}},
-        {"Control.rly", {0xf2c74c92u, 0xebc5497bu, 0x4541caabu}},
-        {"Show Me Love.rly", {0x6d0c4df4u, 0xf524d73du, 0x88c10129u}},
-        {"The Logical Song.rly", {0x0ebea594u, 0x2811cbc4u, 0x9aa59d92u}},
+    static const struct {const char *name; uint32_t checksums[4];} copies[]={
+        {"Confusion.rly", {0x5b5180adu, 0x70cfb290u, 0xabe51c07u, 0x3a324e78u}},
+        {"Flower in a Hurricane.rly", {0x2f1d6cf6u, 0xc350c00u, 0x92ab5ca8u}},
+        {"Control.rly", {0xf2c74c92u, 0xebc5497bu, 0x4541caabu, 0x80aaa8e3u}},
+        {"Show Me Love.rly", {0x6d0c4df4u, 0xf524d73du, 0x88c10129u, 0x225ce064u}},
+        {"The Logical Song.rly", {0x0ebea594u, 0x2811cbc4u, 0x9aa59d92u, 0x70140cafu}},
     };
     for(size_t i=0;i<sizeof copies/sizeof copies[0];i++) {
         if(strcmp(name,copies[i].name)) continue;
@@ -157,7 +158,7 @@ static int previous_factory_demo(const char *name) {
         int valid_header=fread(tag,1,8,f)==8 && !memcmp(tag,"RELAY",5) && fread(&hash,4,1,f)==1;
         fclose(f);
         if(valid_header && hash)
-            for(size_t j=0;j<3;j++) if(hash==copies[i].checksums[j]) return 1;
+            for(size_t j=0;j<sizeof copies[i].checksums/sizeof copies[i].checksums[0];j++) if(hash==copies[i].checksums[j]) return 1;
     }
     return 0;
 }
