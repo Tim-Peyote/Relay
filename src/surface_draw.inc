@@ -66,7 +66,7 @@ static void draw_touch_roll(const Meter *m,int h) {
 static void draw_surface(const Meter *m,int h,int page) {
     SurfaceLayout l=surface_layout(h);
     rect(0,0,1024,h,BG);
-    if((companion_active() || ui.modal==PATTERN_LENGTH) && dock_page()) {draw_dock(dock_page(),h);return;}
+    if((companion_active() || touch_pattern_dialog()) && dock_page()) {draw_dock(dock_page(),h);return;}
     if(page==SURFACE_MIXER){
         label_raw(28,24,3,TEXT,track_name(&song,ui.track));
         txt(780,38,1,MUTED,"T%02d / MIX",ui.track+1);
@@ -202,7 +202,7 @@ int handle_surface_event(const SDL_TouchFingerEvent *f) {
         if(*axis<.5f && f->type==SDL_FINGERDOWN) return 0;
         *axis=fmaxf(0.f,*axis*2.f-1.f);
     }
-    if((companion_active() || ui.modal==PATTERN_LENGTH) && dock_page()) return dock_touch(f,(int)lroundf(x*1023),(int)lroundf(y*(h-1)),h,dock_page());
+    if((companion_active() || touch_pattern_dialog()) && dock_page()) return dock_touch(f,(int)lroundf(x*1023),(int)lroundf(y*(h-1)),h,dock_page());
     SurfaceLayout layout=surface_layout(h);
     if(!companion_active() && ui.modal==PERFORM && (ui.fx_tab || ui.xy)) {
         layout=(SurfaceLayout){0};h=768;
@@ -223,6 +223,38 @@ static int capture_layout(SDL_Surface *surface,const char *name) {
 }
 /* Exercise the normal two renderer paths in memory on firmware without SDL's dummy video driver. */
 static int layout_mismatch(int line){fprintf(stderr,"Layout mismatch at surface_draw.inc:%d\n",line);return 0;}
+/* Use the actual lower-panel geometry and finger dispatch for the clipboard.
+   The divider is intentionally outside every action's hit target. */
+static int tap_clip_control(int page,enum DockAction action,int index) {
+    Dock d;make_dock(&d,768,page);
+    for(int i=0;i<d.count;i++) {
+        DockControl *c=&d.controls[i];
+        if(c->action!=action || c->index!=index) continue;
+        SDL_TouchFingerEvent e={.type=SDL_FINGERDOWN,.touchId=7,.fingerId=28,
+            .x=(c->rect.x+c->rect.w*.5f)/1023.f,.y=.5f+.5f*(c->rect.y+c->rect.h*.5f)/767.f};
+        if(!handle_surface_event(&e)) return 0;
+        e.type=SDL_FINGERUP;
+        return handle_surface_event(&e);
+    }
+    return 0;
+}
+static int clip_touch_check(const Meter *meter,SDL_Surface *top) {
+    studio_shortcut(SESSION);ui.modal=NONE;ui.library_only=0;ui.track=0;ui.scene=0;ui.scene_col=0;
+    Clip *src=&song.clip[0][0],*dst=&song.clip[1][0];
+    src->length=19;src->steps[3]=(Step){67,98,80,100,1,0};dst->length=0;
+    input(Y);
+    draw(meter);draw_touch_window(meter);
+    if(ui.modal!=CLIPMENU || !capture_layout(top,"dual-pattern-actions")) return 0;
+    if(!tap_clip_control(CLIPMENU,DOCK_CLIP,CLIP_COPY) || ui.modal!=NONE) return 0;
+    ui.scene=1;input(Y);
+    if(!tap_clip_control(CLIPMENU,DOCK_CLIP,CLIP_PASTE) || memcmp(src,dst,sizeof *src)) return 0;
+    input(Y);
+    if(!tap_clip_control(CLIPMENU,DOCK_CLIP,CLIP_CLEAR) || ui.modal!=CONFIRM || dst->length!=19) return 0;
+    if(!tap_clip_control(CONFIRM,DOCK_KEY,B) || dst->length!=19) return 0;
+    input(Y);
+    if(!tap_clip_control(CLIPMENU,DOCK_CLIP,CLIP_CLEAR) || !tap_clip_control(CONFIRM,DOCK_KEY,A)) return 0;
+    return ui.modal==NONE && !dst->length && src->length==19;
+}
 int surface_render_check(int width,int height,int dual) {
     SDL_Surface *top=SDL_CreateRGBSurfaceWithFormat(0,dual==3?width*2:width,dual==2?height*2:height,32,SDL_PIXELFORMAT_ARGB8888);
     SDL_Surface *bottom=dual==1?SDL_CreateRGBSurfaceWithFormat(0,width,height,32,SDL_PIXELFORMAT_ARGB8888):NULL;
@@ -283,6 +315,9 @@ int surface_render_check(int width,int height,int dual) {
            !surface_touch(SDL_FINGERMOTION,7,24,pt[2].x,l.envelope.y+16,&l,surface_page()) || song.patch[id].sustain<88)ok=layout_mismatch(__LINE__);
         surface_cancel();
         ui.modal=HOME;home_pick(HOME_PROJECTS,home_demo_index(),0);ui.library_only=1;ui.message_until=0;
+        Ui before_clip_test=ui;
+        if(!clip_touch_check(&meter,top)) ok=layout_mismatch(__LINE__);
+        ui=before_clip_test;
         Dock library;make_dock(&library,768,HOME);
         const DockControl *demos_button=NULL;
         for(int i=0;i<library.count;i++) if(library.controls[i].action==DOCK_PROJECT &&

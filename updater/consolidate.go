@@ -89,7 +89,7 @@ func consolidate() error {
 	if err != nil {
 		return err
 	}
-	if err := removeRetiredTemplates(); err != nil {
+	if err := removeRetiredContent(); err != nil {
 		return err
 	}
 	for _, n := range []string{"release.id", "relay-update"} {
@@ -109,10 +109,42 @@ func consolidate() error {
 	return nil
 }
 
-// These three files were distributed under factory/templates through alpha 8.
-// Keep any edited copy, and leave the separate user templates directory alone.
-func removeRetiredTemplates() error {
-	dir := filepath.Join("factory", "templates")
+// Only retire known factory bytes. An edited copy, or a program in the user
+// library with the same name, can still be opened after the update.
+func removeRetiredContent() error {
+	if err := removeFactoryFiles(filepath.Join("factory", "templates"), map[string][]string{
+		"Big Beat.rlt":      {"c784288534254d3a37a40b51cb123d2dcd64847ef1226500b805b20877df50e4"},
+		"Drum and Bass.rlt": {"e1269c12ed9b28b8d1de0eff0b5ede85c8ceacd952645026639007c8ce98f901"},
+		"Liquid DnB.rlt":    {"aad9e59c52219d0d3a5c70a52c5bed7d3d74153f457cf3785fb77fdad4732e29"},
+	}); err != nil {
+		return err
+	}
+	return removeFactoryFiles(filepath.Join("factory", "demos"), map[string][]string{
+		"afterimage-fm.rly": {
+			"adb2a7dedcfc4ea41185bbdf1d6a7954fa5523ab82b6c8ac50c56d598f106ed3",
+			"cdb93c4afa0d804ad8f6bde71d10d42e2c69df4b5ed76eda4290e749cea0a273",
+			"ff5e0af848429ae7fa52b3a680f3a295d6fc4797a3e805235ea4f5c1ff0abea6",
+		},
+		"iron-matinee.rly": {
+			"68f09c5fe3fd3a1c674685a4d80ce65396ff67c119a2fca49520ffe90ef0fc1f",
+			"e814910b69140d01d97c10d5177cf160fecfac669deda6bfec9237e5fc442c0d",
+			"fbd7ad48496d842e196a2d6e54d3dc26d9324483c6405aa8527e223f5854e388",
+		},
+		"glass-canopy.rly": {
+			"05b33b51f842196cd2611590103ca1cfa10853510f0d45559084fdac10e95c23",
+			"10a01ef1dfa03738c039d94f73003e65b030b66477bd069858da22571ced103f",
+			"2106ad98e5874fc323f09659173505168337425be5504959c7ae902c27dba377",
+			"ff76c109042be4a9443fb2f59c2eaa050c43c8f6a6d1b28b53af7cf30669130c",
+		},
+		"latchkey.rly": {
+			"67bd9ca208cfc7257588c06bea3fbe4983cbdedc5d8ac2ccdabd925d684462d0",
+			"b13ce06f5238ffa8570ab2570f9b06b63f3116f1156219f37a49b4dde2fbc819",
+			"d98766bb503e5d1300c7898003fdd1db0b7c8f7db5cfa4403a0dc11e01b97fb5",
+		},
+	})
+}
+
+func removeFactoryFiles(dir string, retired map[string][]string) error {
 	info, err := os.Lstat(dir)
 	if os.IsNotExist(err) || (err == nil && !info.IsDir()) {
 		return nil
@@ -120,30 +152,38 @@ func removeRetiredTemplates() error {
 	if err != nil {
 		return err
 	}
-	expected := map[string]string{
-		"Big Beat.rlt":      "c784288534254d3a37a40b51cb123d2dcd64847ef1226500b805b20877df50e4",
-		"Drum and Bass.rlt": "e1269c12ed9b28b8d1de0eff0b5ede85c8ceacd952645026639007c8ce98f901",
-		"Liquid DnB.rlt":    "aad9e59c52219d0d3a5c70a52c5bed7d3d74153f457cf3785fb77fdad4732e29",
-	}
-	for name, digest := range expected {
+	for name, hashes := range retired {
 		path := filepath.Join(dir, name)
-		file, err := os.Lstat(path)
+		info, err := os.Lstat(path)
 		if os.IsNotExist(err) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		if !file.Mode().IsRegular() || file.Size() != 856467 {
+		if !info.Mode().IsRegular() {
 			continue
 		}
-		data, err := os.ReadFile(path)
+		file, err := os.Open(path)
 		if err != nil {
 			return err
 		}
-		if fmt.Sprintf("%x", sha256.Sum256(data)) == digest {
-			if err := os.Remove(path); err != nil {
-				return err
+		sum := sha256.New()
+		_, err = io.Copy(sum, file)
+		closeErr := file.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		got := fmt.Sprintf("%x", sum.Sum(nil))
+		for _, hash := range hashes {
+			if hash == got {
+				if err := os.Remove(path); err != nil {
+					return err
+				}
+				break
 			}
 		}
 	}

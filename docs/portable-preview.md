@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.20)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.21)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -18,18 +18,17 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 | Blend another project | On Decks, Y opens the project picker. Once the incoming deck is ready, use ←/→ for five-point moves or SELECT + ←/→ for single-point moves. A starts the timed fade. A mapped analog stick can ride the fader continuously. |
 | Perform by touch | Touch a pad, drag X/Y to shape the effect, or drag the fader from its handle. Punch and Toggle are available. The fader engages where you pick it up. |
 
+With a clip selected in Session, press **Y** for pattern actions. Open, stop, mute, solo, copy, paste, clear and length sit above the divider. Paste onto an occupied clip or clear a pattern to open the confirmation.
+
 ## Play the demo projects
 
-Open **Projects → Demos**, choose a title and press START. Each set has eight editable sections, its own master EQ and bus compression. Save from **Project** to keep an editable copy. Local arrangements in `projects/demos/` appear first in the chooser. The reel plays four bars from each reprise in the order below. [Listen to the six-demo reel](../preview/demo-reel.wav)
+Open **Projects → Demos**, choose a title and press START. Each set has eight editable sections, its own master EQ and bus compression. Save from **Project** to keep an editable copy. Local arrangements in `projects/demos/` appear first in the chooser. The reel plays four bars from each reprise in the order below. [Listen to the demo reel](../preview/demo-reel.wav)
 
 | Project | Tempo | Inside the session |
 | --- | ---: | --- |
 | [Redline Ritual](../preview/demos/redline-ritual.m4a) | 138 | Metallic Alloy hits answer the 303 across the stereo field. The kick drops out for the last two beats of Overload. |
-| [Afterimage FM](../preview/demos/afterimage-fm.m4a) | 102 | Felt and Wire takes over from the electric piano in Rearview and Dawn. A rising brass phrase opens the second half of the reprise. |
-| [Iron Matinee](../preview/demos/iron-matinee.m4a) | 132 | A Prism WT answer fits between the sync-lead phrases. A 707 snare pickup turns the last bar of Pursuit into Lockstep. |
-| [Glass Canopy](../preview/demos/glass-canopy.m4a) | 170 | Undertow Reese alternates long notes with octave pickups. A soft Alloy choir carries the half-time section before the sliced break returns. |
-| [Latchkey](../preview/demos/latchkey.m4a) | 152 | Two SID pulse voices trade short phrases at Boss door. Triangle bass holds the key while the second pulse answers in the gaps. |
 | [Last Lift](../preview/demos/last-lift.m4a) | 125 | The organ bass anticipates the chord changes. Night Mallet plays the offbeats in Blue dub and answers the piano in Reprise. |
+| [Full Beam](../preview/demos/full-beam.m4a) | 150 | A seven-saw JP-8000 hook enters after the Blackout breakdown. Overdrive answers it an octave higher over an offbeat Model D bass and a 909 backbeat. |
 
 In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter envelope with depth, attack and decay. Drum Kit’s **Stick accent** changes the attack with velocity and **Kit drive** adds soft saturation. Chip’s **Pitch drop** and **Pitch fall time** shape electronic percussion and pitch-swept leads.
 
@@ -83,7 +82,7 @@ In **INST**, select an engine and open its preset list. Press **R** for hardware
 
 ## Browse by touch on RG DS Plus
 
-The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. Tap **Demos** for the six factory sets and any local scores or **New project** for Empty Session and your own templates. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
+The lower display opens saved projects by name, tempo and clip count. Selecting a project with the D-pad shows its track-by-scene clip map above. Tap **Demos** for the three factory sets and any local scores or **New project** for Empty Session and your own templates. Use **Previous** and **Next** to page through larger collections. When replacing an edited set, tap the same choice again to confirm. The lower display also opens live drafts and deleted projects when those folders contain entries.
 
 | Touch library | Application settings |
 | --- | --- |
@@ -125,7 +124,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.20/Relay-021-alpha20-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.21/Relay-021-alpha21-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

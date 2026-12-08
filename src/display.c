@@ -53,12 +53,16 @@ static void panel_size(SDL_Window *w,SDL_Renderer *renderer,int *width,int *heig
     if(w) SDL_GetWindowSize(w,width,height);
     else if(!renderer || SDL_GetRendererOutputSize(renderer,width,height)<0) { *width=1024; *height=768; }
 }
+static int touch_pattern_dialog(void) {
+    return ui.modal==PATTERN_LENGTH || ui.modal==CLIPMENU ||
+           (ui.modal==CONFIRM && (ui.confirm==1 || ui.confirm==2));
+}
 static int primary_editor(void) {
     if(brick_controls || companion_active() || !ren) return 0;
     int w,h;
     panel_size(primary_window,ren,&w,&h);
     int context=surface_page();
-    if((ui.modal==ROLL || ui.modal==PATTERN_LENGTH) && SDL_GetNumTouchDevices()>0) return 1;
+    if((ui.modal==ROLL || touch_pattern_dialog()) && SDL_GetNumTouchDevices()>0) return 1;
     return w<=720 && (context==SURFACE_PARAMETER || context==SURFACE_EQ);
 }
 int surface_available(void) { return companion_active() || (!brick_controls && ui.modal==PERFORM) || primary_editor(); }
@@ -757,10 +761,14 @@ static void overlays(void) {
     edge(158, 146, 708, 472, LINE);
     if (ui.modal == CLIPMENU) {
         txt(189, 166, 2, TEXT, "%s   /   Clip %02d", track_name(&song, ui.track), ui.scene + 1);
-        int first = visible(ui.clipaction, CLIP_ACTIONS, 10);
+        int first = ui.clipaction < CLIP_QUICK_COUNT ? 0 : visible(ui.clipaction, CLIP_ACTIONS, 10);
         txt(754, 175, 0, FAINT, "%d/%d", ui.clipaction + 1, CLIP_ACTIONS);
         for (int i = first; i < first + 10; i++) {
             int y = 210 + (i - first) * 39;
+            if (first < CLIP_QUICK_COUNT && i >= CLIP_QUICK_COUNT) {
+                if (i == CLIP_QUICK_COUNT) rect(180, y + 4, 661, 2, LINE);
+                y += 12;
+            }
             if (i == ui.clipaction)
                 rect(180, y, 661, 38, CELL);
             label(201, y + 4, 1, i == ui.clipaction ? LIME : MUTED, clipactions[i]);

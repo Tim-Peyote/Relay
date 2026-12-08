@@ -1,6 +1,6 @@
 // The same controls supply labels, hit targets and actions on the lower display.
 enum DockAction { DOCK_BANK, DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_DEMO, DOCK_TEMPLATE, DOCK_FILE,
-                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION };
+                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION, DOCK_CLIP };
 typedef struct {
     SDL_Rect rect;
     enum DockAction action;
@@ -12,11 +12,12 @@ enum { DOCK_CARDS=6, DOCK_CAPACITY=70, CONTEXT_DOCK=100 };
 typedef struct { DockControl controls[DOCK_CAPACITY]; int count, first, total; const char *title; } Dock;
 
 static int dock_page(void) {
+    if(touch_pattern_dialog()) return ui.modal;
     if(ui.modal==BANK_PROGRAMS) return BANK_PROGRAMS;
     if(ui.modal==HOME && !ui.cue_library) return HOME;
     if(ui.modal==FILES && ui.browser_return==HOME && !ui.cue_library) return FILES;
     if(ui.modal==RENAME && ui.rename_kind==NAME_SAVE_EXIT) return RENAME;
-    if(ui.modal==UPDATE_TRANSFER || ui.modal==PATTERN_LENGTH || ui.modal==APP_SETTINGS || ui.modal==EXIT_APP || ui.modal==UPDATE_PROMPT) return ui.modal;
+    if(ui.modal==UPDATE_TRANSFER || ui.modal==APP_SETTINGS || ui.modal==EXIT_APP || ui.modal==UPDATE_PROMPT) return ui.modal;
     return surface_page()==SURFACE_CONTEXT?CONTEXT_DOCK:0;
 }
 static DockControl *dock_add(Dock *d,SDL_Rect r,enum DockAction action,int index,const char *name) {
@@ -118,6 +119,23 @@ static void context_dock(Dock *d,int h) {
 static void make_dock(Dock *d,int h,int page) {
     *d=(Dock){0};
     if(page==HOME || page==FILES) {library_dock(d,h,page);return;}
+    if(page==CLIPMENU) {
+        d->title="Pattern";
+        int row_height=(h-220)/((CLIP_ACTIONS+1)/2);
+        for(int i=0;i<CLIP_ACTIONS;i++) {
+            int top=124+(i<CLIP_QUICK_COUNT?0:16);
+            DockControl *c=grid_button(d,i,2,top,row_height,DOCK_CLIP,i,tr(clipactions[i]));
+            c->selected=i==ui.clipaction;
+        }
+        dock_add(d,(SDL_Rect){28,h-73,242,58},DOCK_KEY,B,tr("Back"));
+        return;
+    }
+    if(page==CONFIRM) {
+        d->title=confirmations[ui.confirm];
+        grid_button(d,0,2,h-190,100,DOCK_KEY,B,tr("Back"));
+        grid_button(d,1,2,h-190,100,DOCK_KEY,A,tr(clipactions[ui.confirm==1?CLIP_PASTE:CLIP_CLEAR]));
+        return;
+    }
     if(page==BANK_PROGRAMS) {
         d->title=native_model_name(instrument_bank.programs[0].model);
         int start=instrument_bank_row/6*6;
@@ -221,6 +239,7 @@ static void draw_dock(int page,int h) {
         const char *detail=page==UPDATE_PROMPT?offered_version():page==RENAME?ui.editname:ui.library_only?"":song.name;
         label_raw(32,178,2,TEXT,detail);
     }
+    if(page==CLIPMENU) rect(28,d.controls[CLIP_QUICK_COUNT].rect.y-14,968,2,LINE);
     for(int i=0;i<d.count;i++) {
         DockControl *c=&d.controls[i];SDL_Rect r=c->rect;
         box(r,c->selected?CELL:PANEL);
@@ -233,6 +252,7 @@ static void draw_dock(int page,int h) {
 }
 static void activate_dock(const DockControl *c,int page) {
     switch(c->action) {
+    case DOCK_CLIP: ui.clipaction=c->index;input(A);break;
     case DOCK_TRACK: ui.track=c->index;ui.scene_col=0;surface_show_notes(1);break;
     case DOCK_LENGTH: ui.length_draft=c->index;break;
     case DOCK_RACK: ui.rack=c->index;input(A);break;

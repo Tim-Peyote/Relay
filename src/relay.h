@@ -294,7 +294,7 @@ const char *native_patch_name(const Project *p,int id);
 int sounds_ok(const Project *p);
 void new_empty_project(Project *p);
 void clear_performance(Project *p);
-enum { DEMO_CHIP=4, DEMO_HOUSE, DEMO_COUNT };
+enum { DEMO_COUNT=3 };
 typedef struct {const char *name,*genre;int bpm;} DemoInfo;
 extern const DemoInfo demos[DEMO_COUNT];
 int make_demo(Project *p,int index);
