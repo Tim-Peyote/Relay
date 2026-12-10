@@ -2,7 +2,7 @@
 #define RELAY_INTERFACE_H
 #include "relay.h"
 #include <SDL.h>
-#define RELAY_BUILD "021-alpha.36"
+#define RELAY_BUILD "021-alpha.39"
 enum { SESSION, PATTERN, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
 enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK, OPEN_SETTINGS };
 enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS, UPDATE_TRANSFER, BANK_PROGRAMS };
@@ -45,6 +45,7 @@ int pad_model(void);
 int pad_note(int index);
 const char *pad_drum_name(int index);
 void capture_block(const float *pcm, int n);
+void capture_offline(const float *pcm, int n);
 int recording(void);
 int record_failed(void);
 int record_start(void);

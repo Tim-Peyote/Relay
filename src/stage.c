@@ -897,12 +897,18 @@ void stage_input(int k) {
         int step=k==UP?-1:k==DOWN?1:k==L?-8:k==R?8:0;
         instrument_bank_row=bound(instrument_bank_row+step,0,instrument_bank.count-1);
         if(k==B) {ui.modal=ui.single_bank?ui.browser_return:FILES;native_bank_close(&instrument_bank);return;}
-        if(k!=A) return;
+        if(k!=A && k!=X) return;
         BankProgram *v=&instrument_bank.programs[instrument_bank_row];
         if(!native_playable(v)) {notice((v->model==BANK_M1 || v->model==BANK_D50)?"PCM source unavailable":"Catalog only");return;}
         int id=selected_patch();
         if(native_engine_for(v->model)!=native_browser_engine) {notice("Open bank in its instrument");return;}
+        if(k==X) {
+            if(!acid_pattern_length(v)) return;
+            if(!acid_pattern_fits(&song,ui.scene,ui.track)) {notice("Select an empty clip");return;}
+            remember_edit();
+        }
         if(native_apply(&song,id,v)) {
+            if(k==X) acid_write_pattern(&song,ui.scene,ui.track,id,v);
             remember_bank_program();
             ui.modal=NONE;ui.instrument_open=EDIT_ENGINE;ui.rack=ui.panel=ui.param=0;
             ui.dirty=1;patch_samples();audition_patch(ui.track,id,instrument_key(song.patch[id].type));notice(v->name);

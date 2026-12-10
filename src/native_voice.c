@@ -38,10 +38,44 @@ static float osc(float p,float d,float width,int mask) {
 /* M1 EG stages are attack, decay to breakpoint, slope to sustain and
    release. The slope can rise again after a descending segment. */
 typedef __typeof__(((NativeVoice *)0)->vda[0]) LayerEnvelope;
-static void pcm_envelope(LayerEnvelope *e,const uint8_t *d,int bipolar,float scale) {
+/* Pitch is sampled at the 16-frame control rate. Stage 2 holds its target
+   until key-up. Editing a sounding patch preserves the contour position. */
+static void set_pitch_curve(NativePitchEnvelope *e,float initial,const float targets[4],
+                            const float seconds[4],int onset) {
+    e->active=initial!=0;
+    for(int s=0;s<4;s++) {
+        e->target[s]=targets[s];
+        e->active|=targets[s]!=0;
+        e->coefficient[s]=-expm1f(-5.f*16.f/(SR*seconds[s]));
+    }
+    if(onset) {e->level=initial;e->stage=0;}
+    e->ratio=e->active?exp2f(e->level):1;
+}
+static float pitch_ratio(NativePitchEnvelope *e,int gate,int update) {
+    if(!e->active || !update) return e->ratio;
+    if(!gate) e->stage=3;
+    int s=e->stage;
+    float diff=e->target[s]-e->level;
+    if(diff==0 && s>=2) return e->ratio;
+    e->level+=diff*e->coefficient[s];
+    if(fabsf(diff)<.00025f) {
+        e->level=e->target[s];
+        if(s<2) e->stage++;
+    }
+    e->ratio=exp2f(e->level);
+    return e->ratio;
+}
+static float m1_time(float setting) {return .002f*exp2f(.133f*clip(setting,0,110));}
+static float stage_tracking(unsigned flags,int stage,float amount) {
+    if(!(flags&(1u<<stage))) return 0;
+    return (flags&(16u<<stage))?-amount:amount;
+}
+static void pcm_envelope(LayerEnvelope *e,const uint8_t *d,int bipolar,float key_scale,
+                         float velocity_scale,unsigned key_mask,unsigned velocity_mask) {
     for(int i=0;i<4;i++) {
-        int time=d[i*2];float seconds=.002f*exp2f(.133f*clip(time*scale,0,110));
-        e->slope[i]=1.f-expf(-5.f/(SR*seconds));
+        float change=stage_tracking(key_mask,i,key_scale)+stage_tracking(velocity_mask,i,velocity_scale);
+        float seconds=m1_time(d[i*2])*exp2f(clip(change,-4,4));
+        e->slope[i]=-expm1f(-5.f/(SR*seconds));
         e->target[i]=i==3?(bipolar?(int8_t)d[7]/99.f:0):(bipolar?(int8_t)d[1+2*i]:d[1+2*i])/99.f;
     }
 }
@@ -57,6 +91,7 @@ static void prepare_pcm(NativeVoice *v,const uint8_t *d,int key,float velocity,i
     static const int periods[]={367,183,92,46,23}, offsets[]={0,132120,198000,231120,247680};
     for(int i=0;i<2;i++) {
         const uint8_t *env=d+40*i;
+        if(start) v->layer_dial[i]=-1;
         int source=d[12+2*i];v->source[i]=source;
         v->layer_level[i]=(i && d[10]!=1)?0:clip(env[86]/99.f,0,1);
         int target=key+12*(int8_t)d[13+2*i]+(i?(int8_t)d[16]:0);
@@ -80,8 +115,17 @@ static void prepare_pcm(NativeVoice *v,const uint8_t *d,int key,float velocity,i
         v->rate[i]=wave?(float)wave->rate/SR*exp2f((target-(int)wave->root+cents*.01f-wave->fine)/12.f):v->pitch[i]*v->period[i];
         v->layer_base[i]=clip((env[71]+(key-(int)env[72])*(int8_t)env[73]*.01f)/99.f,0,1);
         v->layer_depth[i]=env[74]/99.f*clip(1+(velocity-1)*(int8_t)env[77]/99.f,0,2);
-        pcm_envelope(&v->vdf[i],env+78,1,1);
-        pcm_envelope(&v->vda[i],env+92,0,1);
+        float dynamics=.5f-velocity;
+        pcm_envelope(&v->vdf[i],env+78,1,(env[72]-key)*env[75]/1188.f,
+                     4*dynamics*env[76]/99.f,env[99],env[100]);
+        pcm_envelope(&v->vda[i],env+92,0,(env[87]-key)*env[90]/1188.f,
+                     4*dynamics*env[91]/99.f,env[101],env[102]);
+        float depth=clip(1-dynamics*(int8_t)env[70]/50.f,0,2)/99.f;
+        float speed=exp2f(4*dynamics*(int8_t)env[69]/99.f);
+        float targets[]={clip((int8_t)env[65]*depth,-1,1),0,0,clip((int8_t)env[68]*depth,-1,1)};
+        float seconds[]={m1_time(env[64])*speed,m1_time(env[66])*speed,.002f,m1_time(env[67])*speed};
+        set_pitch_curve(&v->pitch_curve[i],clip((int8_t)env[63]*depth,-1,1),targets,seconds,start);
+        v->layer_level[i]*=exp2f(clip((key-env[87])*(int8_t)env[88]/1188.f,-5,2));
         v->layer_level[i]*=clip(1+(velocity-1)*(int8_t)env[89]*.01f,0,1.8f);
         if(d[10]==2 && !i) {
             const uint8_t *best=NULL;
@@ -133,7 +177,7 @@ void native_prepare(NativeVoice *v,const Project *p,int id,int key,float velocit
     if(type==JP8000) {prepare_jp(v,d,hz,key,start,seed);return;}
     if(type==JX8P) {prepare_jx(v,d,hz,key,velocity);return;}
     if(type==JUPITER) {prepare_jupiter(v,d,hz,key);return;}
-    if(type==D50) {prepare_la(v,d,key,velocity);return;}
+    if(type==D50) {prepare_la(v,d,key,velocity,start);return;}
     if(juno) {
         unsigned sw=d[16],mode=d[17];
         v->pitch[0]=hz/SR*(sw&1?.5f:sw&4?2.f:1.f);
@@ -193,8 +237,9 @@ static float pcm_frame(NativeVoice *v,float bend,int gate) {
         if(!v->layer_level[i]) continue;
         if(v->delay[i]>0) {v->delay[i]--;continue;}
         float x=0;
+        float tuning=bend*pitch_ratio(&v->pitch_curve[i],gate,!(v->ring_pos&15));
         int source=v->source[i];double pos=v->read[i];
-        if(v->external[i]) {x=native_pcm_read(v->external[i],&v->read[i],v->rate[i]*bend);}
+        if(v->external[i]) {x=native_pcm_read(v->external[i],&v->read[i],v->rate[i]*tuning);}
         else if(source==6 || source==0) {
             int k=(int)pos, len=v->length[i];
             if(k>=len-1) {
@@ -203,16 +248,19 @@ static float pcm_frame(NativeVoice *v,float bend,int gate) {
             }
             const int16_t *pcm=relay_keys_pcm+v->offset[i];
             x=(pcm[k]+(pcm[k+1]-pcm[k])*(float)(pos-k))/32768.f;
-            v->read[i]=pos+v->rate[i]*bend;
+            v->read[i]=pos+v->rate[i]*tuning;
         } else {
-            float inc=clip(v->pitch[i]*bend,.00001f,.45f);
+            float inc=clip(v->pitch[i]*tuning,.00001f,.45f);
             float ph=v->phase[i];v->phase[i]=tick(ph,inc);
             x=source==99?sinf(6.2831853f*ph):osc(ph,inc,source==93?.25f:source==94?.1f:.5f,source==91?1:source==98?4:2);
         }
         float filter=layer_step(&v->vdf[i],gate);
         if(!(v->ring_pos&15)) {
             float dial=clip(v->layer_base[i]+v->layer_depth[i]*filter,0,1);
-            v->layer_cut[i]=1-expf(-6.2831853f*clip(90*exp2f(dial*7.7f),30,19000)/SR);
+            if(dial!=v->layer_dial[i]) {
+                v->layer_cut[i]=1-expf(-6.2831853f*clip(90*exp2f(dial*7.7f),30,19000)/SR);
+                v->layer_dial[i]=dial;
+            }
         }
         v->layer_state[i]+=v->layer_cut[i]*(x-v->layer_state[i]);
         mix+=v->layer_state[i]*v->layer_level[i]*layer_step(&v->vda[i],gate);

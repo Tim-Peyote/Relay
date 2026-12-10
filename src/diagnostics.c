@@ -475,6 +475,17 @@ static int micro_checks(void) {
     Meter m; meters(&m); PROVE(m.voices==0);
     run_frames(1); meters(&m); PROVE(m.voices==2);
     run_frames(1500); meters(&m); PROVE(m.voices==4);
+
+    new_session(&a,-1);
+    song.patch[0].attack=song.patch[0].release=0;
+    song.patch[0].sustain=100;
+    clip=&song.clip[0][0];clip->length=8;
+    clip->steps[0]=(Step){60,96,100,100,1,0};
+    song.timing[0][0][0]=22;
+    reset_transport();scene_launch(0);run_frames(5500);
+    meters(&m);PROVE(!m.voices);
+    run_frames(4500);meters(&m);PROVE(m.voices==1);
+    run_frames(5000);meters(&m);PROVE(!m.voices);
     memset(clip->steps,0,sizeof clip->steps);
     memset(song.chord[0][0],0,sizeof song.chord[0][0]);
     reset_transport(); scene_launch(0); run_frames(1500);

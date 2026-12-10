@@ -86,9 +86,10 @@ assets = {"brick": "TRIMUI-Brick-Pro.zip", "banana": "BananaOS-RG-DS-Plus.tar.gz
           "arm64": "Linux-aarch64.tar.gz", "armhf": "Linux-armhf.tar.gz"}
 factory = root / "app" / "factory"
 sessions = sorted((factory / "sessions").glob("*.rly"))
-required_demos = {"Confusion", "Control", "Flower in a Hurricane", "Show Me Love", "The Logical Song"}
-if missing := required_demos - {path.stem for path in sessions}:
-    parser.error(f"Missing factory arrangements: {sorted(missing)}")
+required_demos = {"Confusion", "Control", "Show Me Love", "The Logical Song"}
+found_demos = {path.stem for path in sessions}
+if found_demos != required_demos:
+    parser.error(f"Factory arrangement mismatch: missing={sorted(required_demos - found_demos)}, extra={sorted(found_demos - required_demos)}")
 demo_files = sessions + sorted((factory / "session-samples").glob("*.wav"))
 demo_hashes = {path.relative_to(root / "app").as_posix(): hashlib.sha256(path.read_bytes()).digest()
                for path in demo_files}

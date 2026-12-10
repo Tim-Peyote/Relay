@@ -120,12 +120,19 @@ static void jupiter_envelope(float *eg,const uint8_t *d,float key_time) {
 static void prepare_jupiter(NativeVoice *v,const uint8_t *d,float hz,int key) {
     float bal=d[21]/255.f;
     v->pitch[0]=hz/SR*exp2f(2-(int)(d[16]%5));
-    v->pitch[1]=hz/SR*exp2f(-1+3*d[18]/255.f+((int)d[19]-128)/3072.f)*(d[60]?.015625f:1);
+    /* VCO-2 range is a continuous panel pot with a chromatic quantizer. */
+    float semitones=roundf(36.f*d[18]/255.f)-12;
+    v->pitch[1]=hz/SR*exp2f((semitones+((int)d[19]-128)/254.f)/12.f)*(d[60]?.015625f:1);
     v->osc_kind[0]=d[17]&3;v->osc_kind[1]=d[20]&3;
     v->mix[0]=.8f*(1-bal);v->mix[1]=.8f*bal;
     v->poly_b=d[15]/255.f;v->flags=!!d[46];v->mod_mode=d[44]&3;
     v->pwm=d[14]/255.f;v->filter_mode=d[45]&3;
-    v->osc_lfo[0]=1.75f*d[12]/255.f;v->osc_env[0]=3.f*d[13]/255.f;
+    /* The cassette converter stores the physical minimum of the two pots
+       (0D/0E). Panel CSV files already use zero for that position. */
+    int cassette=!!(d[64+25] || d[64+26] || d[64+27]);
+    int lfo_min=cassette?13:0,env_min=cassette?14:0;
+    v->osc_lfo[0]=1.75f*clip((d[12]-lfo_min)/(float)(255-lfo_min),0,1);
+    v->osc_env[0]=3.f*clip((d[13]-env_min)/(float)(255-env_min),0,1);
     v->cutoff=d[23]/255.f;v->res=d[24]/255.f;v->filter_env=d[25]/255.f;
     v->filter_lfo=d[26]/255.f;v->key_track=1.2f*d[27]/255.f*(key-60)/(12*8.9f);
     v->level=d[28]/255.f;v->amp_lfo=.15f*(d[50]&3);v->slope=!!d[48];
@@ -167,10 +174,21 @@ static float partial_step(PartialEnvelope *e,int gate) {
     if(s<3 && fabsf(diff)<.003f) {e->level=e->target[s];e->stage++;}
     return e->level;
 }
-static void prepare_la(NativeVoice *v,const uint8_t *d,int key,float velocity) {
-    static const float tracking[]={-1,-.5f,-.25f,0,.125f,.25f,.375f,.5f,.625f,.75f,.875f,1,1.25f,1.5f,2,1.01f,.99f};
+static void prepare_la(NativeVoice *v,const uint8_t *d,int key,float velocity,int onset) {
+    static const float tracking[]={-1,-.5f,-.25f,0,.125f,.25f,.375f,.5f,.625f,.75f,.875f,1,1.25f,1.5f,2,1+1.f/1200,1+5.f/1200};
     for(int i=0;i<4;i++) {
         const uint8_t *r=d+(i/2)*192+(i%2)*64,*common=d+(i/2)*192+128;
+        if(!(i&1)) {
+            float range=1+clip(common[11],0,2)*.5f*velocity;
+            float time_scale=exp2f((60-key)*clip(common[12],0,4)/96.f);
+            float seconds[4],levels[4];
+            for(int j=0;j<4;j++) {
+                seconds[j]=.002f*exp2f(.256f*clip(common[13+j],0,50))*time_scale;
+                levels[j]=((int)common[18+j]-50)*range/50.f;
+            }
+            set_pitch_curve(&v->pitch_curve[i/2],((int)common[17]-50)*range/50.f,levels,seconds,onset);
+        }
+        v->partial[i].pitch_mode=r[4];
         v->structure[i/2]=common[10];float k=tracking[r[2]<17?r[2]:11];
         float shift=(int)d[406+i/2]-24+((int)d[408+i/2]-50)*.01f;
         float pitch=60+(key-60)*k+(int)r[0]-24+((int)r[1]-50)*.01f+shift;
@@ -199,18 +217,27 @@ static void prepare_la(NativeVoice *v,const uint8_t *d,int key,float velocity) {
         v->partial[i].depth=clip(r[18]*.01f,0,1)*(1-(1-velocity)*clip(r[19]*.01f,0,1));
         v->partial[i].res=1.6f-1.48f*clip(r[14]/30.f,0,1);
         partial_envelope(&v->partial[i].filter_eg,r+22,r+27,exp2f(-octaves*clip(r[21],0,4)*.125f));
-        partial_envelope(&v->partial[i].amp_eg,r+39,r+44,exp2f(-octaves*clip(r[50],0,4)*.125f));
+        float amp_time=exp2f(-octaves*clip(r[50],0,4)*.125f);
+        partial_envelope(&v->partial[i].amp_eg,r+39,r+44,amp_time);
+        if(r[49]) {
+            float attack=.002f*amp_time*exp2f(.128f*clip(r[39],0,100)+(.5f-velocity)*clip(r[49],0,4));
+            v->partial[i].amp_eg.slope[0]=-expm1f(-5.f/(SR*attack));
+        }
     }
 }
 static float la_frame(NativeVoice *v,float bend,int gate) {
     float out=0;
     for(int t=0;t<2;t++) {
         float x[2]={0};
+        float tuning=pitch_ratio(&v->pitch_curve[t],gate,!(v->ring_pos&15));
         for(int j=0;j<2;j++) {
             int i=t*2+j;if(!v->partial[i].amp) continue;
-            float inc=clip(v->partial[i].inc*bend,.00001f,.45f);
+            float mod=bend;
+            if(v->partial[i].pitch_mode==1) mod*=tuning;
+            else if(v->partial[i].pitch_mode==2) mod/=tuning;
+            float inc=clip(v->partial[i].inc*mod,.00001f,.45f);
             float wave;
-            if(v->partial[i].wave) wave=native_pcm_read(v->partial[i].wave,&v->partial[i].cursor,v->partial[i].rate*bend);
+            if(v->partial[i].wave) wave=native_pcm_read(v->partial[i].wave,&v->partial[i].cursor,v->partial[i].rate*mod);
             else {
                 float phase=v->partial[i].phase,width=v->partial[i].pulse;
                 if(v->partial[i].saw) {

@@ -451,7 +451,9 @@ void stage_draw(const Meter *m) {
             if(!native_playable(v)) label(740,y+12,1,FAINT,(v->model==BANK_M1 || v->model==BANK_D50)?"PCM unavailable":"Catalog only");
             else if(native_uses_modeled_pcm(v)) label(740,y+12,1,FAINT,"Relay waves");
         }
-        stagefoot("A  Load program     L/R  Page     B  Back","Original program order");
+        if(acid_pattern_length(&instrument_bank.programs[row]))
+            stagefoot("A  Sound    X  Sound + pattern    L/R  Page    B  Back","Empty clip for pattern");
+        else stagefoot("A  Load program     L/R  Page     B  Back","Original program order");
     }
     else if (ui.modal == ROLL)
         roll_draw(m);

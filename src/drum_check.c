@@ -67,7 +67,7 @@ static int groove_reel(void) {
                     float gain=fminf(1,(SR/8-j-i-1)/480.f);
                     pcm[2*i]*=gain;pcm[2*i+1]*=gain;
                 }
-                capture_block(pcm,n);j+=n;
+                capture_offline(pcm,n);j+=n;
             }
         }
     }

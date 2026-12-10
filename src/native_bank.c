@@ -158,10 +158,16 @@ static int roland_image(NativeBank *bank,const uint8_t *bytes,size_t size,int jp
     }
     free(memory);return ok && bank->count;
 }
+static int hex_nibble(unsigned char c) {
+    if(c>='0' && c<='9') return c-'0';
+    if(c>='a' && c<='f') return c-'a'+10;
+    if(c>='A' && c<='F') return c-'A'+10;
+    return -1;
+}
 /* Each line is a Jupiter-8 Editor/Assigner panel export. The first field is
    the program name, followed by sixty numeric panel settings. */
-static int panel_rows(NativeBank *b,const uint8_t *d,size_t size,int model) {
-    int fields=model==BANK_TB303?6:model==BANK_MINID?32:60;
+static int panel_rows(NativeBank *b,const uint8_t *d,size_t size,int model,int extended) {
+    int fields=model==BANK_TB303?(extended?11:6):model==BANK_MINID?32:60;
     int separator=model==BANK_JUPITER?',':'\t';
     for(size_t p=0;p<size;) {
         if(b->count==64) return 0;
@@ -169,17 +175,30 @@ static int panel_rows(NativeBank *b,const uint8_t *d,size_t size,int model) {
         while(p<size && d[p]>=32 && d[p]<127 && d[p]!=separator) p++;
         if(p==start || p-start>23 || p>=size || d[p]!=separator) return 0;
         char name[24]={0};memcpy(name,d+start,p-start);
-        uint8_t values[61]={0};
+        uint8_t values[12+3*64]={0};
         for(int i=1;i<=fields;i++) {
             if(p>=size || d[p++]!=separator || p>=size || d[p]<'0' || d[p]>'9') return 0;
             unsigned n=0;
             do {n=n*10+d[p++]-'0';if(n>255) return 0;} while(p<size && d[p]>='0' && d[p]<='9');
-            if(model==BANK_TB303 && (i==1?(n!=1 && n!=2):n>100)) return 0;
+            if(model==BANK_TB303 && (i==1?(n!=1 && n!=2):(i==7 || i==8)?n>2:n>100)) return 0;
             values[i]=n;
+        }
+        int bytes=fields+1;
+        if(extended) {
+            if(p>=size || d[p++]!=separator) return 0;
+            while(p<size && d[p]!='\r' && d[p]!='\n') {
+                if(p+1>=size || bytes>=(int)sizeof values) return 0;
+                int a=hex_nibble(d[p++]),b=hex_nibble(d[p++]);
+                if(a<0 || b<0) return 0;
+                values[bytes++]=(uint8_t)((a<<4)|b);
+            }
+            if(bytes==12 || (bytes-12)%3) return 0;
+            for(int j=12;j<bytes;j+=3)
+                if(values[j]>120 || !values[j+1] || values[j+1]>127 || !values[j+2] || values[j+2]>101) return 0;
         }
         if(p<size && d[p]!='\r' && d[p]!='\n') return 0;
         while(p<size && (d[p]=='\r' || d[p]=='\n')) p++;
-        if(!append(b,model,b->count,values,fields+1,0,0)) return 0;
+        if(!append(b,model,b->count,values,bytes,0,0)) return 0;
         snprintf(b->programs[b->count-1].name,24,"%s",name);
     }
     return b->count>0;
@@ -232,11 +251,10 @@ int native_bank_read(NativeBank *bank,const char *path) {
     int panel=ok && length>0 && data[0]>=32 && data[0]<127;
     if(panel) {
         const char header[]="MINIMOOG PANEL 1\n";size_t skip=sizeof header-1;
-        if(length>=skip && !memcmp(data,header,skip)) ok=panel_rows(&next,data+skip,length-skip,BANK_MINID);
-        else if(length>=sizeof("TB303 PANEL 1\n")-1 && !memcmp(data,"TB303 PANEL 1\n",sizeof("TB303 PANEL 1\n")-1)) {
-            size_t offset=sizeof("TB303 PANEL 1\n")-1;
-            ok=panel_rows(&next,data+offset,length-offset,BANK_TB303);
-        } else ok=panel_rows(&next,data,length,BANK_JUPITER);
+        if(length>=skip && !memcmp(data,header,skip)) ok=panel_rows(&next,data+skip,length-skip,BANK_MINID,0);
+        else if(length>=14 && !memcmp(data,"TB303 PANEL ",12) && (data[12]=='1' || data[12]=='2') && data[13]=='\n') {
+            ok=panel_rows(&next,data+14,length-14,BANK_TB303,data[12]=='2');
+        } else ok=panel_rows(&next,data,length,BANK_JUPITER,0);
     }
     if(image) ok=roland_image(&next,data,length,data[3]==0);
     for(size_t pos=0;ok && !image && !panel && pos<length;) {

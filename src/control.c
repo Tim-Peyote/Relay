@@ -79,7 +79,7 @@ enum {
     NUM,
     PERCENT,
     PULSE_DUTY,
-    DX_BREAK, DX_CURVE, MOD_SHAPE, MOD_HZ, BANKNO, WAVE_SHAPE, OSC_TUNE, OSC_FINE, PAD_INDEX, FILTER_MODE, LFO_SHAPE, DX_TUNE, KIT_MODEL, KIT_PATH, DRUM_MODEL, VOICE_MODE, FX_TARGET,
+    DX_BREAK, DX_CURVE, MOD_SHAPE, MOD_HZ, BANKNO, WAVE_SHAPE, SUB_WAVEFORM, SUB_OCTAVE, SUB_GAIN, OSC_TUNE, OSC_FINE, PAD_INDEX, FILTER_MODE, LFO_SHAPE, DX_TUNE, KIT_MODEL, KIT_PATH, DRUM_MODEL, VOICE_MODE, FX_TARGET,
     TYPE,
     MODE,
     BOOL,
@@ -182,6 +182,14 @@ int fields(Field *fs) {
                 F("Accent amount",&art->acid_accent,0,100,PERCENT);
                 F("Contour amount",&o->contour,0,100,PERCENT);
                 F("Mixer drive",&p->shape,0,100,PERCENT);
+                uint8_t *panel=s->osc[0].native.data;
+                if(p->type==BASS303 && !memcmp(panel,"ACV2",4)) {
+                    F("Sub waveform",panel+4,0,2,SUB_WAVEFORM);
+                    F("Sub octave",panel+5,0,2,SUB_OCTAVE);
+                    F("Sub level",panel+6,0,100,SUB_GAIN);
+                    F("Post drive",panel+7,0,100,PERCENT);
+                    F("Drive mix",panel+8,0,100,PERCENT);
+                }
             } else {
                 F("Oscillator", NULL,0,2,PLUS);
                 if(p->type==MINID && !memcmp(s->osc[0].native.tag,"RBN1",4)) {
@@ -626,6 +634,9 @@ void value_text(char *buf, int cap, Field f) {
     case FX_TARGET: s = v ? "Master" : "Track"; break;
     case WAVE_SHAPE: s=(const char *[]){"Triangle","Saw","Pulse","Noise"}[v]; break;
     case PAD_INDEX: s=kit_pad_label(song.kit[selected_patch()],ui.drum);break;
+    case SUB_WAVEFORM: snprintf(buf,cap,"%s",((const char *[]){"Sine","Ramp","Square"})[bound(v,0,2)]); return;
+    case SUB_OCTAVE: snprintf(buf,cap,"%+d oct",v-2); return;
+    case SUB_GAIN: snprintf(buf,cap,"%.1f dB",-70.f+.76f*v); return;
     case OSC_TUNE: snprintf(buf,cap,"%+d st",v-24); return;
     case OSC_FINE: snprintf(buf,cap,"%+d ct",v-50); return;
     case DX_BREAK: note_name(v+17,buf);return;

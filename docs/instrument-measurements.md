@@ -4,7 +4,12 @@ Relay 021 alpha 36 played 2,081 programs in 28 installed banks on a TRIMUI Brick
 
 ## Demo playback on the handheld
 
-All five complete sessions were rendered at 48 kHz on a TRIMUI Brick Pro and again with the released AArch64 application in a Linux VM. The two renders of each session have the same number of stereo frames. *Confusion* is bit-identical throughout. Of the 124,179,744 channel samples in the other four tracks, 1,936 differ by a single 16-bit quantization step. The [demo preview](../preview/demo-sessions.m4a) uses the Brick's digital recordings, with a short fade at each excerpt boundary.
+In alpha 39 the Brick Pro rendered all four complete factory sessions at 48 kHz. A clean Linux installation and an upgrade from earlier factory files produced identical WAVs for each session. In ten-second excerpts from the Brick and Linux renders, Confusion and Show Me Love matched bit for bit. Control and The Logical Song differed by at most one 16-bit quantization step. The [demo preview](../preview/demo-sessions.m4a) uses the Brick recordings.
+
+For Show Me Love, bass and drum stems from the club recording supplied a common timing reference. The kick fell about 104 ms later than the previous transcription grid. The revised organ part moves the pickups earlier against Relay’s kick. Across ten two-bar passages, the mean correlation of the 43–140 Hz amplitude envelope with the reference bass stem rose from 0.20 to 0.61. This comparison includes the kick in the Relay mix and measures phrasing. The sequencer also preserves a delayed single note’s gate when the note crosses a step boundary.
+
+
+A 60-second run of Show Me Love from bar 36 used the stock TRIMUI Apps launcher, the direct ALSA output and a 512-frame buffer. All 5,625 callbacks finished within their 10.67 ms budget. The mean was 2.11 ms and the slowest was 7.36 ms. No callback interval exceeded 16 ms. During the sampled portion the CPU ran at 816 MHz. To repeat the measurement with a visible session, pass `--profile-demo "Show Me Love" 36 60` to the launcher.
 
 ## Hardware recordings
 
@@ -23,7 +28,7 @@ Published performances provide an independent reference for the oscillator spect
 | Minimoog Model D | 25 | Isolated comparable notes for twelve sound charts in a hardware performance. The bowed and plucked bass charts came closer than Clarinet, Bassoon and Trombone in the upper harmonics. [Tom Rhea charts played on a Minimoog](https://www.youtube.com/watch?v=S_FKXtwqJoQ) |
 | Oberheim OB-6 | 500 | Matched six programs using the performer's published factory slot numbers. Factory 532 and 986 came closer in the sampled tone than 522. [Direct hardware recording and slot list](https://www.youtube.com/watch?v=b5-5nruXnmI) |
 | Sequential Prophet-5 | 200 | Corrected the coarse pitch scaling, oscillator B fine tuning and editor range. On MIDI 60, the dominant Brass peak moved from about 275 Hz to 131 Hz. The older hardware recording also supplies a comparison for Brass, Sync I and four other programs. Brass still differs in its overtones. [Sequential MIDI specification](https://sequential.com/wp-content/uploads/2021/03/Prophet-5-MIDI-Implementation-1.4.pdf) · [Rev. 3 recordings](https://www.synthmania.com/Prophet-5%20%28Rev.3%29.htm) |
-| Roland TB-303 | 184 | Four published Roland panel examples, 24 Relay panels and 156 locally converted Acid V panels. The conversion transfers six controls. Acid V's patterns and effects can dominate the original preset and account for large differences in the result. Hardware accent buildup and slide timing still require matched pattern captures. [Roland panel examples](https://cdn.roland.com/assets/media/pdf/TB-303_OM.pdf) · [Hardware accent example](https://tinyloops.com/tb303/sound_accent.html) |
+| Roland TB-303 | 184 | Four published Roland panel examples, 24 Relay panels and 156 locally converted Acid V panels. Alpha 39 also imports sub oscillator, drive and one pass of the programmed sequence. The six-knob converter was used for the software comparisons below. Relay’s own effects and sequencer can produce different results. Hardware accent buildup and slide timing still require matched pattern captures. [Roland panel examples](https://cdn.roland.com/assets/media/pdf/TB-303_OM.pdf) · [Hardware accent example](https://tinyloops.com/tb303/sound_accent.html) |
 
 ## Controlled software comparisons
 

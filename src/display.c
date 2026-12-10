@@ -299,6 +299,7 @@ void open_touch_window(void) {
     ren=NULL; atlas=NULL;
     if(SDL_GetWindowDisplayIndex(w)==display && load_renderer(w)) {
         lower_renderer=ren; lower_atlas=atlas; touch_window=w;
+        fprintf(stderr,"Relay companion display %d: %dx%d\n",display,bounds.w,bounds.h);
         SDL_RenderSetLogicalSize(ren,1024,live_height(w));
     } else {
         fprintf(stderr,"Control display unavailable: %s\n",SDL_GetError());

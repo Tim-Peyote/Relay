@@ -17,11 +17,19 @@
 SDL_AudioDeviceID device;
 static unsigned cycles, late;
 static double worst, total;
-static Uint64 frequency;
+static Uint64 frequency, last_start;
+static unsigned long long gap_blocks;
+static unsigned long long profiled_frames;
+static int profile_output;
 static void callback(void *unused, Uint8 *stream, int bytes) {
     (void)unused;
     Uint64 start = SDL_GetPerformanceCounter();
     int n = bytes / (2 * sizeof(float));
+    if(profile_output) {
+        if(last_start && start-last_start > (double)frequency*n/SR*1.5) gap_blocks++;
+        last_start=start;
+        profiled_frames+=n;
+    }
     render((float *)stream, n);
     capture_block((float *)stream, n);
     mix_factory_cue((float *)stream,n);
@@ -322,15 +330,35 @@ static void configure_playback(void) {
     if(!brick_controls || getenv("ALSA_CONFIG_PATH") || getenv("AUDIODEV") || !realpath("relay-alsa.conf",config)) return;
     if(!SDL_setenv("ALSA_CONFIG_PATH",config,0)) private_playback=1;
 }
+/* The Brick stock menu holds the codec through dmix. Its wakeup period can
+   be larger than the direct RelayStage period. Query the running PCM so the
+   shared client gets a full hardware period between render deadlines. */
+static int shared_codec_frames(void) {
+    FILE *f=fopen("/proc/asound/card0/pcm0p/sub0/hw_params","r");
+    if(!f) return 0;
+    char line[96];int rate=0,frames=0;
+    while(fgets(line,sizeof line,f)) {
+        if(sscanf(line,"rate: %d",&rate)==1) continue;
+        sscanf(line,"period_size: %d",&frames);
+    }
+    fclose(f);
+    return rate==SR && frames>=512 && frames<=4096 && !(frames&(frames-1)) ? frames : 0;
+}
 SDL_AudioDeviceID open_relay_output(const SDL_AudioSpec *want,SDL_AudioSpec *got) {
+    SDL_AudioSpec shared=*want;
     if(private_playback) {
         SDL_setenv("AUDIODEV","RelayStage",1);
         SDL_AudioDeviceID id=SDL_OpenAudioDevice(NULL,0,want,got,0);
         if(id) {fprintf(stderr,"Playback: RelayStage, stock Soft Volume Master\n");return id;}
         fprintf(stderr,"RelayStage unavailable (%s), opening shared output\n",SDL_GetError());
         SDL_setenv("AUDIODEV","default",1);
+        if(want->callback==callback) {
+            int frames=shared_codec_frames();
+            if(frames>want->samples) shared.samples=(Uint16)frames;
+        }
     }
-    SDL_AudioDeviceID output=SDL_OpenAudioDevice(NULL,0,want,got,0);
+    SDL_AudioDeviceID output=SDL_OpenAudioDevice(NULL,0,&shared,got,0);
+    if(!output && shared.samples!=want->samples) output=SDL_OpenAudioDevice(NULL,0,want,got,0);
     /* BananaOS releases the menu's ALSA handle asynchronously on app launch. */
     if(!output && handheld_model==RG_DS_PLUS) {
         Uint32 since=SDL_GetTicks();
@@ -509,13 +537,6 @@ int main(int argc, char **argv) {
     want.samples = 512;
     want.format = AUDIO_F32SYS;
     want.callback = callback;
-    device = open_relay_output(&want,&got);
-    if (!device) {
-        fprintf(stderr, "Audio: %s\n", SDL_GetError());
-        return 1;
-    }
-    fprintf(stderr, "Relay build " RELAY_BUILD " ready: %s / %s, %d Hz, %u frames, %d WAV files\n",
-            SDL_GetCurrentVideoDriver(), SDL_GetCurrentAudioDriver(), got.freq, got.samples, nsamples);
     mkdir("templates", 0755);
     mkdir("exchange", 0755);
     mkdir("waves", 0755);
@@ -524,10 +545,35 @@ int main(int argc, char **argv) {
     ui.homecat = ui.homepos = 0;
     for (int i = 0; i < project_count; i++)
         if (project_slots[i] == ui.slot) ui.homepos = i + 1;
+    int profile_seconds=0;
+    if(argc==5 && !strcmp(argv[1],"--profile-demo")) {
+        int bar=atoi(argv[3]);
+        profile_seconds=bound(atoi(argv[4]),1,600);
+        stage_home();home_pick(HOME_PROJECTS,home_demo_index(),1);
+        int id=0;
+        while(id<local_demo_count && strcmp(library_demo_info(id).name,argv[2])) id++;
+        if(id==local_demo_count) {fprintf(stderr,"Unknown demo\n");return 2;}
+        home_pick(HOME_DEMOS,id,0);input(START);
+        Meter m;meters(&m);
+        int bars=0;for(int i=0;i<song.order_length;i++) bars+=song.bars[i];
+        if(!m.running || bar<0 || bar>=bars) return 2;
+        float pcm[512*2];
+        int64_t seek=llround((double)bar*240*SR/song.bpm);
+        while(seek>0) {int frames=seek<512?(int)seek:512;render(pcm,frames);seek-=frames;}
+        profile_output=1;
+    }
+    device = open_relay_output(&want,&got);
+    if (!device) {
+        fprintf(stderr, "Audio: %s\n", SDL_GetError());
+        return 1;
+    }
+    fprintf(stderr, "Relay build " RELAY_BUILD " ready: %s / %s, %d Hz, %u frames, %d WAV files\n",
+            SDL_GetCurrentVideoDriver(), SDL_GetCurrentAudioDriver(), got.freq, got.samples, nsamples);
     midi_init(1);
     SDL_PauseAudioDevice(device, 0);
+    if(profile_output) fprintf(stderr,"Device-clock profile started at bar %s\n",argv[3]);
     int redraw=1,boot_ready=0;
-    uint32_t next=0;
+    uint32_t next=0,profile_start=SDL_GetTicks();
     while (!ui.quit) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) redraw |= controls_event(e);
@@ -551,6 +597,7 @@ int main(int argc, char **argv) {
             next = now + (m.running || audition || (ui.modal==UPDATE_TRANSFER && transfer_active()) ? 42 : 150);
             redraw = 0;
         }
+        if(profile_output && SDL_GetTicks()-profile_start >= (unsigned)profile_seconds*1000u) ui.quit=1;
         if(ui.quit) {
             poll_cue_load(1);
             finish_deck_warm(1);
@@ -583,6 +630,8 @@ int main(int argc, char **argv) {
     midi_close();
     decks_close();
     stats();
+    if(profile_output) fprintf(stderr,"Device-clock profile: %llu frames, %u callbacks, %llu intervals over 1.5 periods\n",
+                               profiled_frames,cycles,gap_blocks);
     SDL_CloseAudioDevice(device);
     controls_close();
     release_graphics();
@@ -590,5 +639,5 @@ int main(int argc, char **argv) {
     free_samples();
     SDL_Quit();
     settings_finalize();
-    return 0;
+    return profile_output && profiled_frames<(uint64_t)SR*profile_seconds*9/10 ? 2 : 0;
 }

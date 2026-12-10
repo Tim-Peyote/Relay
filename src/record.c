@@ -97,6 +97,21 @@ void capture_block(const float *pcm, int n) {
     }
     SDL_AtomicSet(&head, (int)(w + n));
 }
+/* File exports can render much faster than the target storage. Only the
+   offline producer can wait for the writer to make room. */
+void capture_offline(const float *pcm,int n) {
+    while(n>0) {
+        int count=n>8192?8192:n;
+        while(recording() && !record_failed()) {
+            unsigned queued=(unsigned)SDL_AtomicGet(&head)-(unsigned)SDL_AtomicGet(&tail);
+            if(queued<=CAPACITY-(unsigned)count) break;
+            SDL_Delay(1);
+        }
+        if(record_failed()) return;
+        capture_block(pcm,count);
+        pcm+=2*count;n-=count;
+    }
+}
 static int writer(void *unused) {
     (void)unused;
     int ok = 1;

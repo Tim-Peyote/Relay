@@ -2,7 +2,13 @@
 #include "relay.h"
 #include "native_pcm.h"
 typedef struct {float level,slope[5],target[5];int stage;} PartialEnvelope;
+/* Shared by the two M1 oscillators or the two D-50 tones. Levels are octaves. */
 typedef struct {
+    float level, target[4], coefficient[4], ratio;
+    int stage, active;
+} NativePitchEnvelope;
+typedef struct {
+    NativePitchEnvelope pitch_curve[2];
     double read[2];
     const NativePCM *external[2];
     float rate[2],phase[2],pitch[2],width[2],mix[2],amp,sub,noise,lfo,delta,fade,age;
@@ -11,7 +17,7 @@ typedef struct {
     struct {float level, slope[4],target[4];int stage;} vda[2],vdf[2];
     float drum_pan,jupiter_mod;int pcm_hold;
     float layer_base[2],layer_depth[2],filter_increment,res_phase,chorus_level,bass_gain,treble_gain,bass_state,treble_state;
-    float layer_level[2],layer_cut[2],layer_state[2],smooth_pole,chorus_phase,chorus_lp,jp_norm[2],subphase;
+    float layer_level[2],layer_dial[2],layer_cut[2],layer_state[2],smooth_pole,chorus_phase,chorus_lp,jp_norm[2],subphase;
     int mask[2],source[2],offset[2],period[2],length[2],delay[2];
     int type,amp_stage,filter_stage,chorus,flags,ring_pos;
     float stack_center,stack_sides,stack_low,stack_hp;
@@ -20,7 +26,7 @@ typedef struct {
     float jx_mix_env,jx_mix_coeff[4],jx_mix_depth;
     int jx_mix_stage;
     int pitch_stage, lfo_shape, slope, filter_select, osc_kind[2], mod_mode;
-    struct {float phase,inc,amp,filter,cut,pulse;int saw;const NativePCM *wave;double cursor;float rate,res,depth,band,filter_g;PartialEnvelope filter_eg,amp_eg;} partial[4];
+    struct {float phase,inc,amp,filter,cut,pulse;int saw,pitch_mode;const NativePCM *wave;double cursor;float rate,res,depth,band,filter_g;PartialEnvelope filter_eg,amp_eg;} partial[4];
     int structure[2];
     unsigned noise_state;
 } NativeVoice;

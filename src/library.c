@@ -140,19 +140,19 @@ static int demo_candidate(const struct dirent *entry) {
 /* Older installers wrote factory arrangements to the user demo folder. The
    project header carries the payload checksum, which changes on a normal save.
    Selection is read-only, including during a trial boot before consolidation. */
-static int previous_factory_demo(const char *name) {
-    static const struct {const char *name; uint32_t checksums[7];} copies[]={
+static int previous_factory_demo(const char *folder,const char *name) {
+    static const struct {const char *name; uint32_t checksums[9];} copies[]={
         {"Confusion.rly", {0x5b5180adu, 0x70cfb290u, 0xabe51c07u, 0x3a324e78u, 0x9ce4e681u, 0x1c149963u}},
-        {"Flower in a Hurricane.rly", {0x2f1d6cf6u, 0xc350c00u, 0x92ab5ca8u, 0x396b059au, 0x3439780fu}},
+        {"Flower in a Hurricane.rly", {0x2f1d6cf6u, 0xc350c00u, 0x92ab5ca8u, 0x396b059au, 0x3439780fu, 0x995b6879u}},
         {"Control.rly", {0xf2c74c92u, 0xebc5497bu, 0x4541caabu, 0x80aaa8e3u, 0xba1282d5u, 0x685bec02u}},
-        {"Show Me Love.rly", {0x6d0c4df4u, 0xf524d73du, 0x88c10129u, 0x225ce064u, 0x49011c62u, 0xb03d12d2u, 0xe22cc486u}},
-        {"The Logical Song.rly", {0x0ebea594u, 0x2811cbc4u, 0x9aa59d92u, 0x70140cafu, 0x3f1620ccu, 0x11fad60eu, 0xd224e717u}},
+        {"Show Me Love.rly", {0x6d0c4df4u, 0xf524d73du, 0x88c10129u, 0x225ce064u, 0x49011c62u, 0xb03d12d2u, 0xe22cc486u, 0xcb12a11du, 0xe4c77040u}},
+        {"The Logical Song.rly", {0x0ebea594u, 0x2811cbc4u, 0x9aa59d92u, 0x70140cafu, 0x3f1620ccu, 0x11fad60eu, 0xd224e717u, 0x3228bd63u}},
     };
     for(size_t i=0;i<sizeof copies/sizeof copies[0];i++) {
         if(strcmp(name,copies[i].name)) continue;
-        char path[512], tag[8];
+        char path[4096], tag[8];
         uint32_t hash;
-        snprintf(path,sizeof path,"projects/demos/%s",name);
+        if(snprintf(path,sizeof path,"%s/%s",folder,name)>=(int)sizeof path) return 0;
         FILE *f=fopen(path,"rb");
         if(!f) return 0;
         int valid_header=fread(tag,1,8,f)==8 && !memcmp(tag,"RELAY",5) && fread(&hash,4,1,f)==1;
@@ -171,11 +171,11 @@ static void scan_demo_folder(const char *folder,int factory) {
     if(grown) demo_files=grown;
     for(int i=0;i<count;i++) {
         struct dirent *entry=list[i];
-        if(grown) {
+        if(grown && (strcmp(entry->d_name,"Flower in a Hurricane.rly") || !previous_factory_demo(folder,entry->d_name))) {
             char path[4096];struct stat st;
             int duplicate=0;
             for(int j=0;j<prior;j++) if(!strcmp(demo_files[j].file,entry->d_name)) {
-                if(factory && previous_factory_demo(entry->d_name)) demo_files[j].factory=1;
+                if(factory && previous_factory_demo("projects/demos",entry->d_name)) demo_files[j].factory=1;
                 duplicate=1;
                 break;
             }

@@ -1,6 +1,7 @@
 #include "studio.h"
 #include "sample_filter.h"
 #include "native_voice.h"
+#include "native_instruments.h"
 #include "library.h"
 #include "dynamics.h"
 #include "factory_cues.h"
@@ -568,7 +569,7 @@ static int time_audition(void) {
                 float fade=fminf(1,(3*SR-i-j-1)/480.f);
                 block[2*j]*=fade;block[2*j+1]*=fade;
             }
-            capture_block(block,n);
+            capture_offline(block,n);
         }
     }
     const char *take=record_stop();
@@ -585,7 +586,7 @@ static int phrase(int frames, int capture) {
             if (!isfinite(block[j]) || fabsf(block[j]) > .951f) return 0;
             energy += block[j]*block[j];
         }
-        if (capture) capture_block(block,n);
+        if (capture) capture_offline(block,n);
     }
     return energy > .0001;
 }
@@ -816,7 +817,7 @@ static int drum_audition(void) {
                 block[j*2]*=fade;block[j*2+1]*=fade;
                 if(!isfinite(block[j*2]) || fabsf(block[j*2])>.951f) ok=0;
             }
-            capture_block(block,n);
+            capture_offline(block,n);
         }
     }
     const char *file=record_stop();
@@ -987,7 +988,21 @@ static int native_response_check(void) {
     double fundamental=partial_level(69,1),octave=partial_level(69,2);
     d[8]=20;double shifted=partial_level(69,1);
     if(!(octave>.01 && shifted>.01 && octave>20*fundamental && shifted>20*fundamental)) return 0;
-    puts("PASS JP high/low slopes and LA octave at half pulse width.");
+    song.patch[0].type=PCM_KEYS;memset(d,0,1024);
+    d[10]=1;d[12]=d[14]=6;d[86]=d[126]=99;d[63]=99;d[103]=(uint8_t)-99;d[64]=d[104]=10;
+    d[68]=(uint8_t)-99;d[108]=99;
+    NativeVoice pcm={0};native_prepare(&pcm,&song,0,60,1,1,123);
+    if(pcm.pitch_curve[0].ratio<1.99f || pcm.pitch_curve[1].ratio>.51f) return 0;
+    float history[512]={0},side=0;
+    for(int i=0;i<SR/12;i++) native_sample(&pcm,1,i<SR/24,&side,history);
+    if(pcm.pitch_curve[0].ratio>.51f || pcm.pitch_curve[1].ratio<1.99f) return 0;
+    BankProgram acid={.model=BANK_TB303,.length=21,.bytes={[12]=48,118,101,0,84,64,55,84,100}};
+    if(acid_pattern_length(&acid)!=3 || !acid_pattern_fits(&song,0,0)) return 0;
+    acid_write_pattern(&song,0,0,0,&acid);
+    const Step *notes=song.clip[0][0].steps;
+    if(acid_pattern_fits(&song,0,0) || notes[0].gate!=100 || notes[0].vel!=118 ||
+       notes[1].note || notes[2].gate!=99 || notes[2].note!=55 || song.clip[0][0].length!=3) return 0;
+    puts("PASS JP filter slopes, LA octave, dual M1 pitch EG and editable 303 slide/rest sequence.");
     return 1;
 }
 static int articulation_checks(void) {
@@ -1120,7 +1135,7 @@ static int instrument_audition(void) {
                     *x*=g;
                 }
             }
-            capture_block(block,n);
+            capture_offline(block,n);
         }
         printf("Instrument %02ds  %s / %s\n",k*3,engines[type],preset_name(ids[picks[k]]));
     }
@@ -1273,7 +1288,7 @@ int demo_check(int full) {
                 float gain=fminf(1.f,fminf((frame+j-start)/480.f,(stop-frame-j-1)/1440.f));
                 block[2*j]*=gain;block[2*j+1]*=gain;
             }
-            if(to>from) capture_block(block+2*from,to-from);
+            if(to>from) capture_offline(block+2*from,to-from);
             frame+=n;
         }
         if(tap>=0) resample_finish(0);
@@ -1323,7 +1338,7 @@ int render_local_demos(void) {
                 if(!isfinite(x)) {ok=0;break;}
                 power+=x*x;peak=fmax(peak,fabs(x));
             }
-            capture_block(block,n);frame+=n;
+            capture_offline(block,n);frame+=n;
         }
         const char *path=record_stop();
         report_render_times(&times);
@@ -1432,7 +1447,7 @@ int voice_demo(void) {
                     float gain=fminf(1.f,left/240.f);
                     block[n*2]*=gain;block[n*2+1]*=gain;
                 }
-                capture_block(block,count);
+                capture_offline(block,count);
                 frame+=count;
             }
         }
@@ -1461,7 +1476,7 @@ int voice_comparison(void) {
             midi_note(0,keys[note],velocities[note]);
             for(int step=0;step<40;step++) {
                 if(step==28) midi_note(0,keys[note],0);
-                render(block,512);capture_block(block,512);
+                render(block,512);capture_offline(block,512);
             }
         }
         const char *path=record_stop();
@@ -1516,7 +1531,7 @@ int character_demo(const char *file) {
                         *v*=gain;
                     }
                 }
-                capture_block(block,n);frame+=n;
+                capture_offline(block,n);frame+=n;
             }
         }
     }

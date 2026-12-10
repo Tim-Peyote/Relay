@@ -27,6 +27,10 @@ typedef struct {
     LayerSettings layers;
     float fm_previous, fm_envelope, fm_fall, fm_feedback, fm_offset, sub_mix, wave_bend;
     float tone_step,shape_step,pwm_phase, pwm_inc, tracking, osc_phase[3], osc_inc[3], ladder[4], contour, contour_decay;
+    float acid_sub_gain,acid_sub_ratio,acid_drive,acid_drive_mix;
+    int acid_sub_wave;
+    uint8_t native_panel[1024],native_tag[4];
+    int native_key;float native_velocity;
     int model_chart,chart_wave[3],chart_mod_osc,chart_mod_filter,chart_eg_stage;
     float chart_noise,chart_mod_mix,chart_gain,chart_eg,chart_atk,chart_dec,chart_sustain,chart_mod;
     float trim_gain, trim_target, transient, transient_fall, shell_phase, body;
@@ -484,8 +488,26 @@ static void prepare_voice(Voice *v, int onset) {
         v->trim_setting=song.output_trim[id];v->trim_target=exp2f((v->trim_setting-48)/12.0412f);
         if(onset) v->trim_gain=v->trim_target;
     }
+    if(v->type==BASS303) {
+        const uint8_t *d=song.sound[id].osc[0].native.data;
+        v->acid_sub_gain=v->acid_drive_mix=0;
+        if(!memcmp(d,"ACV2",4)) {
+            v->acid_sub_wave=d[4];v->acid_sub_ratio=.25f*(1u<<bound(d[5],0,2));
+            v->acid_sub_gain=exp2f((-70.f+.76f*d[6])/6.0206f);
+            v->acid_drive=1.f+15*d[7]*d[7]*.0001f;
+            v->acid_drive_mix=d[7]?d[8]*.01f:0;
+        }
+    }
     if(v->type>=PCM_KEYS && v->type<=D50 && v->type==p->type) {
-        native_prepare(&v->native,&song,id,v->key,v->velocity,onset,v->seed);
+        const WaveBank *bank=&song.sound[id].osc[0];
+        if(onset || v->key!=v->native_key || v->velocity!=v->native_velocity ||
+           memcmp(v->native_tag,bank->native.tag,sizeof v->native_tag) ||
+           memcmp(v->native_panel,bank->native.data,sizeof v->native_panel)) {
+            native_prepare(&v->native,&song,id,v->key,v->velocity,onset,v->seed);
+            memcpy(v->native_panel,bank->native.data,sizeof v->native_panel);
+            memcpy(v->native_tag,bank->native.tag,sizeof v->native_tag);
+            v->native_key=v->key;v->native_velocity=v->velocity;
+        }
         if(onset && v->native.chorus) {
             double cycles=(double)rendered_frames*(v->native.chorus==1?.47:.81)/SR;
             v->native.chorus_phase=(float)(cycles-floor(cycles));
@@ -1150,6 +1172,17 @@ static float trio(Voice *v) {
         }
         v->osc_phase[j]=next-floorf(next);
     }
+    if(acid && v->acid_sub_gain) {
+        float inc=fminf(.45f,v->osc_inc[0]*pitch_ratio*v->acid_sub_ratio);
+        float phase=v->subphase,sub;
+        if(v->acid_sub_wave==0) sub=sine(phase);
+        else if(v->acid_sub_wave==1) sub=2*phase-1-blep(phase,inc);
+        else {
+            float edge=phase-.5f;if(edge<0) edge+=1;
+            sub=(phase<.5f?1.f:-1.f)+blep(phase,inc)-blep(edge,inc);
+        }
+        mix+=v->acid_sub_gain*sub;v->subphase=phase+inc-floorf(phase+inc);
+    }
     if(v->type==CHIP) return mix;
     v->contour-=v->contour*v->contour_decay;
     float accent=0;
@@ -1193,7 +1226,13 @@ static float trio(Voice *v) {
             float dv=coeff[j]*(z-v->ladder[j]);
             z=v->ladder[j]+dv;v->ladder[j]=z+dv;
         }
-        return z*(1.48f+.73f*accent)*(1+.70f*resonance);
+        z*= (1.48f+.73f*accent)*(1+.70f*resonance);
+        if(v->acid_drive_mix) {
+            float hot=z*v->acid_drive;
+            float saturated=hot/(1+fabsf(hot));
+            z+=v->acid_drive_mix*(saturated-z);
+        }
+        return z;
     }
     float pole=.5f*g,g2=pole*pole,feedback=2.85f*resonance;
     float memory=(1-pole)*(v->ladder[3]+pole*v->ladder[2]+g2*(v->ladder[1]+pole*v->ladder[0]));
@@ -1683,7 +1722,9 @@ static void advance(void) {
         l->first_hit = 1;
         l->when = (int)(duration * song.timing[l->active][t][l->pos] / 24.);
         l->spacing = (int)((duration - l->when) / repeats);
-        l->length = bound(l->spacing * st.gate / 100, 2, SR * 2);
+        /* A timing offset moves the whole note. Ratchets share the space left in the step. */
+        int gate_frames = repeats == 1 ? (int)duration : l->spacing;
+        l->length = bound(gate_frames * st.gate / 100, 2, SR * 2);
         if(st.gate==100 && ladder_model(song.patch[l->prog].type) && song.articulation[l->prog].acid_wave)
             l->length+=2;
         for (int j = 0; j < 4; j++) {

@@ -27,6 +27,7 @@ static int have_source(int n) {return native_pcm_source(BANK_M1,n) || n==0 || n=
 int native_playable(const BankProgram *v) {
     static const int lens[]={128,143,18,133,1024,18,59,448,239,61,33,7};
     if(v->model<0 || (unsigned)v->model>=sizeof lens/sizeof *lens || native_engine_for(v->model)<0) return 0;
+    if(v->model==BANK_TB303 && v->length>=15 && v->length<=204 && (v->length-12)%3==0) return 1;
     if(v->length!=lens[v->model] && !(v->model==BANK_DX7 && v->length==155) &&
        !(v->model==BANK_PROPHET5 && v->length==128) && !(v->model==BANK_JUPITER && v->length==28) && !(v->model==BANK_M1 && v->length==353)) return 0;
     if(v->model==BANK_D50) {
@@ -149,6 +150,26 @@ void native_init_patch(Project *p,int id,int variant,const char *name) {
         break;
     }
 }
+int acid_pattern_length(const BankProgram *v) {
+    return v->model==BANK_TB303 && v->length>=15?(v->length-12)/3:0;
+}
+int acid_pattern_fits(const Project *p,int scene,int track) {
+    const Clip *c=&p->clip[scene][track];
+    for(int i=0;i<STEPS;i++)
+        if(c->steps[i].note || p->chord[scene][track][i][0] || p->chord[scene][track][i][1] || p->chord[scene][track][i][2]) return 0;
+    return 1;
+}
+void acid_write_pattern(Project *p,int scene,int track,int patch,const BankProgram *v) {
+    int length=acid_pattern_length(v);
+    Clip *c=&p->clip[scene][track];c->length=length;c->patch=patch;
+    for(int i=0;i<length;i++) {
+        const uint8_t *d=v->bytes+12+i*3;
+        c->steps[i]=d[0]?(Step){.note=d[0],.vel=d[1],.gate=d[2]==101?100:bound(d[2],1,99),.chance=100,.repeat=1}:(Step){0};
+        /* The 303 scheduler overlaps a full gate with the following step. */
+        p->lengths[scene][track][i][0]=d[0]?1:0;
+        p->timing[scene][track][i]=0;
+    }
+}
 int native_apply(Project *p,int id,const BankProgram *v) {
     if(id<0 || id>=PATCHES || !native_playable(v)) return 0;
     int engine=native_engine_for(v->model);
@@ -161,6 +182,11 @@ int native_apply(Project *p,int id,const BankProgram *v) {
         p->factory_id[id]=p->factory_id_high[id]=p->preset_ref[id]=0;p->user_sound[id][0]=0;
         WaveBank *wave=&p->sound[id].osc[0];
         memcpy(wave->native.tag,"RBN1",4);
+        memset(wave->native.data,0,12);
+        if(acid_pattern_length(v)) {
+            memcpy(wave->native.data,"ACV2",4);
+            memcpy(wave->native.data+4,d+7,5);
+        }
         snprintf(wave->native.name,sizeof wave->native.name,"%s",v->name);
         return 1;
     }
