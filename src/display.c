@@ -419,7 +419,7 @@ static void session(const Meter *m) {
             txt(x + 5, 142, 0, FAINT, "T%02d", t + 1);
         if (song.track[t].free_mode) label(x + 43, 142, 0, CORAL, "FREE");
         if (m->queued[t] == -1) label(x + 85, 142, 0, CORAL, "STOP");
-        else if(song.track[t].mute || song.track[t].solo) label(x+87,142,0,CORAL,song.track[t].mute?"M":"S");
+        else if(song.track[t].mute || song.track[t].solo) label(x+83,142,0,song.track[t].solo?LIME:CORAL,song.track[t].solo?(song.track[t].mute?"MS":"S"):"M");
         int playing = m->running && m->active[t] >= 0;
         int mark = track_accent(&song, t, playing ? m->active[t] : ui.scene, playing ? m->position[t] : -1);
         if (mark) rect(x + 5, 134, pitch-18, 3, accent_ink(mark));
@@ -469,7 +469,8 @@ static void session(const Meter *m) {
                     "%02d.%02d", t + 1, s + 1);
                 if (song.track[t].free_mode)
                     rect(x + 91, y + 13, 3, 7, CORAL);
-                if(song.clip_state[s][t]) label(x+91,y+25,0,CORAL,(song.clip_state[s][t]&1)?"M":"S");
+                int state=song.clip_state[s][t];
+                if(state) label(x+91,y+25,0,state&2?LIME:CORAL,state==3?"MS":state&2?"S":"M");
                 if (queued)
                     label(x + 101, y + 5, 0, active && ui_skin == 1 ? 0xff9c76 : CORAL, "Q");
                 else if (active && m->running)
@@ -780,6 +781,10 @@ static void overlays(void) {
                 rect(590, y + 13, 21, 11, accent_ink(index));
                 label(622, y + 5, 1, TEXT, i == TRACK_COLOR && !index ? "Follow patch" : accents[index].name);
             }
+            if (i == CLIP_MUTE || i == CLIP_SOLO) {
+                int on=song.clip_state[ui.scene][ui.track]&(i==CLIP_MUTE?1:2);
+                label(730,y+5,1,on?LIME:MUTED,on?"On":"Off");
+            }
             if (i == CLIP_MODE)
                 label(590, y + 5, 1, TEXT, a->free_mode ? "Free" : "Track");
             if (i == CLIP_TRACK_PATCH || i == CLIP_PATCH) {
@@ -916,7 +921,7 @@ void draw(const Meter *m) {
     if (ui.modal == HELP) hint="X  Settings     B  Back";
     if (ui.modal == CONFIRM) hint="B  Back";
     label(26, primary_height-68, 1, TEXT, hint);
-    label(26, primary_height-30, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+L   Decks      SELECT+R   Master FX":ui.page==MIXER || ui.page==PROCESS || ui.page==SENDS?(brick_controls?"F2  Track sends     L2/R2  Track     L/R  Pages":"D-pad  Edit     L/R  Pages     SELECT  Help"):"L/R  Pages      START  Transport      SELECT  Help");
+    label(26, primary_height-30, 0, FAINT, ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET && !ui.user_bank?"MENU  Pin / unpin     SELECT  Sound type     L/R  Pages     START  Transport":ui.page==SESSION?"SELECT+Left  Mute   SELECT+Right  Solo   Hold SELECT  Reset M/S":ui.page==MIXER?"Hold SELECT  Reset all M/S":ui.page==PROCESS || ui.page==SENDS?(brick_controls?"F2  Track sends     L2/R2  Track     L/R  Pages":"D-pad  Edit     L/R  Pages     SELECT  Help"):"L/R  Pages      START  Transport      SELECT  Help");
     if ((int32_t)(ui.message_until - SDL_GetTicks()) > 0)
         label(669, primary_height-30, 0, LIME, ui.message);
     overlays();

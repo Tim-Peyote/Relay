@@ -18,7 +18,9 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 | Blend another project | On Decks, press Y, choose a saved project or enter **Demos**, and confirm with A. ↑/↓ selects the timed fade length from 1 to 16 bars. Once the incoming deck is ready, use ←/→ for five-point moves or SELECT + ←/→ for single-point moves. A starts the timed fade. A mapped analog stick can ride the fader continuously. |
 | Perform by touch | Touch a pad, drag X/Y to shape the effect, or drag the fader from its handle. Punch and Toggle are available. The fader engages where you pick it up. |
 
-In 021 alpha 44, solo a clip to hear it loop while the arrangement advances. Release Solo to rejoin the current position. In Mixer, **Y** or the touch **Solo** button selects one track across scene changes. Selecting another solo transfers monitoring to the new selection.
+In Session, hold **SELECT** and press **Left** to mute the selected clip or **Right** to solo it. Press the same shortcut again to restore its previous state. A soloed clip loops while the arrangement advances. In Mixer, **X** mutes the selected track and **Y** solos it. Solo follows your selection when you solo a different track. Muting the soloed track ends its solo.
+
+To restore the full mix, hold **SELECT** on its own for a moment and release it in Session or Mixer. This clears clip and track mutes and solos while playback continues. The clip menu and the DS Plus mixer also have a **Reset all M/S** button.
 
 With a clip selected in Session, press **Y** for pattern actions. Open, stop, mute, solo, copy, paste, clear and length sit above the divider. Paste onto an occupied clip or clear a pattern to open the confirmation.
 

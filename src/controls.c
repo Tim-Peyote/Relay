@@ -7,7 +7,8 @@
 static HandheldPad pad={.id=-1};
 static int hat_key=-1, shift_fx, shift_used, shift_key=-1, jog;
 static int held=-1, selectdown, selectused, axisengaged[6], trigger_down[2];
-static Uint32 last_jog, repeat_at;
+static Uint32 last_jog, repeat_at, select_pressed_at;
+static int select_mix_page;
 static int had_jog;
 static int digital_axes[2];
 
@@ -139,7 +140,12 @@ int controls_event(SDL_Event e) {
             shift_key=-1;shift_fx=0;redraw=1;
         }
         if(release==SELECT) {
-            if(selectdown && !selectused) k=SELECT;
+            if(selectdown && !selectused) {
+                Uint32 now=e.common.timestamp ? e.common.timestamp : SDL_GetTicks();
+                int reset=select_mix_page==ui.page && ui.modal==NONE && !ui.library_only &&
+                          now-select_pressed_at>=650;
+                k=reset?RESET_MIX_SWITCHES:SELECT;
+            }
             selectdown=0;
         }
     }
@@ -155,6 +161,8 @@ int controls_event(SDL_Event e) {
             (ui.modal==NONE || ui.modal==PERFORM || ui.modal==HOME || ui.modal==FILES)) {
             shift_key=k;shift_fx=1;shift_used=0;k=-1;held=-1;
         } else if (k == SELECT) {
+            select_mix_page=ui.modal==NONE && !ui.library_only && (ui.page==SESSION || ui.page==MIXER)?ui.page:-1;
+            select_pressed_at=e.common.timestamp ? e.common.timestamp : SDL_GetTicks();
             selectdown = 1;
             selectused = 0;
             k = -1;
@@ -189,7 +197,9 @@ int controls_event(SDL_Event e) {
         } else if(!shift_fx && selectdown && !ui.library_only && ui.modal==NONE && ui.page==SESSION &&
                   (k==LEFT || k==RIGHT || k==DOWN)) {
             SDL_LockAudioDevice(device);deck_sync();
-            if(k==DOWN) session_stop_clip();else session_clip_switch(k==LEFT?1:2);
+            if(k==DOWN) session_stop_clip();
+            else if(ui.scene_col) notice("Right: select a track");
+            else session_clip_switch(k==LEFT?1:2);
             SDL_UnlockAudioDevice(device);
             selectused=1;held=-1;k=-1;redraw=1;
         } else if (selectdown && k == X) {

@@ -462,6 +462,21 @@ static int studio_checks(void) {
     PROVE(!song.track[0].solo && song.track[1].solo && isolated_output(1));
     input(Y);run_frames(12000);
     PROVE(!song.track[1].solo && !isolated_output(0) && !isolated_output(1));
+    input(Y);input(X);run_frames(48000);
+    PROVE(song.track[1].mute && !song.track[1].solo && isolated_output(0));
+    ui.track=0;ui.scene=2;session_clip_switch(2);session_clip_switch(1);
+    PROVE(song.clip_state[2][0]==1);
+    song.clip_state[SCENES-1][TRACKS-1]=3;
+    song.track[TRACKS-1].mute=1;
+    int pan=song.track[1].pan,volume=song.track[0].level;
+    input(RESET_MIX_SWITCHES);run_frames(12000);meters(&m);
+    PROVE(m.running && !isolated_output(0) && !isolated_output(1));
+    PROVE(song.track[1].pan==pan && song.track[0].level==volume);
+    for(int t=0;t<TRACKS;t++) {
+        PROVE(!song.track[t].mute && !song.track[t].solo);
+        for(int s=0;s<SCENES;s++) PROVE(!song.clip_state[s][t]);
+    }
+    puts("PASS mute during solo and full mix reset without transport interruption.");
     puts("PASS inactive clip solo, chain isolation and resume, exclusive mixer solo on stereo output.");
     puts("PASS engine browsing during transport, every factory preset in its instrument bank, and 009 rack migration.");
     puts("PASS 008 migration, optional EQ, track send navigation, engine-only selection and per-engine preset banks.");

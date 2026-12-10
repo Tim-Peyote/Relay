@@ -493,3 +493,7 @@ Kit drive|鼓组驱动|드럼 드라이브|キットドライブ|Zkreslení sady
 Stick accent|鼓槌重音|스틱 액센트|スティックアクセント|Akcent úderu|Accent de frappe
 Pitch drop|音高下滑|피치 드롭|ピッチドロップ|Pokles výšky|Chute de hauteur
 Pitch fall time|音高下滑时间|피치 하강 시간|ピッチ下降時間|Doba poklesu výšky|Durée de chute
+Reset all M/S|清除全部 M/S|전체 M/S 해제|全 M/S 解除|Zrušit vše M/S|Effacer tous M/S
+Full mix restored|已恢复完整混音|전체 믹스 복원됨|全ミックス復帰|Celý mix obnoven|Mix complet rétabli
+SELECT+Left  Mute   SELECT+Right  Solo   Hold SELECT  Reset M/S|SELECT+← 静音   SELECT+→ 独奏   长按 SELECT 清除 M/S|SELECT+← 뮤트   SELECT+→ 솔로   SELECT 길게 M/S 해제|SELECT+← ミュート   SELECT+→ ソロ   SELECT 長押し M/S 解除|SELECT+← Ztlumit   SELECT+→ Sólo   Podrž SELECT pro zrušení M/S|SELECT+← Muet   SELECT+→ Solo   Maintenir SELECT pour effacer M/S
+Hold SELECT  Reset all M/S|长按 SELECT 清除全部 M/S|SELECT 길게 전체 M/S 해제|SELECT 長押しで全 M/S 解除|Podrž SELECT pro zrušení všech M/S|Maintenir SELECT pour effacer tous les M/S

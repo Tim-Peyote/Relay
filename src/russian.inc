@@ -503,3 +503,7 @@
     {"Y  Load B     A  Fade     SELECT  Cut     X  Cancel","Y  Load B     A  Fade     SELECT  Cut     X  Отмена"},
     {"Your projects and sounds stay on device.","Проекты и звуки сохранятся на устройстве."},
     {"Your saved instruments and sends","Ваши инструменты и посылы"},
+    {"Reset all M/S","Сброс всех M/S"},
+    {"Full mix restored","Весь микс включён"},
+    {"SELECT+Left  Mute   SELECT+Right  Solo   Hold SELECT  Reset M/S","SELECT+← Мьют   SELECT+→ Соло   Удержи SELECT — сброс M/S"},
+    {"Hold SELECT  Reset all M/S","Удержи SELECT — сброс всех M/S"},

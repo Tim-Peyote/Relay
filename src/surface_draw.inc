@@ -80,6 +80,8 @@ static void draw_surface(const Meter *m,int h,int page) {
         box(l.mute,song.track[ui.track].mute?CORAL:PANEL);box(l.solo,song.track[ui.track].solo?LIME:PANEL);
         label(l.mute.x+20,l.mute.y+20,2,song.track[ui.track].mute?INK:TEXT,"Mute");
         label(l.solo.x+20,l.solo.y+20,2,song.track[ui.track].solo?INK:TEXT,"Solo");
+        box(l.reset_mix,PANEL);
+        label(l.reset_mix.x+12,l.reset_mix.y+24,1,TEXT,"Reset all M/S");
         box(l.all_sends,PANEL);
         label(l.all_sends.x+20,l.all_sends.y+20,2,TEXT,"Track sends");
         return;
@@ -311,6 +313,9 @@ int surface_render_check(int width,int height,int dual) {
         if(surface_touch(SDL_FINGERMOTION,7,22,pan.x,pan.y+7,&l,surface_page()))ok=layout_mismatch(__LINE__);
         int was=song.track[4].solo;
         if(!surface_touch(SDL_FINGERDOWN,7,23,l.solo.x+20,l.solo.y+10,&l,surface_page()) || song.track[4].solo==was)ok=layout_mismatch(__LINE__);
+        song.clip_state[SCENES-1][2]=1;
+        if(!surface_touch(SDL_FINGERDOWN,7,28,l.reset_mix.x+20,l.reset_mix.y+10,&l,surface_page()) ||
+           song.track[4].solo || song.clip_state[SCENES-1][2])ok=layout_mismatch(__LINE__);
         studio_shortcut(INSTRUMENT);ui.instrument_open=EDIT_ENGINE;ui.rack=3;ui.panel=1;ui.param=0;
         int id=selected_patch();song.patch[id].type=ANALOG;
         char group[80];for(ui.rack=1;ui.rack<studio_rows();ui.rack++)if(!strcmp(studio_row(ui.rack,group,sizeof group),"Envelope"))break;

@@ -138,13 +138,22 @@ static void make_dock(Dock *d,int h,int page) {
     if(page==HOME || page==FILES) {library_dock(d,h,page);return;}
     if(page==CLIPMENU) {
         d->title="Pattern";
-        int row_height=(h-220)/((CLIP_ACTIONS+1)/2);
+        int row_height=(h-220)/(CLIP_ACTIONS/2);
         for(int i=0;i<CLIP_ACTIONS;i++) {
+            if(i==CLIP_RESET_MIX) continue;
+            int cell=i-(i>CLIP_RESET_MIX);
             int top=124+(i<CLIP_QUICK_COUNT?0:16);
-            DockControl *c=grid_button(d,i,2,top,row_height,DOCK_CLIP,i,tr(clipactions[i]));
+            DockControl *c=grid_button(d,cell,2,top,row_height,DOCK_CLIP,i,tr(clipactions[i]));
             c->selected=i==ui.clipaction;
+            if(i==CLIP_MUTE || i==CLIP_SOLO) {
+                int on=song.clip_state[ui.scene][ui.track]&(i==CLIP_MUTE?1:2);
+                snprintf(c->text,sizeof c->text,"%s   %s",c->name,tr(on?"On":"Off"));
+                c->name=c->text;
+            }
         }
         dock_add(d,(SDL_Rect){28,h-73,242,58},DOCK_KEY,B,tr("Back"));
+        DockControl *reset=dock_add(d,(SDL_Rect){524,h-73,472,58},DOCK_CLIP,CLIP_RESET_MIX,tr(clipactions[CLIP_RESET_MIX]));
+        reset->selected=ui.clipaction==CLIP_RESET_MIX;
         return;
     }
     if(page==CONFIRM) {
@@ -266,7 +275,7 @@ static void draw_dock(int page,int h) {
         const char *detail=page==UPDATE_PROMPT?offered_version():page==RENAME?ui.editname:ui.library_only?"":song.name;
         label_raw(32,178,2,TEXT,detail);
     }
-    if(page==CLIPMENU) rect(28,d.controls[CLIP_QUICK_COUNT].rect.y-14,968,2,LINE);
+    if(page==CLIPMENU) rect(28,d.controls[CLIP_QUICK_COUNT-1].rect.y-14,968,2,LINE);
     for(int i=0;i<d.count;i++) {
         DockControl *c=&d.controls[i];SDL_Rect r=c->rect;
         box(r,c->selected?CELL:PANEL);

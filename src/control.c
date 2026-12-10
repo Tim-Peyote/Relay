@@ -12,7 +12,7 @@
 Ui ui = {.scene_col = 1, .octave = 4, .padlast = -1, .loadedslot = -1, .fadebars = 4, .rollnote = 60};
 const char *const pages[] = {"Session","Pattern","Instruments","Track FX","Chain","Mixer","Sends","Master","Project","Settings"};
 const char *const clipactions[CLIP_ACTIONS] = {
-    [CLIP_STOP] = "Stop playing clip",
+    [CLIP_RESET_MIX] = "Reset all M/S", [CLIP_STOP] = "Stop playing clip",
     [CLIP_MUTE]="Mute clip", [CLIP_SOLO]="Solo clip", [CLIP_LIVE]="Performance pads / FX", [CLIP_DECKS]="Two decks / transition",
     [CLIP_OPEN] = "Open pattern", [CLIP_SAMPLE] = "Load WAV on track", [TRACK_NAME] = "Rename track",
     [PATCH_COLOR] = "Instrument color", [CLIP_TRACK_PATCH] = "Track instrument", [CLIP_MODE] = "Instrument mode",
@@ -933,6 +933,7 @@ static void clipmenu(int k) {
     if (k != A)
         return;
     if (a == CLIP_STOP) { session_stop_clip(); ui.modal = NONE; return; }
+    if (a == CLIP_RESET_MIX) { reset_mix_switches(); ui.modal=NONE; return; }
     if (a == CLIP_MUTE || a == CLIP_SOLO) { session_clip_switch(a==CLIP_MUTE ? 1 : 2); ui.modal=NONE; return; }
     if (a == CLIP_DECKS) {ui.modal=PERFORM;ui.fx_tab=1;ui.xy=0;return;}
     if (a == CLIP_LIVE) { ui.modal=PERFORM; ui.fx_tab=ui.xy=0; return; }
@@ -1194,6 +1195,10 @@ void inspector_action(int k) {
         c->steps[r] = prior;
         return;
     }
+    if(v.value==&song.track[ui.track].mute && (k==A || k==LEFT || k==RIGHT)) {
+        set_track_mute(ui.track,k==A ? !*v.value || song.track[ui.track].solo || project_solo_clip(&song,ui.track)>=0 : k==RIGHT);
+        return;
+    }
     if(v.value==&song.track[ui.track].solo && (k==A || k==LEFT || k==RIGHT)) {
         set_track_solo(ui.track,k==A ? !*v.value : k==RIGHT);
         return;
@@ -1242,6 +1247,10 @@ void inspector_action(int k) {
     }
 }
 void input(int k) {
+    if(k==RESET_MIX_SWITCHES) {
+        if(!ui.library_only && ui.modal==NONE && (ui.page==SESSION || ui.page==MIXER)) reset_mix_switches();
+        return;
+    }
     if(k==OPEN_SETTINGS) {
         if(ui.modal==APP_SETTINGS) settings_input(B);
         else if(ui.modal!=UPDATE_PROMPT && ui.modal!=UPDATE_TRANSFER && ui.modal!=EXIT_APP && ui.modal!=RENAME &&

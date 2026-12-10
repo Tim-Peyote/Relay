@@ -378,6 +378,25 @@ static void clear_solos(void) {
         for(int s=0;s<SCENES;s++) song.clip_state[s][t]&=~2;
     }
 }
+void reset_mix_switches(void) {
+    for(int t=0;t<TRACKS;t++) {
+        if(song.track[t].solo || song.track[t].mute) ui.dirty=1;
+        song.track[t].mute=song.track[t].solo=0;
+        for(int s=0;s<SCENES;s++) {
+            if(song.clip_state[s][t]&3) ui.dirty=1;
+            song.clip_state[s][t]&=~3;
+        }
+    }
+    notice("Full mix restored");
+}
+void set_track_mute(int track,int enabled) {
+    if(enabled) {
+        song.track[track].solo=0;
+        for(int s=0;s<SCENES;s++) song.clip_state[s][track]&=~2;
+    }
+    song.track[track].mute=enabled;
+    ui.dirty=1;
+}
 void set_track_solo(int track,int enabled) {
     if(enabled) clear_solos();
     song.track[track].solo=enabled;
@@ -386,7 +405,10 @@ void set_track_solo(int track,int enabled) {
 void session_clip_switch(int mask) {
     if(!song.clip[ui.scene][ui.track].length) {notice("Choose a recorded clip");return;}
     if(mask==2 && !(song.clip_state[ui.scene][ui.track]&2)) clear_solos();
-    song.clip_state[ui.scene][ui.track]^=mask; ui.dirty=1;
+    uint8_t *state=&song.clip_state[ui.scene][ui.track];
+    if(mask==1 && (*state&2)) *state=(*state&~2)|1;
+    else *state^=mask;
+    ui.dirty=1;
     notice(mask==1?(song.clip_state[ui.scene][ui.track]&1?"Clip muted":"Clip unmuted"):
                    (song.clip_state[ui.scene][ui.track]&2?"Clip solo on":"Clip solo off"));
 }
@@ -668,7 +690,7 @@ void studio_input(int k) {
             uint8_t *v=ui.mix_lane==0?&track->level:ui.mix_lane==1?&track->pan:send_amount(ui.track,ui.mix_lane-2);
             *v=bound(*v-dy,0,100); ui.dirty=1;
         }
-        if(k==X || k==Y) {if(k==X) track->mute^=1; else set_track_solo(ui.track,!track->solo); ui.dirty=1;}
+        if(k==X || k==Y) {if(k==X) set_track_mute(ui.track,!track->mute || track->solo || project_solo_clip(&song,ui.track)>=0); else set_track_solo(ui.track,!track->solo); ui.dirty=1;}
         if(k==B) studio_shortcut(SESSION);
         return;
     }

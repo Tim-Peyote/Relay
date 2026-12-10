@@ -17,8 +17,8 @@ SurfaceLayout surface_layout(int h) {
     l.prev = (SDL_Rect){48, 167, 130, 88};
     l.next = (SDL_Rect){846, 167, 130, 88};
     for(int i=0;i<6;i++) l.strips[i]=(SDL_Rect){291,116+i*(h-250)/6,665,(h-250)/6-10};
-    l.mute=(SDL_Rect){32,h-115,292,83};l.solo=(SDL_Rect){339,h-115,292,83};
-    l.all_sends=(SDL_Rect){646,h-115,345,83};
+    l.mute=(SDL_Rect){32,h-115,205,83};l.solo=(SDL_Rect){249,h-115,205,83};
+    l.reset_mix=(SDL_Rect){466,h-115,246,83};l.all_sends=(SDL_Rect){724,h-115,267,83};
     l.envelope=(SDL_Rect){70,302,884,h-440};
     return l;
 }
@@ -143,6 +143,7 @@ static int control_at(int page, const SurfaceLayout *l, int x, int y) {
         for(int i=0;i<6;i++) if(contains(l->strips[i],x,y))return MIX_LEVEL+i;
         if(contains(l->mute,x,y))return MIX_MUTE;
         if(contains(l->solo,x,y))return MIX_SOLO;
+        if(contains(l->reset_mix,x,y))return MIX_RESET;
         if(contains(l->all_sends,x,y))return MIX_ALL_SENDS;
     }
     if(page==SURFACE_ENVELOPE){
@@ -273,6 +274,7 @@ int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
         if(ui.modal==NONE && (ui.page==MASTER || ui.page==PROCESS) &&
            (ui.page==MASTER?TRACKS:ui.track)==eq.channel && ui.rack==eq.slot) {ui.band=nearest;ui.param=2;}
     }
+    if(ctl==MIX_RESET){reset_mix_switches();return 1;}
     if(ctl==MIX_ALL_SENDS){studio_shortcut(PROCESS);ui.rack=RACK_SLOTS;ui.panel=1;return 1;}
     if(ctl==MIX_MUTE || ctl==MIX_SOLO){studio_input(ctl==MIX_MUTE?X:Y);return 1;}
     int offset=0,handle=ui.band;
