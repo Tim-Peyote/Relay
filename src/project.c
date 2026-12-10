@@ -167,7 +167,7 @@ static int valid_utility(Utility u) {return u.trim<=96 && u.width<=200 && u.pola
 static int valid_creative(const CreativeFx *f) {
     if(f->frequency>100 || f->threshold>100 || f->range>48 || f->ess_release>100 || f->listen>1 ||
        f->pitch>48 || f->cents>100 || f->window>100 || f->key_hp>100 || f->key_listen>1 ||
-       f->division>6 || f->depth>100 || f->target>1 || f->trigger>1 || f->trigger_level>100) return 0;
+       f->division>6 || f->depth>100 || f->target>=CURVE_TARGETS || f->trigger>1 || f->trigger_level>100) return 0;
     for(int i=0;i<8;i++) if(f->points[i]>100) return 0;
     return 1;
 }

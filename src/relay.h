@@ -132,6 +132,7 @@ static inline int slice_boundary(const SampleEdit *e,int frames,int boundary) {
     if(boundary>=count) return frames;
     return (int)((int64_t)frames*(100*boundary+e->offset[boundary-1])/(100*count));
 }
+enum { CURVE_VOLUME, CURVE_LOWPASS, CURVE_HIGHPASS, CURVE_PAN, CURVE_DRIVE, CURVE_CRUSH, CURVE_REPEAT, CURVE_TARGETS };
 typedef struct {
     uint8_t frequency, threshold, range, ess_release, listen;
     uint8_t pitch, cents, window, key_hp, key_listen;

@@ -99,6 +99,12 @@ static void curve_probe(float *out,int frames,double beat,int onset) {
     rack0_mix_sources(lanes,NULL,0,MIX_FRAMES,lr,frames,NULL,beat,1);
     for(int i=0;i<frames;i++) out[i]=lr[2*i];
 }
+/* Keep the transport phase explicit when probing a clocked insert. */
+static void shaper_frame_block(float *lr,int n,float sample,double beat) {
+    float lanes[TRACKS*MIX_FRAMES]={0};
+    for(int k=0;k<n;k++) lanes[k]=sample;
+    rack0_mix_sources(lanes,NULL,0,MIX_FRAMES,lr,n,NULL,beat,1);
+}
 static int creative_checks(void) {
 #define VERIFY_FX(p) do {if(!(p)){fprintf(stderr,"Creative FX failed at %d: %s\n",__LINE__,#p);return 0;}}while(0)
     blank(&song);memset(song.returns,0,sizeof song.returns);
@@ -133,9 +139,35 @@ static int creative_checks(void) {
     f->trigger=1;song.rack_dynamics[0][0].key=2;prepare_probe();
     curve_probe(out,128,0,0);VERIFY_FX(out[127]>.17f);
     curve_probe(out,128,0,1);VERIFY_FX(out[10]<.01f);
+    f->trigger=0;song.rack_dynamics[0][0].key=0;
+    float lr[2*MIX_FRAMES];
+    memset(f->points,100,sizeof f->points);
+    f->target=CURVE_VOLUME;prepare_probe();
+    shaper_frame_block(lr,128,.25f,0);float unity=lr[254]*4;
+    f->target=CURVE_PAN;song.track[0].pan=50;prepare_probe();
+    shaper_frame_block(lr,128,.5f,.5);
+    VERIFY_FX(fabsf(lr[254])<.001f && lr[255]>.3f*unity);
+    memset(f->points,0,sizeof f->points);
+    shaper_frame_block(lr,128,.5f,.5);
+    VERIFY_FX(lr[254]>.3f*unity && fabsf(lr[255])<.001f);
+    song.track[0].pan=0;
+    f->target=CURVE_HIGHPASS;memset(f->points,100,sizeof f->points);prepare_probe();
+    shaper_frame_block(lr,128,.25f,.5);VERIFY_FX(fabsf(lr[254])<.001f);
+    f->target=CURVE_DRIVE;prepare_probe();
+    shaper_frame_block(lr,128,.25f,.5);VERIFY_FX(lr[254]>.65f*unity);
+    f->target=CURVE_CRUSH;prepare_probe();
+    shaper_frame_block(lr,128,.08f,.5);VERIFY_FX(fabsf(lr[254]-.125f*unity)<.002f);
+    f->target=CURVE_REPEAT;memset(f->points,0,sizeof f->points);prepare_probe();
+    for(int i=0;i<200;i++) shaper_frame_block(lr,128,.25f,0);
+    memset(f->points,100,sizeof f->points);
+    for(int i=0;i<120;i++) shaper_frame_block(lr,128,0,.5);
+    VERIFY_FX(lr[254]>.24f*unity);
+    memset(f->points,0,sizeof f->points);
+    shaper_frame_block(lr,128,0,.75);VERIFY_FX(fabsf(lr[254])<.001f);
+    puts("PASS tempo shaper volume, filter, stereo pan, drive, bit depth and held sixteenth.");
     /* The detector high-pass changes the key without filtering the programme. */
     rack->device=(Insert){COMP,100,100};rack->character=100;
-    f->key_hp=100;prepare_probe();
+    song.rack_dynamics[0][0].key=2;f->key_hp=100;prepare_probe();
     float l=0,r=0;
     for(int i=0;i<48000;i++) {float lanes[TRACKS]={.02f,.6f};rack0_mix_tracks(lanes,&l,&r);}
     VERIFY_FX(fabsf(l-.02f*.704f)<.0001f);

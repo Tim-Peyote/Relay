@@ -27,7 +27,9 @@ typedef struct {
     float band_b,band_a1,band_a2,det_z[2],audio_z[2],ess_threshold,min_gain;
     float hp_coeff,key_low,shift_phase,shift_step,shift_window;
     float curve_pos,curve_step,cycles_per_beat,trigger_threshold;
-    int curve_running,trigger_armed;
+    int curve_running,trigger_armed,curve_right;
+    int repeat_page,repeat_start,repeat_length,repeat_pos,repeat_gate,repeat_slice;
+    float repeat_mix;
     float *compression;
     int last_threshold;
     int model, length[4],pre_lag,early;
@@ -264,6 +266,7 @@ static float band_sample(float x,float *z,const Unit *u) {
 static void prepare_unit(Unit *u, Insert settings, int tone, int character, int release,TimeModel time,Dynamics dyn,Utility utility,const CreativeFx *fx,int right,int circuit) {
     const Insert *v=&settings;
     int model=v->type==ECHO?time.echo:v->type==REVERB_DEVICE?time.space:(v->type==COMP || v->type==DRIVE)?circuit:0;
+    if(v->type==SHAPER_DEVICE) model=fx->target;
     int changed=u->prev!=v->type || u->model!=model;
     u->model=model;
     u->tone=tone;
@@ -302,6 +305,8 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
     if(v->type==SHAPER_DEVICE) {
         const float cycles[]={4,2,1.33333333f,1,.5f,.25f,.125f};
         u->cycles_per_beat=cycles[fx->division];
+        u->curve_right=right;
+        if(fx->target==CURVE_REPEAT) u->repeat_slice=bound((int)lrintf(SR*15.f/rack_tempo()),64,32768-64);
         u->curve_step=u->cycles_per_beat*rack_tempo()/(SR*60.f);
         u->trigger_threshold=exp2f((-48.f+fx->trigger_level*.48f)/6.0206f);
         if(!fx->trigger) sync_units[sync_count++]=u;
@@ -331,6 +336,7 @@ static void prepare_unit(Unit *u, Insert settings, int tone, int character, int 
         u->smooth = u->env = u->hold = u->color_lp = 0;
         u->count = 0;
         u->head = 0;
+        u->repeat_page=u->repeat_length=u->repeat_gate=0;u->repeat_mix=0;
         u->previous_drive=u->drive_low=u->dc=u->optical_memory=0;
         memset(u->allpass, 0, sizeof u->allpass);
     }
@@ -451,6 +457,32 @@ static float wet_tone(Unit *u,float y) {
     u->color_lp+=.13f*(y-u->color_lp);
     float tilt=(u->tone-50)*.02f;
     return y+(tilt<0 ? -tilt*(u->color_lp-y) : tilt*(y-u->color_lp));
+}
+/* Flip capture pages at the gate edge. The playing sixteenth stays intact
+   while the next capture fills, including during long holds. */
+static float repeat_slice(Unit *u,float x,float gate) {
+    enum { PAGE=32768, MASK=PAGE-1, FADE=48 };
+    if(gate<.45f) u->repeat_gate=0;
+    if(gate>=.5f && !u->repeat_gate && u->count>=(unsigned)(u->repeat_slice+FADE)) {
+        u->repeat_gate=1;u->repeat_length=u->repeat_slice;
+        u->repeat_start=((int)u->head-u->repeat_length)&MASK;u->repeat_pos=0;
+        u->repeat_page^=1;u->count=0;u->head=0;
+    }
+    u->mem[u->repeat_page*PAGE+u->head]=x;
+    u->head=(u->head+1)&MASK;if(u->count<PAGE) u->count++;
+    if(!u->repeat_length) return x;
+    const float *frozen=u->mem+(1-u->repeat_page)*PAGE;
+    int pos=u->repeat_pos,at=u->repeat_start+pos;
+    float wet=frozen[at&MASK];
+    if(pos>=u->repeat_length-FADE) {
+        float blend=(pos-(u->repeat_length-FADE))/(float)FADE;
+        wet+=blend*(frozen[(at-u->repeat_length)&MASK]-wet);
+    }
+    u->repeat_pos=pos+1==u->repeat_length?0:pos+1;
+    float goal=u->repeat_gate?gate:0;
+    u->repeat_mix+=fmaxf(-1.f/FADE,fminf(1.f/FADE,goal-u->repeat_mix));
+    if(!u->repeat_gate && u->repeat_mix==0) u->repeat_length=0;
+    return x+(wet-x)*u->repeat_mix;
 }
 static float insert(Unit *u, Insert v, float x,float detector) {
     float y = x, a = v.amount * .01f;
@@ -598,9 +630,35 @@ static float insert(Unit *u, Insert v, float x,float detector) {
                 else u->curve_pos-=1;
             }
         }
-        if(!f->target) return x*(1-strength*(1-point*.01f));
-        u->smooth+=cutoff[bound((int)point,0,100)]*(x-u->smooth);
-        return x+strength*(u->smooth-x);
+        float wet=x,phase_amount=point*.01f;
+        switch(f->target) {
+        case CURVE_VOLUME: return x*(1-strength*(1-phase_amount));
+        case CURVE_LOWPASS:
+        case CURVE_HIGHPASS:
+            u->smooth+=cutoff[bound((int)point,0,100)]*(x-u->smooth);
+            wet=f->target==CURVE_LOWPASS?u->smooth:x-u->smooth;
+            break;
+        case CURVE_PAN: {
+            float pan=2*phase_amount-1;
+            wet=x*(1-fmaxf(0,u->curve_right?-pan:pan));
+            break;
+        }
+        case CURVE_DRIVE: {
+            float gain=12*phase_amount*phase_amount;
+            wet=x*(1+gain)/(1+gain*fabsf(x));
+            break;
+        }
+        case CURVE_CRUSH: {
+            int bits=15-bound((int)(phase_amount*12+.5f),0,12);
+            int steps=1<<bits;
+            if(point>0) wet=roundf(x*steps)/steps;
+            break;
+        }
+        case CURVE_REPEAT:
+            wet=repeat_slice(u,x,(f->trigger || u->curve_running)?phase_amount:0);
+            break;
+        }
+        return x+strength*(wet-x);
     }
     case COMP: {
         detector=filtered_key(u,detector);

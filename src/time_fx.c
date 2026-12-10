@@ -4,6 +4,7 @@
 int first_stereo_modulation(const Project *p,int track) {
     for(int i=0;i<RACK_SLOTS;i++) {
         Insert v=p->rack[track][i].device;
+        if(v.type==SHAPER_DEVICE && v.mix && p->rack_creative[track][i].target==CURVE_PAN) return i;
         if((v.type==CHORUS || v.type==FLANGE) && v.mix && v.amount) return i;
     }
     return RACK_SLOTS;

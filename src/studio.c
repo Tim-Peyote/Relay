@@ -2,6 +2,7 @@
 #include "native_instruments.h"
 #include "live_surface.h"
 #include "studio.h"
+#include "curve_fx.h"
 #include "dynamics.h"
 #include "user_presets.h"
 #include <ctype.h>
@@ -109,6 +110,33 @@ TimeView current_time_fx(void) {
     int bus=ui.page==SENDS?ui.rack:-1;
     return time_view(&song,ui.page==MASTER?TRACKS:ui.track,bus<0?ui.rack:0,bus);
 }
+static CreativeFx *rack_curve(void) {
+    return ui.page==SENDS?&song.bus_creative[ui.rack]:&song.rack_creative[rack_channel()][ui.rack];
+}
+FxChoices fx_choices(int models) {
+    if(rack_device(ui.rack)==SHAPER_DEVICE)
+        return (FxChoices){"Curve shaper",curve_preset_count(),curve_preset_index(rack_curve())};
+    TimeView t=current_time_fx();
+    if(models) {
+        int count=t.family==TIME_SPACE?SPACE_MODELS:t.family==TIME_STEREO?DELAYS:ECHO_MODELS;
+        return (FxChoices){"Select model",count,*t.model};
+    }
+    return (FxChoices){time_model_name(t.family,*t.model),3,time_preset_index(t)};
+}
+const char *fx_choice_name(int models,int index) {
+    if(rack_device(ui.rack)==SHAPER_DEVICE) return curve_preset(index)->name;
+    TimeView t=current_time_fx();
+    return models?time_model_name(t.family,index):time_preset(t.family,*t.model,index)->name;
+}
+static void load_fx_choice(int models,int index) {
+    if(rack_device(ui.rack)==SHAPER_DEVICE) curve_load(rack_curve(),index);
+    else {
+        TimeView t=current_time_fx();
+        if(models) *t.model=index;
+        else time_load(t,index);
+    }
+    ui.dirty=1;
+}
 int picker_device(int choice,int bus) {
     if(bus>=2 && choice>=EQ_DEVICE) return choice+1;
     if(bus==1 && choice>=REVERB_DEVICE) return choice+1;
@@ -202,7 +230,8 @@ int studio_knobs(Knob *out) {
             K("Window",&f->window,100,K_WINDOW);
             if(!aux) {K("Dry / wet",&v->mix,100,K_PERCENT);}
         } else if(v->type==SHAPER_DEVICE) {
-            K("Target",&f->target,1,K_SHAPE_TARGET);K("Trigger",&f->trigger,1,K_TRIGGER);
+            K("Preset",NULL,curve_preset_count()-1,K_FX_PRESET);
+            K("Target",&f->target,CURVE_TARGETS-1,K_SHAPE_TARGET);K("Trigger",&f->trigger,1,K_TRIGGER);
             K("Cycle",&f->division,6,K_CYCLE);K("Depth",&f->depth,100,K_PERCENT);
             if(f->trigger) {K("Sidechain",&dyn->key,TRACKS,K_SIDECHAIN);K("Trigger threshold",&f->trigger_level,100,K_KEY_LEVEL);}
             K("Curve point",NULL,7,K_POINT);K("Point height",&f->points[ui.curve_point],100,K_PERCENT);
@@ -229,7 +258,7 @@ int studio_knobs(Knob *out) {
             TimeView time=current_time_fx();
             int models=time.family==TIME_SPACE?SPACE_MODELS:time.family==TIME_STEREO?DELAYS:ECHO_MODELS;
             K("Model",time.model,models-1,K_TIME_MODEL);
-            K("Preset",NULL,2,K_TIME_PRESET);
+            K("Preset",NULL,2,K_FX_PRESET);
             if(time.family==TIME_SPACE) {
                 int classic=aux && v->type==FXCOUNT && *time.model==ROOM_SPACE;
                 K("Decay",time.first,100,classic?K_PERCENT:K_RT60);
@@ -284,7 +313,15 @@ int studio_slider(int *value,int *low,int *high,int set,int next) {
     int count=studio_knobs(knobs);
     if(ui.param<0 || ui.param>=count) return 0;
     Knob k=knobs[ui.param];
-    if(!k.value || !k.max || k.format==K_EFFECT || k.format==K_TIME_PRESET ||
+    if(k.format==K_FX_PRESET) {
+        FxChoices menu=fx_choices(0);
+        *low=0;*high=menu.count-1;*value=bound(menu.selected,0,*high);
+        if(set && menu.selected!=bound(next,0,*high)) {
+            *value=bound(next,0,*high);load_fx_choice(0,*value);
+        }
+        return 1;
+    }
+    if(!k.value || !k.max || k.format==K_EFFECT ||
        k.format==K_TIME_MODEL || k.format==K_ECHO_DIV || k.format==K_SEND) return 0;
     *low=0; *high=k.max;
     if(k.format==K_FIELD) {
@@ -314,9 +351,9 @@ void knob_text(Knob k,char *buf,int cap) {
     case K_BAND_GAIN: snprintf(buf,cap,"%+d dB",v-18);return;
     case K_Q: snprintf(buf,cap,"%.2f",.35+v*.0565);return;
     case K_TIME_MODEL: snprintf(buf,cap,"%s",time_model_name(current_time_fx().family,v));return;
-    case K_TIME_PRESET: {
-        TimeView t=current_time_fx();int i=time_preset_index(t);
-        snprintf(buf,cap,"%s",i<0?"Custom":time_preset(t.family,*t.model,i)->name);return;
+    case K_FX_PRESET: {
+        int i=fx_choices(0).selected;
+        snprintf(buf,cap,"%s",i<0?"Custom":fx_choice_name(0,i));return;
     }
     case K_ECHO_CLOCK: snprintf(buf,cap,"%s",v?"Free":"Sync");return;
     case K_ECHO_MS: snprintf(buf,cap,"%.0f ms",echo_ms(v));return;
@@ -335,9 +372,9 @@ void knob_text(Knob k,char *buf,int cap) {
     case K_PITCH: snprintf(buf,cap,"%+d st",v-24);return;
     case K_CENTS: snprintf(buf,cap,"%+d ct",v-50);return;
     case K_WINDOW: snprintf(buf,cap,"%.1f ms",20+.8*v);return;
-    case K_SHAPE_TARGET: snprintf(buf,cap,"%s",v?"Low-pass":"Volume");return;
+    case K_SHAPE_TARGET: snprintf(buf,cap,"%s",curve_target_name(v));return;
     case K_TRIGGER: snprintf(buf,cap,"%s",v?"Audio onset":"Song tempo");return;
-    case K_CYCLE: snprintf(buf,cap,"%s",(const char *[]){"1/16","1/8","1/8 dotted","1/4","1/2","1 bar","2 bars"}[v]);return;
+    case K_CYCLE: snprintf(buf,cap,"%s",curve_cycle_name(v));return;
     case K_COMP_MODEL: snprintf(buf,cap,"%s",(const char *[]){"Clean VCA","Fast FET","Optical"}[v]);return;
     case K_DRIVE_MODEL: snprintf(buf,cap,"%s",(const char *[]){"Soft clip","Diode pair","Valve preamp"}[v]);return;
     case K_POINT: snprintf(buf,cap,"%d / 8",ui.curve_point+1);return;
@@ -705,15 +742,10 @@ void studio_input(int k) {
     }
     int rows=studio_rows();
     if(ui.panel==3 || ui.panel==4) {
-        TimeView t=current_time_fx();
-        int presets=ui.panel==3;
-        int total=presets?3:t.family==TIME_SPACE?SPACE_MODELS:t.family==TIME_STEREO?DELAYS:ECHO_MODELS;
-        if(dy || dx) ui.device_choice=bound(ui.device_choice+dy+dx*6,0,total-1);
-        if(k==A) {
-            if(presets) time_load(t,ui.device_choice);
-            else *t.model=ui.device_choice;
-            ui.dirty=1;ui.panel=1;
-        }
+        int models=ui.panel==4;
+        FxChoices menu=fx_choices(models);
+        if(dy || dx) ui.device_choice=bound(ui.device_choice+dy+dx*6,0,menu.count-1);
+        if(k==A) {load_fx_choice(models,ui.device_choice);ui.panel=1;}
         if(k==B) ui.panel=1;
         return;
     }
@@ -734,7 +766,7 @@ void studio_input(int k) {
                 }
                 surface_replace_slot(edit_slot());
             }
-            *params[0].value=type;ui.dirty=1;ui.panel=1;ui.param=0;
+            *params[0].value=type;ui.dirty=1;ui.panel=1;ui.param=type==SHAPER_DEVICE?1:0;
         }
         if(k==B) ui.panel=adding?0:1;
         return;
@@ -837,10 +869,11 @@ void studio_input(int k) {
     if(knob.format==K_BAND) {ui.band=bound(ui.band+dx,0,3);return;}
     if(knob.format==K_EFFECT && dx) return;
     if(k==A && knob.format==K_EFFECT) {ui.panel=2;ui.device_choice=picker_choice(*knob.value,ui.page==SENDS?ui.rack:-1);return;}
-    if(knob.format==K_TIME_PRESET) {
-        TimeView t=current_time_fx();int pos=time_preset_index(t);
-        if(k==A) {ui.panel=3;ui.device_choice=pos<0?0:pos;return;}
-        time_load(t,pos<0?(dx>0?0:2):(pos+dx+3)%3);ui.dirty=1;return;
+    if(knob.format==K_FX_PRESET) {
+        FxChoices menu=fx_choices(0);
+        if(k==A) {ui.panel=3;ui.device_choice=menu.selected<0?0:menu.selected;return;}
+        int next=menu.selected<0?(dx>0?0:menu.count-1):(menu.selected+dx+menu.count)%menu.count;
+        load_fx_choice(0,next);return;
     }
     if(knob.format==K_TIME_MODEL && k==A) {ui.panel=4;ui.device_choice=*knob.value;return;}
     if(knob.format==K_ECHO_DIV && dx) {

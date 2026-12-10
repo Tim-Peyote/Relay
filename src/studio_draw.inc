@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "curve_fx.h"
 #include "factory_cues.h"
 #include "user_presets.h"
 #include "dynamics.h"
@@ -301,7 +302,7 @@ static int transfer_panel(const Meter *meter) {
     if(type==SHAPER_DEVICE) {
         const CreativeFx *f=aux?&song.bus_creative[ui.rack]:&song.rack_creative[ui.page==MASTER?TRACKS:ui.track][ui.rack];
         rect(406,196,584,134,CELL);
-        label(420,201,0,MUTED,f->target?"FILTER CUTOFF":"VOLUME ENVELOPE");
+        label(420,201,0,MUTED,curve_target_name(f->target));
         for(int i=0;i<8;i++) {
             int x=427+i*68,y=309-f->points[i]*.72f;
             int end=309-f->points[i==7?(f->trigger?7:0):i+1]*.72f;
@@ -644,6 +645,16 @@ static void instrument_console(const AttackScope *scope) {
     }
     if(n>4) txt(411,642,0,MUTED,"%d-%d / %d",first+1,first+4,n);
 }
+static void curve_thumbnail(const CurvePreset *preset,int x,int y,Color color) {
+    for(int segment=0;segment<8;segment++) {
+        int start=preset->points[segment],end=preset->points[(segment+1)%8];
+        for(int i=0;i<12;i+=2) {
+            int from=(12*start+(end-start)*i)/60;
+            int to=(12*start+(end-start)*(i+2))/60;
+            rect(x+12*segment+i,y-(from>to?from:to),2,abs(from-to)+2,color);
+        }
+    }
+}
 static void rack_console(const Meter *meter) {
     int rows=studio_rows(), selected=studio_selected_row();
     ui.rack=studio_row_slot(selected);
@@ -671,16 +682,20 @@ static void rack_console(const Meter *meter) {
         return;
     }
     if(ui.panel==3 || ui.panel==4) {
-        TimeView t=current_time_fx();int presets=ui.panel==3;
-        int count=presets?3:knobs[1].max+1;
-        int loaded=presets?time_preset_index(t):*t.model;
-        int first=visible(ui.device_choice,count,7);
-        txt(412,202,1,MUTED,"%s",presets?time_model_name(t.family,*t.model):"Select model");
+        int models=ui.panel==4;
+        FxChoices menu=fx_choices(models);
+        int count=menu.count,loaded=menu.selected,first=visible(ui.device_choice,count,7);
+        int shaper=!models && n && knobs[0].value && *knobs[0].value==SHAPER_DEVICE;
+        if(shaper) {
+            const CurvePreset *preset=curve_preset(ui.device_choice);
+            txt(412,202,1,MUTED,"%s   /   %s",curve_target_name(preset->target),curve_cycle_name(preset->division));
+        } else txt(412,202,1,MUTED,"%s",menu.title);
         for(int j=first;j<first+7 && j<count;j++) {
             int y=251+(j-first)*56,selected=j==ui.device_choice;
             rect(407,y,583,49,selected?CELL:PANEL);
             if(selected) rect(407,y,4,49,CORAL);
-            label(425,y+7,2,selected?TEXT:MUTED,presets?time_preset(t.family,*t.model,j)->name:time_model_name(t.family,j));
+            label(425,y+7,2,selected?TEXT:MUTED,fx_choice_name(models,j));
+            if(shaper) curve_thumbnail(curve_preset(j),832,y+33,selected?CORAL:FAINT);
             if(j==loaded) rect(953,y+20,8,8,LIME);
         }
         return;

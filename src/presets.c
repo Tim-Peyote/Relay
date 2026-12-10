@@ -1,4 +1,5 @@
 #include "relay.h"
+#include "curve_fx.h"
 #include <string.h>
 #include <math.h>
 
@@ -7,7 +8,8 @@ void studio_defaults(Project *p) {
     Dynamics initial_dynamics={.limiter={0,220,44}};
     p->output_limiter=(PeakSettings){0,231,30};
     CreativeFx fx={.frequency=45,.threshold=44,.range=16,.ess_release=40,.pitch=31,.cents=50,.window=45,
-        .division=3,.depth=85,.trigger_level=44,.points={0,12,66,95,100,100,100,100}};
+        .trigger_level=44};
+    curve_load(&fx,0);
     for(int b=0;b<SEND_COUNT;b++) p->bus_creative[b]=fx;
     const uint8_t x[]={18,76,65,68,57,40},y[]={66,88,86,96,74,88};
     memcpy(p->pad_x,x,sizeof x);memcpy(p->pad_y,y,sizeof y);

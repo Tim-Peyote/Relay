@@ -12,6 +12,12 @@ In the current preview, **Projects → Demos** opens five editable arrangements.
 
 To verify the download on macOS, put the release's **SHA256SUMS.txt** beside the ZIP and run `shasum -a 256 -c SHA256SUMS.txt`.
 
+### Curve shaper
+
+Open **FX → + Add effect → Curve shaper** on a bass or pad. The **Preset** row starts on **Pump**. Press **A** to browse the 14 shapes, or use left and right on the row to hear each one as the song plays. **Depth** controls the strength and **Cycle** sets the musical duration.
+
+**Filter wobble** opens and closes a low-pass filter, **Auto pan** moves the sound between speakers, and **Beat repeat** catches the preceding sixteenth note. Add another Curve shaper slot to combine movements with independent curves and rates. The same presets are available on sends and the master bus.
+
 ## Make a loop
 
 1. Choose **New project → Deep House**. In Session, select a clip on the FM keys track and press **X**. Use the D-pad to choose a pitch and step. Press **A** to add a note. Add more pitches in that column for a chord. On a drum track the same editor opens a drum grid.

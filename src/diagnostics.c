@@ -1,4 +1,6 @@
 #include "studio.h"
+#include "curve_fx.h"
+#include "live_surface.h"
 #include "native_instruments.h"
 #include "user_presets.h"
 #include "library.h"
@@ -309,6 +311,22 @@ static int studio_checks(void) {
         input(DOWN);input(A);input(DOWN);input(A);
         PROVE(*current_time_fx().model==PLATE_SPACE && time_preset_index(current_time_fx())==1);
     }
+    for(int page=0;page<3;page++) {
+        studio_shortcut((int[]){PROCESS,SENDS,MASTER}[page]);ui.rack=0;
+        open_effect_picker();ui.device_choice=SHAPER_DEVICE;input(A);
+        CreativeFx *fx=page==1?&song.bus_creative[0]:&song.rack_creative[page==2?TRACKS:ui.track][0];
+        PROVE(ui.panel==1 && ui.param==1);
+        for(int preset=0;preset<curve_preset_count();preset++) {
+            input(A);PROVE(ui.panel==3);
+            ui.device_choice=preset;input(A);
+            PROVE(ui.panel==1 && curve_preset_index(fx)==preset);
+        }
+        fx->points[0]=17;PROVE(fx_choices(0).selected==-1);
+        input(A);input(B);PROVE(fx->points[0]==17);
+        input(RIGHT);PROVE(curve_preset_index(fx)==0);
+        int val,lo,hi;PROVE(studio_slider(&val,&lo,&hi,1,6) && curve_preset_index(fx)==6);
+    }
+    puts("PASS shaper preset browser, custom curve, cancel, touch and all three rack types.");
     PROVE(write_file("time-check.rly",&song) && read_file("time-check.rly",&b) && !memcmp(&song,&b,sizeof b));
     unlink("time-check.rly");
     puts("PASS 011 migration, time effect menus, preset load, free echo time, slot reorder and project recall.");
