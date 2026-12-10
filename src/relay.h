@@ -213,6 +213,7 @@ static inline char *project_media_edit(Project *p,int index) {
 
 const char *track_name(const Project *p, int track);
 int overdub_note(Project *p, int track, int scene, int row, Step hit);
+int project_solo_clip(const Project *p,int track);
 int track_accent(const Project *p, int track, int scene, int step);
 enum { SAMPLE_LEVELS=10 };
 typedef struct {float *mid,*side;int count;} SampleLevel;

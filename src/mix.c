@@ -362,15 +362,19 @@ static void prepare_row(int t,int channel) {
 void prepare_mix(void) {
     sync_count=0;key_tracks=0;
     solo = 0;
-    for (int t = 0; t < TRACKS; t++)
+    unsigned clip_solos=0;
+    for (int t = 0; t < TRACKS; t++) {
         solo |= song.track[t].solo;
+        if(project_solo_clip(&song,t)>=0) clip_solos|=1u<<t;
+    }
     for (int t=0; t<TRACKS+2; t++) {
         int channel=t<TRACKS?t:TRACKS;
         if (t < TRACKS) {
             Track *a = &song.track[t];
             float pan = PI * .005f * a->pan;
             panl[t] = cosf(pan); panr[t] = sinf(pan);
-            levels[t] = (a->mute || (solo && !a->solo)) ? 0 : a->level * .008f;
+            int audible=solo ? a->solo : clip_solos ? (int)((clip_solos>>t)&1u) : !a->mute;
+            levels[t] = audible ? a->level*.008f : 0;
             send_routes[t]=0;
             for(int b=0;b<SEND_COUNT;b++) {
                 int amount=song.returns[b].type?project_send_gain(&song,t,b):0;

@@ -79,6 +79,7 @@ typedef struct {
     int active, queued, stop_requested, pos, ratchets, when, spacing, length;
     int first_hit, hold[4];
     float clip_gain; int clip_blocked, midi_blocked;
+    int solo_scene, solo_pos;
     Step hit;
     uint8_t prog, repeat_chord[3], repeat_velocity[3];
 } Lane;
@@ -191,6 +192,12 @@ void stamp_midi_take(void) {
     for(int t=0;t<TRACKS;t++) for(int n=1;n<=120;n++)
         if(recording_notes[t][n].scene_plus_one) take_changed|=stamp_key(t,n);
 }
+static int sounding_scene(int t) {
+    return lane[t].solo_scene>=0 ? lane[t].solo_scene : lane[t].active;
+}
+static int sounding_row(int t) {
+    return lane[t].solo_scene>=0 ? lane[t].solo_pos : lane[t].pos;
+}
 int record_midi_event(int t, int s, int n, int v) {
     if (t<0 || t>=TRACKS || n<1 || n>120) return 0;
     HeldNote *key=&recording_notes[t][n];
@@ -199,8 +206,8 @@ int record_midi_event(int t, int s, int n, int v) {
         return 0;
     }
     int changed=finish_key(t,n);
-    int row = lane[t].pos;
-    if (!v || !playing || s<0 || s>=SCENES || lane[t].active!=s || row<0 || row>=song.clip[s][t].length)
+    int row = sounding_row(t);
+    if (!v || !playing || s<0 || s>=SCENES || sounding_scene(t)!=s || row<0 || row>=song.clip[s][t].length)
         return changed;
     int empty = !song.clip[s][t].steps[row].note;
     if (!overdub_note(&song,t,s,row,(Step){n,v,100,100,1,0})) return changed;
@@ -299,6 +306,7 @@ void reset_transport(void) {
     barsleft = 0;
     for (int t = 0; t < TRACKS; t++) {
         lane[t].clip_gain=1;
+        lane[t].solo_scene=lane[t].solo_pos=-1;
         lane[t].queued = -2;
         lane[t].active = song.clip[0][t].length ? 0 : -1;
         lane[t].pos = -1;
@@ -383,6 +391,7 @@ void launch(int t, int s) {
         transport();
 }
 int stop_track_clip(int t) {
+    for(int s=0;s<SCENES;s++) song.clip_state[s][t]&=~2;
     Lane *l = &lane[t];
     if (!playing) {
         l->active = l->pos = -1;
@@ -1661,12 +1670,38 @@ int play_pad(int t, int s, int note, int record) {
     Step st = {(uint8_t)note, 101, 78, 100, 1, 0};
     int prog = song.track[t].free_mode ? c->patch : song.track[t].patch;
     int row = -1;
-    if (record && playing && lane[t].active == s && lane[t].pos >= 0 && c->length) {
-        row = lane[t].pos % c->length;
+    if (record && playing && sounding_scene(t) == s && sounding_row(t) >= 0 && c->length) {
+        row = sounding_row(t) % c->length;
         if (!overdub_note(&song, t, s, row, st)) row = -1;
     }
     note_on(t, prog, st, SR / 4);
     return row;
+}
+static void release_clip_voices(int track,int stop_shots) {
+    for(int i=0;i<POLY;i++) {
+        Voice *v=&voices[track][i];
+        if(v->external) continue;
+        v->held=0;
+        if(stop_shots) v->one_shot=0;
+    }
+}
+/* The ordinary scene and playhead keep following the chain while a different
+   clip is auditioned, so releasing Solo rejoins the current song position. */
+static void sync_clip_solos(void) {
+    for(int t=0;t<TRACKS;t++) {
+        Lane *l=&lane[t];
+        int selected=project_solo_clip(&song,t);
+        if(selected==l->solo_scene) continue;
+        int previous=l->solo_scene>=0?l->solo_scene:l->active;
+        int previous_pos=l->solo_scene>=0?l->solo_pos:l->pos;
+        int next=selected>=0?selected:l->active;
+        if(previous!=next || (selected<0 && previous_pos!=l->pos)) {
+            l->ratchets=0;
+            release_clip_voices(t,1);
+        }
+        l->solo_pos=selected>=0 && selected==l->active?l->pos:-1;
+        l->solo_scene=selected;
+    }
 }
 static void advance(void) {
     int grid = (int[]){1, 4, 16}[song.quant];
@@ -1694,33 +1729,29 @@ static void advance(void) {
             l->queued = -2;
             l->stop_requested = 0;
             l->pos = -1;
-            for (int i = 0; i < POLY; i++) {
-                Voice *v = &voices[t][i];
-                if (v->external) continue;
-                v->held = 0;
-                if (l->active < 0) v->one_shot = 0;
-            }
+            if(l->solo_scene<0) release_clip_voices(t,l->active<0);
         }
-        if (l->active < 0)
-            continue;
-        Clip *c = &song.clip[l->active][t];
-        if (!c->length) {
-            l->active = -1;
-            l->pos = -1;
-            continue;
+        if(l->active>=0) {
+            int length=song.clip[l->active][t].length;
+            if(length) l->pos=(l->pos+1)%length;
+            else l->active=l->pos=-1;
         }
-        l->pos = (l->pos + 1) % c->length;
-        Step st = c->steps[l->pos];
+        int scene=l->solo_scene>=0?l->solo_scene:l->active;
+        if(scene<0) continue;
+        Clip *c=&song.clip[scene][t];
+        int row=l->pos;
+        if(l->solo_scene>=0) row=l->solo_pos=(l->solo_pos+1)%c->length;
+        Step st=c->steps[row];
         if (!st.note || random32(&seed) % 100 >= st.chance)
             continue;
         l->prog = a->free_mode ? (st.patch ? st.patch - 1 : c->patch) : a->patch;
         int repeats = bound(st.repeat, 1, 4);
         l->hit = st;
-        memcpy(l->repeat_chord, song.chord[l->active][t][l->pos], sizeof l->repeat_chord);
-        memcpy(l->repeat_velocity, song.chord_velocity[l->active][t][l->pos], sizeof l->repeat_velocity);
+        memcpy(l->repeat_chord, song.chord[scene][t][row], sizeof l->repeat_chord);
+        memcpy(l->repeat_velocity, song.chord_velocity[scene][t][row], sizeof l->repeat_velocity);
         l->ratchets = repeats;
         l->first_hit = 1;
-        l->when = (int)(duration * song.timing[l->active][t][l->pos] / 24.);
+        l->when = (int)(duration * song.timing[scene][t][row] / 24.);
         l->spacing = (int)((duration - l->when) / repeats);
         /* A timing offset moves the whole note. Ratchets share the space left in the step. */
         int gate_frames = repeats == 1 ? (int)duration : l->spacing;
@@ -1728,7 +1759,7 @@ static void advance(void) {
         if(st.gate==100 && ladder_model(song.patch[l->prog].type) && song.articulation[l->prog].acid_wave)
             l->length+=2;
         for (int j = 0; j < 4; j++) {
-            int steps = song.lengths[l->active][t][l->pos][j];
+            int steps = song.lengths[scene][t][row][j];
             l->hold[j] = l->length + (steps > 1 ? (int)(duration * (steps - 1)) : 0);
         }
     }
@@ -1737,11 +1768,11 @@ static void advance(void) {
 static void clip_routing(void) {
     int solo=0,track_solo=0;
     for(int t=0;t<TRACKS;t++) track_solo |= song.track[t].solo;
-    for(int t=0;t<TRACKS;t++) if(lane[t].active>=0) solo |= song.clip_state[lane[t].active][t]&2;
+    for(int t=0;t<TRACKS;t++) solo |= lane[t].solo_scene>=0;
     for(int t=0;t<TRACKS;t++) {
         int flags=lane[t].active>=0?song.clip_state[lane[t].active][t]:0;
-        lane[t].clip_blocked=(flags&1) || (solo && !(flags&2));
-        lane[t].midi_blocked=lane[t].clip_blocked || song.track[t].mute || (track_solo && !song.track[t].solo);
+        lane[t].clip_blocked=solo ? lane[t].solo_scene<0 : (flags&1);
+        lane[t].midi_blocked=lane[t].clip_blocked || (track_solo ? !song.track[t].solo : song.track[t].mute && lane[t].solo_scene<0);
         if(lane[t].clip_blocked) lane[t].ratchets=0;
         if(lane[t].midi_blocked) {
             for(int j=0;j<POLY;j++) release_midi(&voices[t][j]);
@@ -1870,11 +1901,12 @@ static int render_sources(MixJob *job,int length,int capture) {
     return live;
 }
 void render_deck(float *stereo, int n, int parallel) {
+    sync_clip_solos();
     clip_routing();
     prepare_mix();
     int busy_tracks=0;
     for(int t=0;t<TRACKS;t++) {
-        int busy=playing && (lane[t].active>=0 || lane[t].queued>=0);
+        int busy=playing && (sounding_scene(t)>=0 || lane[t].queued>=0);
         for(int j=0;j<POLY;j++) {
             if(voices[t][j].live) {
                 prepare_voice(&voices[t][j],0);
@@ -1915,15 +1947,16 @@ void meters(Meter *m) {
     m->running = playing;
     m->bpm = rack_tempo();
     for (int t = 0; t < TRACKS; t++) {
-        m->active[t] = lane[t].active;
+        m->active[t] = sounding_scene(t);
         m->queued[t] = lane[t].queued;
-        m->position[t] = lane[t].pos;
+        m->position[t] = sounding_row(t);
     }
 }
 
 int midi_patch(int t) {
     if(!song.track[t].free_mode) return song.track[t].patch;
-    int scene=lane[t].active>=0?lane[t].active:0;
+    int scene=sounding_scene(t);
+    if(scene<0) scene=0;
     return song.clip[scene][t].patch;
 }
 int midi_keys_control(int t,int cc) {

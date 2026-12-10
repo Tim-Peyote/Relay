@@ -141,6 +141,19 @@ static void run_frames(int frames) {
         frames -= n;
     }
 }
+
+/* With two dry tracks hard-panned, the master output exposes leakage even
+   when a meter or the selected cell looks correct. */
+static int isolated_output(int channel) {
+    float stereo[1024];
+    double energy[2]={0};
+    for(int block=0;block<16;block++) {
+        render(stereo,512);
+        for(int i=0;i<1024;i++) energy[i&1]+=stereo[i]*stereo[i];
+    }
+    return energy[channel]>.01 && energy[1-channel]<energy[channel]*1e-6;
+}
+
 static int clip_stop_checks(void) {
     Meter m;
     blank(&a);
@@ -427,6 +440,29 @@ static int studio_checks(void) {
     studio_shortcut(INSTRUMENT);ui.engine_cursor=4;ui.dirty=0;
     input(A);input(DOWN);input(X);run_frames(512);input(B);meters(&m);
     PROVE(!ui.dirty && m.running && m.active[0]==0 && song.patch[0].type==ANALOG);
+    blank(&a);a.bpm=120;a.arrange=1;a.order_length=2;
+    for(int t=0;t<2;t++) {
+        a.track[t].patch=0;a.track[t].level=90;a.track[t].pan=t*100;
+        for(int sc=0;sc<3;sc++) {
+            Clip *c=&a.clip[sc][t];c->length=2;
+            c->steps[0]=c->steps[1]=(Step){48+12*t+sc,105,85,100,1,0};
+        }
+    }
+    a.patch[0].type=ANALOG;
+    new_session(&a,-1);transport();run_frames(13000);
+    ui.track=0;ui.scene=2;ui.modal=CLIPMENU;ui.clipaction=CLIP_SOLO;input(A);
+    run_frames(12000);meters(&m);
+    PROVE(m.active[0]==2 && isolated_output(0));
+    run_frames(96000);meters(&m);
+    PROVE(m.order_pos==1 && m.active[0]==2 && isolated_output(0));
+    session_clip_switch(2);run_frames(12000);meters(&m);
+    PROVE(m.active[0]==1);
+    studio_shortcut(MIXER);input(Y);run_frames(12000);PROVE(isolated_output(0));
+    input(RIGHT);input(Y);run_frames(12000);
+    PROVE(!song.track[0].solo && song.track[1].solo && isolated_output(1));
+    input(Y);run_frames(12000);
+    PROVE(!song.track[1].solo && !isolated_output(0) && !isolated_output(1));
+    puts("PASS inactive clip solo, chain isolation and resume, exclusive mixer solo on stereo output.");
     puts("PASS engine browsing during transport, every factory preset in its instrument bank, and 009 rack migration.");
     puts("PASS 008 migration, optional EQ, track send navigation, engine-only selection and per-engine preset banks.");
     puts("PASS mixer controls, insert device picker and reorder, return routing, six direct pads, presets, file round trip and clip mute/solo during playback.");

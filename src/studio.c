@@ -372,8 +372,20 @@ void studio_shortcut(int page) {
     ui.sends_from_track=0; ui.instrument_open=0; ui.engine_cursor=ui.preset=-1; ui.page=page; ui.field=ui.rack=ui.param=ui.panel=ui.editing=0; ui.modal=NONE; ui.patch_focus=0;
     if(page==PROCESS || page==MASTER || page==SENDS) ui.rack=studio_row_slot(0);
 }
+static void clear_solos(void) {
+    for(int t=0;t<TRACKS;t++) {
+        song.track[t].solo=0;
+        for(int s=0;s<SCENES;s++) song.clip_state[s][t]&=~2;
+    }
+}
+void set_track_solo(int track,int enabled) {
+    if(enabled) clear_solos();
+    song.track[track].solo=enabled;
+    ui.dirty=1;
+}
 void session_clip_switch(int mask) {
     if(!song.clip[ui.scene][ui.track].length) {notice("Choose a recorded clip");return;}
+    if(mask==2 && !(song.clip_state[ui.scene][ui.track]&2)) clear_solos();
     song.clip_state[ui.scene][ui.track]^=mask; ui.dirty=1;
     notice(mask==1?(song.clip_state[ui.scene][ui.track]&1?"Clip muted":"Clip unmuted"):
                    (song.clip_state[ui.scene][ui.track]&2?"Clip solo on":"Clip solo off"));
@@ -384,6 +396,7 @@ void session_stop_clip(void) {
         return;
     }
     char msg[40];
+    if(project_solo_clip(&song,ui.track)>=0) ui.dirty=1;
     int queued = stop_track_clip(ui.track);
     snprintf(msg, sizeof msg, queued ? "Track %02d: stop queued" : "Track %02d stopped", ui.track + 1);
     notice(msg);
@@ -655,7 +668,7 @@ void studio_input(int k) {
             uint8_t *v=ui.mix_lane==0?&track->level:ui.mix_lane==1?&track->pan:send_amount(ui.track,ui.mix_lane-2);
             *v=bound(*v-dy,0,100); ui.dirty=1;
         }
-        if(k==X || k==Y) {if(k==X) track->mute^=1; else track->solo^=1; ui.dirty=1;}
+        if(k==X || k==Y) {if(k==X) track->mute^=1; else set_track_solo(ui.track,!track->solo); ui.dirty=1;}
         if(k==B) studio_shortcut(SESSION);
         return;
     }

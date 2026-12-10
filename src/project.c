@@ -41,6 +41,11 @@ int overdub_note(Project *p, int track, int scene, int row, Step hit) {
     p->lengths[scene][track][row][empty + 1] = 0;
     return 1;
 }
+int project_solo_clip(const Project *p,int track) {
+    for(int scene=0;scene<SCENES;scene++)
+        if((p->clip_state[scene][track]&2) && p->clip[scene][track].length) return scene;
+    return -1;
+}
 int track_accent(const Project *p, int track, int scene, int step) {
     if (p->track_color[track]) return p->track_color[track];
     int patch = p->track[track].patch;

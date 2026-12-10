@@ -962,7 +962,7 @@ static void clipmenu(int k) {
             notice("Empty pattern");
             return;
         }
-        copied_flags = song.clip_state[ui.scene][ui.track];
+        copied_flags = song.clip_state[ui.scene][ui.track]&1;
         clipboard = *c;
         memcpy(copied_timing, song.timing[ui.scene][ui.track], sizeof copied_timing);
         memcpy(copied_chord, song.chord[ui.scene][ui.track], sizeof copied_chord);
@@ -1192,6 +1192,10 @@ void inspector_action(int k) {
             c->steps[r] = (Step){60, 96, 80, 100, 1, 0};
         preview(ui.track, ui.scene, r);
         c->steps[r] = prior;
+        return;
+    }
+    if(v.value==&song.track[ui.track].solo && (k==A || k==LEFT || k==RIGHT)) {
+        set_track_solo(ui.track,k==A ? !*v.value : k==RIGHT);
         return;
     }
     if (k == A && v.kind == BOOL) {

@@ -2,7 +2,7 @@
 #define RELAY_INTERFACE_H
 #include "relay.h"
 #include <SDL.h>
-#define RELAY_BUILD "021-alpha.43"
+#define RELAY_BUILD "021-alpha.44"
 enum { SESSION, PATTERN, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
 enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK, OPEN_SETTINGS };
 enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS, UPDATE_TRANSFER, BANK_PROGRAMS, DELETE_DRAFT };
@@ -57,6 +57,7 @@ void sound_bank_switch(int user);
 void sound_store(int replace);
 void sound_delete(void);
 void studio_shortcut(int page);
+void set_track_solo(int track,int enabled);
 void session_clip_switch(int mask);
 void session_stop_clip(void);
 void sample_capture(void);
