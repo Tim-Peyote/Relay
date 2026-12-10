@@ -1,6 +1,8 @@
 # Relay on TRIMUI Brick Pro
 
-In the current preview, **Projects → Demos** opens five editable arrangements. Press **START** to play. **New project** offers an empty session and your saved templates.
+**Projects → Demos** includes four factory arrangements: *Confusion*, *Control*, *Show Me Love* and *The Logical Song*. Press **START** to play. **New project** offers an empty session and your saved templates.
+
+**STEP** edits the selected track’s pattern one step at a time. Set the note, velocity, gate, chance, repeats and timing. **SEQ** arranges scenes across tracks. For example, set scene 1 to four bars and scene 2 to eight, then enable **Song chain** to play them in order.
 
 [Install the current portable preview](portable-preview.md#install-a-preview) · [Check for an update in Relay](portable-preview.md#language-and-updates)
 
