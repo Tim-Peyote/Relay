@@ -527,22 +527,24 @@ static int library_navigation_checks(void) {
     PROVE(ui.modal == HOME && slot_exists(1));
     input(X); input(A);
     PROVE(ui.modal==HOME && !slot_exists(1) && slot_exists(0) && ui.library_only && !ui.dirty);
-    PROVE(has_deleted && project_count==1 && ui.loadedslot==-1 && !deck_state() && !deck_previous());
+    PROVE(project_count==1 && ui.loadedslot==-1 && !deck_state() && !deck_previous());
     render(pcm,512);for(int i=0;i<1024;i++) PROVE(pcm[i]==0);
     Meter m;meters(&m);PROVE(!m.running);
     input(START);input(MENU);input(QUICK_MIX);input(Y);PROVE(ui.modal==HOME && !deck_state());
     input(B);PROVE(ui.modal==EXIT_APP);input(B);PROVE(ui.modal==HOME);
-    input(DOWN);if(has_drafts) input(DOWN);input(A);
-    PROVE(ui.modal==FILES && nentries==1 && browse_kind==BROWSE_DELETED);
-    input(X);input(B);input(A);
-    PROVE(ui.modal==HOME && ui.library_only && ui.homepos==2 && slot_exists(1) && !has_deleted);
-    PROVE(read_slot(1,&a) && !memcmp(&a,&b,sizeof a));
+    PROVE(home_demo_index()==1+project_count+has_drafts);
+    PROVE(mkdir("projects/deleted",0755)==0);
+    PROVE(write_file("projects/deleted/Legacy.rly",&b));
+    PROVE(save_slot(1,&b));
+    stage_home();ui.homepos=2;
     input(A);PROVE(ui.modal==NONE && !ui.library_only && ui.loadedslot==1);
     stage_home();input(UP);input(X);input(A);input(B);
     PROVE(!slot_exists(0) && ui.modal==NONE && ui.loadedslot==1 && song.bpm==134);
     ui.dirty=1;song.bpm=143;
     stage_home();input(X);input(A);
-    PROVE(!project_count && has_drafts && ui.library_only && !ui.dirty && !slot_exists(1));
+    PROVE(!project_count && !has_drafts && ui.library_only && !ui.dirty && !slot_exists(1));
+    b.bpm=143;start_live_draft(&b,-1);PROVE(finish_live_draft());stage_home();
+    PROVE(has_drafts);
     PROVE(available_slot()==0);
     input(B);input(A);PROVE(ui.quit && !slot_exists(0));ui.quit=0;ui.modal=HOME;
     input(A);PROVE(ui.homecat==1 && ui.homepos==0);input(B);
@@ -556,20 +558,13 @@ static int library_navigation_checks(void) {
     input(B);input(B);PROVE(!ui.quit && ui.modal==NONE);
     request_exit();input(A);input(START);
     PROVE(ui.quit && !ui.dirty && ui.loadedslot==0 && read_slot(0,&a) && a.bpm==143);
-    PROVE(browser_start(BROWSE_DELETED,0) && nentries==2);
-    for(int i=0;i<2;i++) {
-        ui.purge=1;ui.modal=DELETE_PROJECT;input(A);
-    }
-    PROVE(!has_deleted);
     ui.quit=0;
     stage_home();open_files(BROWSE_DRAFT);
     PROVE(nentries==1 && has_drafts);
-    input(X);input(A);PROVE(ui.modal==HOME && !has_drafts && has_deleted);
-    PROVE(browser_start(BROWSE_DELETED,0) && nentries==1);
-    char trashed_path[512];
-    PROVE(browser_path(trashed_path,sizeof trashed_path) && read_file(trashed_path,&b) && b.bpm==143);
-    PROVE(slot_exists(0) && !access("projects/session-01.rly",F_OK));
-    PROVE(purge_selected_project());library_refresh();
+    char draft_path[512];PROVE(browser_path(draft_path,sizeof draft_path));
+    input(X);input(A);PROVE(ui.modal==HOME && !has_drafts && access(draft_path,F_OK));
+    PROVE(read_slot(0,&a) && a.bpm==143 && read_file("projects/deleted/Legacy.rly",&b));
+    unlink("projects/deleted/Legacy.rly");
     rmdir("projects/drafts");
     ui.quit = 0; ui.dirty = 1; song.bpm = 144;
     request_exit(); input(A);
@@ -582,7 +577,7 @@ static int library_navigation_checks(void) {
     PROVE(!ui.quit && ui.modal == NONE);
     unlink("projects/session-01.rly"); unlink("projects/session-02.rly");
     unlink("projects/last-slot"); rmdir("projects/deleted");
-    printf("PASS active/inactive and last project deletion, silent closed deck, B exits, restore, live draft, purge and save/exit.\n");
+    printf("PASS active/inactive and last project deletion, silent closed deck, B exits, direct draft deletion, legacy trash preservation and save/exit.\n");
     return 1;
 }
 static int midi_transport_checks(void) {

@@ -160,7 +160,7 @@ static void open_primary(int source,int index,const char *path,const char *title
         SDL_UnlockAudioDevice(device);remember_slot(index);SDL_LockAudioDevice(device);
     }
 }
-int home_demo_index(void) {return 1+project_count+has_drafts+has_deleted;}
+int home_demo_index(void) {return 1+project_count+has_drafts;}
 int home_settings_index(void) {return home_demo_index()+1;}
 int home_count(void) {
     if(ui.homecat==HOME_DEMOS) return local_demo_count;
@@ -196,7 +196,6 @@ static void choose(int k) {
     if (!ui.cue_library && !ui.homecat && ui.homepos > project_count) {
         if (k == A) {
             if (has_drafts && ui.homepos == project_count + 1) open_files(BROWSE_DRAFT);
-            else if (has_deleted && ui.homepos == project_count + 1 + has_drafts) open_files(BROWSE_DELETED);
             else if(ui.homepos==home_demo_index()) home_pick(HOME_DEMOS,0,0);
             else if(ui.homepos==home_settings_index()) settings_open();
             else request_exit();
@@ -265,7 +264,6 @@ static void home_input(int k) {
     if (k == START && !ui.library_only)
         transport();
     if (k == X && !ui.cue_library && !ui.homecat && ui.homepos > 0 && ui.homepos <= project_count) {
-        ui.purge = 0;
         ui.modal = DELETE_PROJECT;
     }
     if (k == MENU && !ui.library_only) {
@@ -316,21 +314,6 @@ static void file_input(int k) {
     if (browse_kind == BROWSE_DRAFT) {
         if(k==X && nentries) ui.modal=DELETE_DRAFT;
         if(k!=A && k!=B && k!=Y) return;
-    }
-    if (browse_kind == BROWSE_DELETED && k != B) {
-        if (k == X && nentries) { ui.purge = 1; ui.modal = DELETE_PROJECT; }
-        if (k == A && nentries) {
-            SDL_UnlockAudioDevice(device);
-            int slot = restore_selected_project();
-            if (slot >= 0) library_refresh();
-            SDL_LockAudioDevice(device);
-            if (slot < 0) { notice("Restore failed - check free slots"); return; }
-            ui.modal = HOME;
-            for (int i = 0; i < project_count; i++)
-                if (project_slots[i] == slot) ui.homepos = i + 1;
-            notice("Project restored");
-        }
-        return;
     }
     if (k == X && browse_kind == BROWSE_TEMPLATE) {
         if (nentries) ui.modal = DELETE_TEMPLATE;
@@ -937,7 +920,7 @@ void stage_input(int k) {
         if(cue_loading()) {notice("Deck preparation in progress");return;}
         int prior=entry_index;
         SDL_UnlockAudioDevice(device);
-        int ready=finish_live_draft(), ok=ready && trash_selected_draft();
+        int ready=finish_live_draft(), ok=ready && delete_selected_draft();
         if(ok) {
             library_refresh();
             if(has_drafts) browser_start(BROWSE_DRAFT,0);
@@ -951,46 +934,29 @@ void stage_input(int k) {
             ui.modal=ui.browser_return;
             ui.homepos=bound(ui.homepos,0,home_count()-1);
         }
-        notice("Moved to Deleted projects");
+        notice("Draft deleted");
     } else if (ui.modal == DELETE_PROJECT) {
-        if (k == B) ui.modal = ui.purge ? FILES : HOME;
-        if (k != A) return;
-        int slot = ui.purge ? -1 : project_slots[ui.homepos - 1];
-        int prior = entry_index;
-        if(!ui.purge && (cue_loading() || deck_state()>=2)) {
+        if(k==B) ui.modal=HOME;
+        if(k!=A) return;
+        if(cue_loading() || deck_state()>=2) {
             notice("Finish the deck transition before deleting");return;
         }
-        int closing=!ui.purge && ui.loadedslot==slot;
-        if(closing) stamp_midi_take();
-        int draft=closing && ui.dirty;
-        if(draft) {
-            SDL_UnlockAudioDevice(device);
-            int previous_saved=finish_live_draft();
-            SDL_LockAudioDevice(device);
-            if(!previous_saved) {notice("Live draft write failed - project still open");return;}
-            start_live_draft(&song,-1);
-        }
+        if(ui.homepos<1 || ui.homepos>project_count) {ui.modal=HOME;return;}
+        int slot=project_slots[ui.homepos-1];
+        int closing=ui.loadedslot==slot;
         SDL_UnlockAudioDevice(device);
-        if(draft && !finish_live_draft()) {
-            SDL_LockAudioDevice(device);notice("Cannot save live draft - project still open");return;
-        }
-        int ok = ui.purge ? purge_selected_project() : trash_project(slot);
-        if (ok) {
+        int ok=delete_project(slot);
+        if(ok) {
             if(closing && recording()) record_stop();
             library_refresh();
-            if (ui.purge && has_deleted) browser_start(BROWSE_DELETED, 0);
         }
         SDL_LockAudioDevice(device);
-        if (!ok) { notice("Delete failed"); return; }
-        if (!ui.purge) {
-            if(closing) stop_factory_cue();
-            deck_forget_slot(slot);
-            ui.homepos = bound(ui.homepos, 0, project_count);
-        } else if (has_deleted) {
-            entry_index = bound(prior, 0, nentries ? nentries - 1 : 0);
-        } else ui.homepos = bound(ui.homepos, 0, project_count);
-        ui.modal = ui.purge && has_deleted ? FILES : HOME;
-        notice(ui.purge ? "Project permanently deleted" : "Moved to Deleted projects");
+        if(!ok) {notice("Delete failed");return;}
+        if(closing) stop_factory_cue();
+        deck_forget_slot(slot);
+        ui.homepos=bound(ui.homepos,0,project_count);
+        ui.modal=HOME;
+        notice("Project permanently deleted");
     } else if (ui.modal == EXIT_APP) {
         if (k == B) ui.modal = ui.exit_return;
         if (k == X && ui.dirty) ui.quit = 1;

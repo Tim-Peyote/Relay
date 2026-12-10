@@ -2,7 +2,7 @@
 #define RELAY_INTERFACE_H
 #include "relay.h"
 #include <SDL.h>
-#define RELAY_BUILD "021-alpha.42"
+#define RELAY_BUILD "021-alpha.43"
 enum { SESSION, PATTERN, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
 enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK, OPEN_SETTINGS };
 enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS, UPDATE_TRANSFER, BANK_PROGRAMS, DELETE_DRAFT };
@@ -16,7 +16,7 @@ typedef struct {
     int page, track, scene, scene_col, row, col, field, editing, window, clipaction, slot, order, modal,
         confirm, dirty, quit, padrec, octave, padlast, loadedslot, homecat, homepos, rollnote,
         rolllength, fx_tab, fadebars, manualfade, op, fxbank, kit_page, patch_focus, namechar, rename_kind,
-        exit_return, purge, browser_return, single_bank, cue_library, length_return, length_draft, step_field, tool_field, tool_amount;
+        exit_return, browser_return, single_bank, cue_library, length_return, length_draft, step_field, tool_field, tool_amount;
     int library_only, preference;
     int rack, panel, param, mix_lane, drum, osc, preset, xy, device_choice, instrument_open, engine_cursor, bank_back, band, sends_from_track, user_bank, user_row, role;
     uint8_t zone, layer, capture_source, master_bus,curve_point,slice_marker,punch;

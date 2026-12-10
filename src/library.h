@@ -1,6 +1,6 @@
 #pragma once
 #include "relay.h"
-enum { BROWSE_PROJECT, BROWSE_SAMPLE, BROWSE_WTA, BROWSE_WTB, BROWSE_DX, BROWSE_TEMPLATE, BROWSE_DELETED, BROWSE_DRAFT };
+enum { BROWSE_PROJECT, BROWSE_SAMPLE, BROWSE_WTA, BROWSE_WTB, BROWSE_DX, BROWSE_TEMPLATE, BROWSE_DRAFT };
 typedef struct {
     char name[256];
     int dir;
@@ -28,11 +28,9 @@ int finish_live_draft(void);
 typedef struct { uint16_t tracks[SCENES]; int clips; } LibraryPatternMap;
 extern LibraryPatternMap library_patterns[32];
 extern int project_slots[32], project_count;
-extern int library_bpm[32], has_deleted, has_drafts;
+extern int library_bpm[32], has_drafts;
 int available_slot(void);
-int trash_project(int slot);
-int trash_selected_draft(void);
-int restore_selected_project(void);
-int purge_selected_project(void);
+int delete_project(int slot);
+int delete_selected_draft(void);
 int save_template(Project *snapshot, const char *name);
 int remove_selected_template(void);

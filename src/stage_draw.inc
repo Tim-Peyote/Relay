@@ -68,7 +68,7 @@ static const char *home_item(int index) {
     if (has_drafts && index == project_count + 1) return "Live drafts";
     if (!ui.cue_library && index==home_demo_index()) return "Demos";
     if (!ui.cue_library && index==home_settings_index()) return "Settings";
-    if (index > project_count) return has_deleted && index == project_count + 1 + has_drafts ? "Deleted projects" : "Exit Relay";
+    if (index > project_count) return "Exit Relay";
     return library_slots[project_slots[index-1]];
 }
 static void home_draw(const Meter *m) {
@@ -138,8 +138,7 @@ static void home_draw(const Meter *m) {
         label_raw(561,550,1,accent,"Relay " RELAY_BUILD);
     } else if (idx > project_count) {
         label(561, 501, 0, MUTED, has_drafts && idx == project_count + 1 ? "Recover edits from a live transition" :
-              has_deleted && idx == project_count + 1 + has_drafts ?
-              "Restore or permanently delete a project" : "Return to the device menu");
+              "Return to the device menu");
     } else if (idx) {
         int slot = project_slots[idx - 1];
         txt(561, 501, 1, TEXT, "%d BPM   /   Project %02d", library_bpm[slot], slot + 1);
@@ -159,10 +158,9 @@ static void home_draw(const Meter *m) {
 static void browser_draw(void) {
     label(26, 72, 3, TEXT,
           (const char *[]){"Open project", "Load sample", "Wavetable A", "Wavetable B",
-                           "Instrument banks", "My templates", "Deleted projects", "Live drafts"}[browse_kind]);
+                           "Instrument banks", "My templates", "Live drafts"}[browse_kind]);
     if (browse_kind == BROWSE_TEMPLATE) label(27, 154, 0, MUTED, "Saved instrument setups");
     else if (browse_kind == BROWSE_DRAFT) label(27,154,0,MUTED,"Open a working copy or cue it on deck B");
-    else if (browse_kind == BROWSE_DELETED) label(27, 154, 0, MUTED, "Projects in internal storage");
     else txt(27, 154, 0, LIME, "%s  /  %.72s", browse_sd==5?"TB-303 PANELS":browse_sd==4?"SOUND CHARTS":browse_sd==3?"ROLAND LIBRARY":browse_sd == 2 ? "GRAINBRICK" : browse_sd == 1 ? "SD CARD" : "INTERNAL",
         strlen(browdir) > 72 ? browdir + strlen(browdir) - 72 : browdir);
     int first = visible(entry_index, nentries, 8);
@@ -174,19 +172,17 @@ static void browser_draw(void) {
         label(40, y + 10, 0, sel ? LIME : FAINT,
               entries[i].dir                  ? "DIR"
               : browse_kind == BROWSE_TEMPLATE ? "KIT"
-              : (browse_kind == BROWSE_PROJECT || browse_kind == BROWSE_DELETED || browse_kind == BROWSE_DRAFT) ? "SET"
+              : (browse_kind == BROWSE_PROJECT || browse_kind == BROWSE_DRAFT) ? "SET"
               : browse_kind == BROWSE_DX      ? "BANK"
                                               : "WAV");
         int length = strlen(entries[i].name);
-        if (browse_kind == BROWSE_TEMPLATE || browse_kind == BROWSE_DELETED || browse_kind == BROWSE_DRAFT) length -= 4;
+        if (browse_kind == BROWSE_TEMPLATE || browse_kind == BROWSE_DRAFT) length -= 4;
         txt(114, y + 7, 2, sel ? TEXT : MUTED, "%.*s", bound(length, 0, 62), entries[i].name);
     }
     if (browse_kind == BROWSE_TEMPLATE)
         stagefoot("A  Start project     X  Delete template     B  Back", "L/R  Page");
     else if (browse_kind == BROWSE_DRAFT)
         stagefoot(ui.library_only?"A  Open     X  Delete     B  Back":"A  Open     X  Delete     Y  Cue     B  Back","L/R  Page");
-    else if (browse_kind == BROWSE_DELETED)
-        stagefoot("A  Restore     X  Delete permanently     B  Back", "L/R  Page");
     else stagefoot("A  Open     X  Internal / SD     L/R  Page     B  Parent", browse_kind == BROWSE_PROJECT ? "Y  Cue project into deck B" : browse_kind == BROWSE_SAMPLE ? "Y  GrainBrick samples" : "Select a file to load it into the instrument");
 }
 static void roll_draw(const Meter *m) {
@@ -515,22 +511,18 @@ void stage_draw(const Meter *m) {
             if (i==2) txt(582,y+18,1,TEXT,"%d steps",clip->length*2);
         }
         stagefoot("A  Apply     X  Pattern length     B  Back", "Up/down  Tool     Left/right  Amount     SELECT+X  Undo");
-    } else if (ui.modal == DELETE_DRAFT) {
-        label(29,73,3,TEXT,"Move to Deleted projects?");
-        if(nentries) txt(31,211,2,TEXT,"%.*s",bound((int)strlen(entries[entry_index].name)-4,0,52),entries[entry_index].name);
-        stagefoot("A  Move     B  Cancel","");
-    } else if (ui.modal == DELETE_PROJECT) {
-        label(29, 73, 3, TEXT, ui.purge ? "Delete permanently?" : "Move to Deleted projects?");
-        if (ui.purge) {
-            txt(31, 211, 2, TEXT, "%.*s", bound((int)strlen(entries[entry_index].name)-4, 0, 52), entries[entry_index].name);
-            label(32, 292, 1, MUTED, "This file will be erased.");
-        } else {
-            int slot = project_slots[ui.homepos - 1];
-            txt(31, 209, 2, TEXT, "%s", library_slots[slot]);
-            txt(32, 278, 1, MUTED, "%d BPM   /   Project %02d", library_bpm[slot], slot + 1);
-            if (ui.loadedslot == slot) label(32, 348, 1, MUTED, ui.dirty?"Closes the session. Edits go to Live drafts.":"Closes this session and stops playback.");
+    } else if (ui.modal == DELETE_DRAFT || ui.modal == DELETE_PROJECT) {
+        label(29,73,3,TEXT,"Delete permanently?");
+        if(ui.modal==DELETE_DRAFT && nentries) {
+            txt(31,211,2,TEXT,"%.*s",bound((int)strlen(entries[entry_index].name)-4,0,52),entries[entry_index].name);
+            label(32,292,1,MUTED,"This file will be erased.");
+        } else if(ui.modal==DELETE_PROJECT && ui.homepos>0 && ui.homepos<=project_count) {
+            int slot=project_slots[ui.homepos-1];
+            label_raw(31,209,2,TEXT,library_slots[slot]);
+            txt(32,278,1,MUTED,"%d BPM   /   Project %02d",library_bpm[slot],slot+1);
+            if(ui.loadedslot==slot && ui.dirty) label(32,348,1,MUTED,"This session has unsaved edits.");
         }
-        stagefoot(ui.purge ? "A  Delete permanently     B  Cancel" : "A  Move     B  Cancel", "");
+        stagefoot("A  Delete permanently     B  Cancel","");
     } else if (ui.modal == EXIT_APP) {
         label(29, 73, 3, TEXT, "Exit Relay?");
         if(!ui.library_only) txt(31, 209, 2, TEXT, "%s", song.name);

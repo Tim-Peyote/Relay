@@ -134,6 +134,7 @@
     {"Deck load cancelled","Загрузка деки отменена"},
     {"Deck preparation in progress","Подготовка деки"},
     {"Delete","Удалить"},
+    {"Draft deleted","Черновик удалён"},
     {"Delete failed","Не удалось удалить"},
     {"Delete permanently?","Удалить навсегда?"},
     {"Delete preset?","Удалить пресет?"},

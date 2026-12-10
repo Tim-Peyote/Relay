@@ -110,8 +110,8 @@ static int check_projects(void) {
     printf("Projects, 32 slots: first index %.3f ms, cached median %.3f ms, max %.3f ms.\n",cold,warm[4],warm[8]);
     second.bpm=159;
     CHECK(save_slot(1,&second));library_refresh();CHECK(library_bpm[1]==159);
-    CHECK(trash_project(1));library_refresh();CHECK(project_count==31 && !library_slots[1][0]);
-    CHECK(browser_start(BROWSE_DELETED,0) && restore_selected_project()==1);library_refresh();
+    CHECK(delete_project(1));library_refresh();CHECK(project_count==31 && !library_slots[1][0]);
+    CHECK(save_slot(1,&second));library_refresh();
     CHECK(project_count==32 && library_bpm[1]==159);
     new_empty_project(&first);first.track[0].patch=0;first.patch[0].type=KIT;first.kit[0]=3;
     first.clip[0][0].length=16;

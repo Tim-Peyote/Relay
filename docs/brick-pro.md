@@ -42,7 +42,7 @@ In **INST**, choose an engine and open its editor. **Factory** and **User** belo
 
 ## Save, record and connect
 
-- **Projects and templates.** Save your song from Project. **Save as template** stores the instruments, mixer, effects, sends and tempo for a new empty session. In Projects, **X** on a saved song opens the delete dialog. Recover it in **Deleted projects**.
+- **Projects and templates.** Save your song from Project. **Save as template** stores the instruments, mixer, effects, sends and tempo for a new empty session. In Projects, **X** on a saved song opens the delete dialog. Confirm with **A** to delete it permanently.
 - **Take a project with you.** **Export project pack** writes a `.relay` folder into `exchange/` with the project and its referenced WAVs. Copy the entire folder and open it with **Import project pack**. **Record master WAV → Finish WAV take** writes a 48 kHz, 16-bit stereo file in `recordings/`.
 - **External control.** The **Relay / Session** ALSA MIDI port receives notes on channels 1–12, one per track. CC7 controls level, CC10 pan, CC91 Send B and CC93 Send A. In **Master → Audio / MIDI**, choose the mic track and gain to monitor through that track's rack and sends.
 - **Leave the app.** Choose **Exit Relay** in Projects or hold **SELECT** and press **START**. When there are unsaved changes, **A** saves and exits, **B** returns to the session and **X** discards the changes.

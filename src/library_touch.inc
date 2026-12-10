@@ -17,7 +17,7 @@ static int dock_page(void) {
     if(ui.modal==HOME && !ui.cue_library) return HOME;
     if(ui.modal==FILES && ui.browser_return==HOME && !ui.cue_library) return FILES;
     if(ui.modal==RENAME && ui.rename_kind==NAME_SAVE_EXIT) return RENAME;
-    if(ui.modal==UPDATE_TRANSFER || ui.modal==APP_SETTINGS || ui.modal==DELETE_DRAFT || ui.modal==EXIT_APP || ui.modal==UPDATE_PROMPT) return ui.modal;
+    if(ui.modal==UPDATE_TRANSFER || ui.modal==APP_SETTINGS || ui.modal==DELETE_DRAFT || ui.modal==DELETE_PROJECT || ui.modal==EXIT_APP || ui.modal==UPDATE_PROMPT) return ui.modal;
     return surface_page()==SURFACE_CONTEXT?CONTEXT_DOCK:0;
 }
 static DockControl *dock_add(Dock *d,SDL_Rect r,enum DockAction action,int index,const char *name) {
@@ -32,10 +32,14 @@ static void library_dock(Dock *d,int h,int page) {
     int cursor=files?entry_index:ui.homepos-offset;
     int total=files?nentries:category==HOME_PROJECTS?home_settings_index()-1:home_count();
     int first=bound(cursor,0,total?total-1:0)/DOCK_CARDS*DOCK_CARDS;
-    d->title=files?(browse_kind==BROWSE_TEMPLATE?"My templates":browse_kind==BROWSE_DRAFT?"Live drafts":"Deleted projects"):
+    d->title=files?(browse_kind==BROWSE_TEMPLATE?"My templates":browse_kind==BROWSE_DRAFT?"Live drafts":"Projects"):
              category==HOME_NEW?"New project":category==HOME_DEMOS?"Demos":"Open project";
     d->first=first;d->total=total;
-    if(!files) dock_add(d,(SDL_Rect){750,24,246,74},DOCK_SETTINGS,0,tr("Settings"));
+    if(!files) {
+        dock_add(d,(SDL_Rect){750,24,246,74},DOCK_SETTINGS,0,tr("Settings"));
+        if(category==HOME_PROJECTS && ui.homepos>0 && ui.homepos<=project_count)
+            dock_add(d,(SDL_Rect){510,24,225,74},DOCK_KEY,X,tr("Delete"));
+    }
     for(int i=first;i<first+DOCK_CARDS && i<total;i++) {
         int position=i+offset,cell=i-first;
         int height=(h-282)/3;
@@ -196,8 +200,8 @@ static void make_dock(Dock *d,int h,int page) {
         if(key+1<PREF_COUNT) grid_button(d,1,2,h-104,80,DOCK_KEY,DOWN,tr("Next"));
         return;
     }
-    if(page==DELETE_DRAFT) {
-        d->title="Move to Deleted projects?";
+    if(page==DELETE_DRAFT || page==DELETE_PROJECT) {
+        d->title="Delete permanently?";
         dock_add(d,(SDL_Rect){32,h-326,472,119},DOCK_KEY,A,tr("Delete"))->selected=1;
         dock_add(d,(SDL_Rect){520,h-326,472,119},DOCK_KEY,B,tr("Cancel"));
         return;
@@ -254,6 +258,8 @@ static void draw_dock(int page,int h) {
     if(page==HOME || page==FILES) {
         if(d.total>DOCK_CARDS) txt(560,51,1,MUTED,"%d / %d",1+d.first/DOCK_CARDS,(d.total+DOCK_CARDS-1)/DOCK_CARDS);
         if(!d.total) label(30,202,2,MUTED,page==FILES && browse_kind==BROWSE_TEMPLATE?"No saved templates":"No matching files");
+    } else if(page==DELETE_PROJECT && ui.homepos>0 && ui.homepos<=project_count) {
+        label_raw(30,182,2,TEXT,library_slots[project_slots[ui.homepos-1]]);
     } else if(page==DELETE_DRAFT && nentries) {
         label_fit(30,182,2,TEXT,entries[entry_index].name,950);
     } else if(page==UPDATE_PROMPT || page==RENAME || page==EXIT_APP) {

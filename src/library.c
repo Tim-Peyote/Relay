@@ -14,13 +14,12 @@
 #include <SDL.h>
 char library_slots[32][21];
 LibraryPatternMap library_patterns[32];
-int project_slots[32], project_count, library_bpm[32], has_deleted, has_drafts;
+int project_slots[32], project_count, library_bpm[32], has_drafts;
 static const char draft_dir[] = "projects/drafts";
 static struct {
     int present, readable;
     struct stat file;
 } index_cache[32];
-static const char trash_dir[] = "projects/deleted";
 static int ends(const char *name, const char *ext);
 Entry *entries;
 int nentries, entry_index, browse_kind, browse_sd;
@@ -91,7 +90,6 @@ static int same_file(const struct stat *a,const struct stat *b) {
 }
 void library_refresh(void) {
     static Project p;
-    has_deleted=contains_projects(trash_dir);
     has_drafts=contains_projects(draft_dir);
     project_count=0;
     for(int i=0;i<32;i++) {
@@ -243,7 +241,7 @@ static int listdir(void) {
         int dir = S_ISDIR(st.st_mode);
         if (!dir && !S_ISREG(st.st_mode))
             continue;
-        if (browse_kind == BROWSE_DELETED || browse_kind == BROWSE_DRAFT) {
+        if (browse_kind == BROWSE_DRAFT) {
             if (dir || !ends(fn, ".rly")) continue;
         } else if (browse_kind == BROWSE_TEMPLATE) {
             if (dir || !(ends(fn, ".rlt") || ends(fn, ".rly")))
@@ -269,7 +267,7 @@ int browser_start(int kind, int sd) {
         return 0;
     browse_kind = kind;
     browse_sd = sd;
-    const char *local[] = {"exchange", "samples", "waves", "waves", "banks", "templates", trash_dir, draft_dir};
+    const char *local[] = {"exchange", "samples", "waves", "waves", "banks", "templates", draft_dir};
     const char *location=local[kind];
     char runtime[sizeof root];
     if(sd==1) location=card_root();
@@ -342,51 +340,17 @@ int save_template(Project *snapshot, const char *name) {
     }
     return 0;
 }
-static int move_to_deleted(const char *src,const char *name) {
-    if(mkdir(trash_dir,0755) && errno!=EEXIST) return 0;
-    for(int n=1;n<=9999;n++) {
-        char dest[512];
-        int length=n==1?snprintf(dest,sizeof dest,"%s/%s.rly",trash_dir,name):
-            snprintf(dest,sizeof dest,"%s/%s (%d).rly",trash_dir,name,n);
-        if(length<0 || (size_t)length>=sizeof dest) return 0;
-        struct stat st;
-        if(!lstat(dest,&st)) continue;
-        return errno==ENOENT && !rename(src,dest);
-    }
-    return 0;
-}
-int trash_project(int slot) {
+int delete_project(int slot) {
     if(slot<0 || slot>=32 || !library_slots[slot][0]) return 0;
-    char src[64],name[40];
-    slot_path(src,slot);
-    snprintf(name,sizeof name,"%s - %d BPM",library_slots[slot],library_bpm[slot]);
-    for(char *p=name;*p;p++)
-        if(strchr("/\\:*?\"<>|",*p) || (unsigned char)*p<32 || *p=='.') *p='-';
-    return move_to_deleted(src,name);
+    char path[64];
+    slot_path(path,slot);
+    return !unlink(path);
 }
-int trash_selected_draft(void) {
-    char src[512],name[256];
-    if(browse_kind!=BROWSE_DRAFT || strcmp(browdir,draft_dir) ||
-       !browser_path(src,sizeof src) || entries[entry_index].dir || !ends(src,".rly")) return 0;
-    const char *entry=entries[entry_index].name;
-    int length=(int)strlen(entry)-4;
-    snprintf(name,sizeof name,"%.*s",length,entry);
-    return move_to_deleted(src,name);
-}
-static int deleted_path(char *p, int cap) {
-    return browse_kind == BROWSE_DELETED && !strcmp(browdir, trash_dir) && browser_path(p, cap) &&
-           !entries[entry_index].dir && ends(p, ".rly");
-}
-int restore_selected_project(void) {
-    char src[512], dest[64];
-    int slot = available_slot();
-    if (slot < 0 || !deleted_path(src, sizeof src)) return -1;
-    slot_path(dest, slot);
-    return rename(src, dest) ? -1 : slot;
-}
-int purge_selected_project(void) {
-    char src[512];
-    return deleted_path(src, sizeof src) && !unlink(src);
+int delete_selected_draft(void) {
+    char path[512];
+    return browse_kind==BROWSE_DRAFT && !strcmp(browdir,draft_dir) &&
+        browser_path(path,sizeof path) && !entries[entry_index].dir &&
+        ends(path,".rly") && !unlink(path);
 }
 int remove_selected_template(void) {
     char path[800];
