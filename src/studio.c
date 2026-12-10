@@ -438,7 +438,13 @@ static int open_instrument_library(int engine,int automatic,int restore) {
     int bundled=(automatic || !ui.user_bank) &&
         (engine==JP8000 || engine==MINID || engine==BASS303);
     int source=engine==JP8000?3:engine==MINID?4:5;
-    int found=bundled?browser_start(BROWSE_DX,source):browser_instrument(engine);
+    int found=0;
+    if(bundled && automatic) {
+        int personal=restore && last_program_engine==engine && !strncmp(last_program_file,"banks/",6);
+        if(personal || (!restore && engine==BASS303))
+            found=browser_instrument(engine) && nentries && strcmp(browdir,"banks")!=0;
+    }
+    if(!found) found=bundled?browser_start(BROWSE_DX,source):browser_instrument(engine);
     int modal=FILES;
     if(automatic && (!nentries || !strcmp(browdir,"banks"))) found=0;
     if(found) {

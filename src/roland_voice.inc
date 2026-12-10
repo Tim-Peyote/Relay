@@ -1,5 +1,9 @@
 /* Programs are kept in panel or MIDI-implementation order. Pitch, envelope
    times and spread are prepared outside the inner oscillator loop. */
+static void jx_contour(float *coeff,const uint8_t *d,int mode) {
+    const uint8_t *e=d+(mode>=64?47:52);
+    envelope(coeff,e[0],e[1],e[2],e[3]);
+}
 static void prepare_jx(NativeVoice *v,const uint8_t *d,float hz,int key,float velocity) {
     for(int i=0;i<2;i++) {
         int base=i?16:11;
@@ -10,28 +14,40 @@ static void prepare_jx(NativeVoice *v,const uint8_t *d,float hz,int key,float ve
         v->width[i]=v->osc_kind[i]==2?.25f:.5f;
         v->mask[i]=v->osc_kind[i]==1?1:v->osc_kind[i]?2:0;
         v->osc_lfo[i]=.08f*unit(d[i?21:14]);
-        v->osc_env[i]=.9f*unit(d[i?22:15])*((d[27]>>5)%2?1:-1);
+        float dynamics=1-(1-velocity)*(d[26]>>5)/3.f;
+        v->osc_env[i]=.9f*unit(d[i?22:15])*dynamics*((d[27]&32)?1:-1);
         v->mix[i]=unit(d[28+i])*.65f;
     }
     v->mod_mode=d[18]>>5;v->flags=(v->mod_mode==1 || v->mod_mode==2);
     v->cutoff=unit(d[34]);v->res=unit(d[35]);v->filter_lfo=unit(d[36]);
-    v->filter_env=unit(d[37])*((d[40]>>5)%2?1:-1);
+    v->filter_env=unit(d[37])*(1-(1-velocity)*(d[39]>>5)/3.f)*((d[40]&32)?1:-1);
+    v->jx_mix_depth=.65f*unit(d[30])*(1-(1-velocity)*(d[31]>>5)/3.f)*((d[32]&32)?1:-1);
     v->key_track=unit(d[38])*(key-60)/90.f;v->level=unit(d[41])*(1-(1-velocity)*(d[42]>>5)/3.f);
     v->highpass_rate=(d[33]>>5)*.014f;v->drive=1;
-    v->chorus=d[43]>>5;v->lfo_shape=d[44]>>5;
+    v->chorus=d[43]<32?0:d[43]<64?1:2;
+    v->lfo_shape=d[44]<32?3:d[44]<64?2:0;
     v->delta=(.08f+23.f*unit(d[46])*unit(d[46]))/SR;v->fade=1.f/(1+SR*.00012f*d[45]*d[45]);
-    envelope(v->pitch_coeff,d[47],d[48],d[49],d[50]);
-    int e=d[40]>=64?47:52;
-    envelope(v->filter_adsr,d[e],d[e+1],d[e+2],d[e+3]);
-    if(d[58]>=64) envelope(v->amp_adsr,0,0,127,7);
-    else envelope(v->amp_adsr,d[52],d[53],d[54],d[55]);
+    jx_contour(v->pitch_coeff,d,d[27]);
+    jx_contour(v->filter_adsr,d,d[40]);
+    jx_contour(v->jx_mix_coeff,d,d[32]);
+    if(d[58]<64) envelope(v->amp_adsr,0,0,127,7);
+    else jx_contour(v->amp_adsr,d,0);
+}
+/* Fit to the 7-bit detune dial measured in Adam Szabó's How to Emulate
+   the Super Saw. Evaluate once at voice setup in double precision because
+   the high-order terms cancel near the top of the control. */
+static float jp_detune(int setting) {
+    static const double coeff[]={10028.7312891634,-50818.8652045924,
+        111363.4808729368,-138150.6761080548,106649.6679158292,
+        -53046.9642751875,17019.9518580080,-3425.0836591318,
+        404.2703938388,-24.1878824391,.6717417634,.0030115596};
+    double x=unit(setting),value=coeff[0];
+    for(unsigned i=1;i<sizeof coeff/sizeof *coeff;i++) value=value*x+coeff[i];
+    return clip(value,0,1);
 }
 static void prepare_jp(NativeVoice *v,const uint8_t *d,float hz,int key,int start,unsigned seed) {
     static const float spacing[7]={0,-.1100f,-.0629f,-.0195f,.0199f,.0622f,.1075f};
-    float det=unit(d[31]);
-    /* Close spacing over the first half of the travel for playable unison;
-       the upper part of the range opens out to the full seven detunes. */
-    float curve=det*(.055f+det*(.13f+.815f*det*det));
+    float curve=jp_detune(d[31]);
     for(int j=0;j<7;j++) {
         v->stack_spread[j]=1+spacing[j]*curve;
         if(start) { seed=1664525u*seed+1013904223u;v->stack_phase[j]=(seed>>8)/16777216.f; }
@@ -41,8 +57,8 @@ static void prepare_jp(NativeVoice *v,const uint8_t *d,float hz,int key,int star
     v->stack_mix=unit(d[32]);v->feedback=unit(d[31]);v->osc_kind[0]=d[30];v->osc_kind[1]=d[33];
     /* Center level falls linearly; the six outside voices rise faster in the
        first half of the JP mix control (Szabo, Super Saw measurements). */
-    v->stack_center=1.f-.55f*v->stack_mix;
-    v->stack_sides=.04f+v->stack_mix*(1.25f-.72f*v->stack_mix);
+    v->stack_center=.99785f-.55366f*v->stack_mix;
+    v->stack_sides=.044372f+v->stack_mix*(1.2841f-.73764f*v->stack_mix);
     v->pitch[0]=hz/SR*exp2f(((int)d[73]-2));
     v->pitch[1]=v->pitch[0]*exp2f((((int)d[35]-25)+((int)d[36]-50)*.01f)/12.f);
     v->width[0]=clip(.03f+.94f*unit(d[31]),.03f,.97f);v->width[1]=.03f+.94f*unit(d[37]);

@@ -67,7 +67,13 @@ static void prepare_pcm(NativeVoice *v,const uint8_t *d,int key,float velocity,i
         if(source<100 && fixed[source]) target+=60-key;
         int zone=(int)clip(floorf((target-36+6)/12.f),0,4);
         v->period[i]=periods[zone];v->offset[i]=source==0?255960+96000*zone:offsets[zone];
-        v->length[i]=source==0?96000:periods[zone]*360;
+        if(source==6 && target<=35) {
+            /* The two low organ keygroups follow the five piano samples. */
+            int bottom=target<=32;
+            v->offset[i]=255960 + 5*96000 + (bottom?0:490*360);
+            v->period[i]=bottom?490:412;
+        }
+        v->length[i]=source==0?96000:v->period[i]*360;
         v->pitch[i]=440.f/SR*exp2f((target-69+cents*.01f)/12.f);
         v->external[i]=native_pcm_source(BANK_M1,source);
         const NativePCM *wave=v->external[i];
@@ -102,7 +108,7 @@ void native_prepare(NativeVoice *v,const Project *p,int id,int key,float velocit
     static const uint8_t initial_pcm[143]={[12]=6,[71]=99,[86]=99,[93]=99,[95]=99,[97]=99,[98]=20};
     static const uint8_t initial_j[19]={[5]=100,[10]=110,[13]=120,[16]=50,[17]=24};
     static const uint8_t initial_ob[128]={[0]=24,[1]=24,[2]=127,[3]=127,[7]=110,[12]=1,[19]=145,[27]=110,[29]=128,[31]=127,[40]=120};
-    static const uint8_t initial_p[133]={[0]=24,[1]=24,[3]=1,[12]=1,[14]=110,[17]=110,[48]=120,[51]=1};
+    static const uint8_t initial_p[133]={[0]=48,[1]=48,[3]=1,[12]=1,[14]=110,[17]=110,[48]=120,[51]=1};
     if(memcmp(p->sound[id].osc[0].native.tag,"RBN1",4)) d=type==PCM_KEYS?initial_pcm:(type==JUNO || type==JUNO60)?initial_j:type==OB_SIX?initial_ob:initial_p;
     int juno=type==JUNO || type==JUNO60;
     v->type=type;
@@ -163,9 +169,12 @@ void native_prepare(NativeVoice *v,const Project *p,int id,int key,float velocit
         v->delta=(.08f+23.f*unit(d[59])*unit(d[59]))/SR;v->vibrato=d[64]?unit(d[63])*.1f:0;
         envelope(v->amp_adsr,d[36],d[38],d[40],d[42]);envelope(v->filter_adsr,d[35],d[37],d[39],d[41]);
     } else {
-        v->pitch[0]=hz/SR*exp2f(((int)d[0]-24)/12.f);
+        /* In the Rev4 bank, adjacent coarse values share a chromatic key.
+           Brass (25) and Harpsichord (48) are one octave apart. Osc B's
+           fine control ranges upward from unison. */
+        v->pitch[0]=hz/SR*exp2f(((int)(d[0]/2)-24)/12.f);
         float bhz=d[12]?hz:261.6256f;
-        v->pitch[1]=bhz/SR*exp2f(((int)d[1]-24+((int)d[2]-25)/50.f)/12.f)*(d[11]?.03125f:1);
+        v->pitch[1]=bhz/SR*exp2f(((int)(d[1]/2)-24+unit(d[2]))/12.f)*(d[11]?.03125f:1);
         v->mask[0]=(!!d[3])|((!!d[4])<<1);v->mask[1]=(!!d[5])|((!!d[7])<<1)|((!!d[6])<<2);
         v->width[0]=.04f+.92f*unit(d[8]);v->width[1]=.04f+.92f*unit(d[9]);
         v->mix[0]=.62f*unit(d[14]);v->mix[1]=.62f*unit(d[15]);v->noise=.5f*unit(d[16]);
@@ -269,11 +278,16 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         float b=bmask?osc(v->phase[1],bstep,v->width[1],bmask):noise;
         if(jp) d=clip(d*(1+v->poly_b*b),.00001f,.45f);
         float a=jp?jp_source(v,p,d,b,noise):v->mask[0]?osc(p,d,v->width[0],v->mask[0]):noise;
-        if(!jp && v->mod_mode==3) b*=a;
+        if(!jp && v->mod_mode>=2) b*=a;
         if(jp && v->ring) b*=a;
         v->phase[1]=tick(v->phase[1],bstep);
         if(v->flags && p+d>=1) v->phase[1]=bstep*clip((p+d-1)/d,0,1);
-        x=v->mix[0]*a+v->mix[1]*b;
+        float gain_b=v->mix[1];
+        if(!jp) {
+            float mix_env=advance(&v->jx_mix_env,&v->jx_mix_stage,v->jx_mix_coeff,gate);
+            gain_b=clip(gain_b+v->jx_mix_depth*mix_env,0,.65f);
+        }
+        x=v->mix[0]*a+gain_b*b;
         env*=1+.5f*v->amp_lfo*mod;
     } else {
         float bstep=clip(v->pitch[1]*bend,.00001f,.45f);

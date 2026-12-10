@@ -17,6 +17,8 @@ typedef struct {
     float stack_center,stack_sides,stack_low,stack_hp;
     float stack_phase[7], stack_spread[7], stack_mix, feedback, memory;
     float pitch_env, pitch_coeff[4], osc_lfo[2], osc_env[2], ring, amp_lfo;
+    float jx_mix_env,jx_mix_coeff[4],jx_mix_depth;
+    int jx_mix_stage;
     int pitch_stage, lfo_shape, slope, filter_select, osc_kind[2], mod_mode;
     struct {float phase,inc,amp,filter,cut,pulse;int saw;const NativePCM *wave;double cursor;float rate,res,depth,band,filter_g;PartialEnvelope filter_eg,amp_eg;} partial[4];
     int structure[2];

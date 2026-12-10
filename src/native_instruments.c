@@ -141,7 +141,7 @@ void native_init_patch(Project *p,int id,int variant,const char *name) {
         d[35]=variant?0:22;d[36]=variant?0:35;d[37]=60;d[38]=52;d[39]=46;d[40]=99;d[41]=45;d[42]=45;
         break;
     case PROPHET:
-        d[0]=24;d[1]=variant?36:24;d[2]=variant?24:29;d[3]=d[5]=d[12]=1;d[6]=!variant;
+        d[0]=48;d[1]=variant?72:48;d[2]=variant?0:10;d[3]=d[5]=d[12]=1;d[6]=!variant;
         d[8]=56;d[9]=66;d[10]=variant;d[14]=102;d[15]=84;d[17]=variant?45:59;
         d[18]=variant?64:23;d[19]=1;d[20]=1;d[32]=variant?62:24;d[34]=variant;
         d[40]=81;d[43]=variant?0:28;d[44]=variant?0:12;d[45]=56;d[46]=60;

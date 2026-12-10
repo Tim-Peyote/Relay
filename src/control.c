@@ -279,8 +279,8 @@ int fields(Field *fs) {
                 F("Filter LP / notch / HP",raw+23,0,127,NUM);F("Band-pass",raw+26,0,1,BOOL);
                 F("Filter envelope",raw+29,0,254,NUM);
             } else {
-                F("Osc A pitch",raw,0,60,NUM);F("Osc B pitch",raw+1,0,60,NUM);
-                F("Osc B fine",raw+2,0,100,NUM);
+                F("Osc A pitch",raw,0,120,NUM);F("Osc B pitch",raw+1,0,120,NUM);
+                F("Osc B fine",raw+2,0,127,NUM);
                 F("Osc A saw",raw+3,0,1,BOOL);F("Osc A pulse",raw+4,0,1,BOOL);
                 F("Osc B saw",raw+5,0,1,BOOL);F("Osc B triangle",raw+6,0,1,BOOL);
                 F("Osc B pulse",raw+7,0,1,BOOL);F("Osc A width",raw+8,0,127,NUM);

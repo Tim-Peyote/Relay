@@ -1,0 +1,441 @@
+Model,Program,Bank row (zero-based),MIDI,Relay attack ms,Plugin attack ms,Band-energy overlap percent
+DX7 V,Rom1A 01-BRASS 1,0,60,8,8,72.52
+DX7 V,Rom1A 02-BRASS 2,1,60,4,8,99.79
+DX7 V,Rom1A 03-BRASS 3,2,60,52,52,88.59
+DX7 V,Rom1A 04-STRINGS 1,3,60,168,120,94.01
+DX7 V,Rom1A 05-STRINGS 2,4,60,156,636,96.83
+DX7 V,Rom1A 06-STRINGS 3,5,60,96,84,90.09
+DX7 V,Rom1A 07-ORCHESTRA,6,60,188,8,92.84
+DX7 V,Rom1A 08-PIANO 1,7,60,4,4,92.83
+DX7 V,Rom1A 09-PIANO 2,8,60,4,4,83.03
+DX7 V,Rom1A 10-PIANO 3,9,60,4,4,89.75
+DX7 V,Rom1A 11-E.PIANO 1,10,60,4,68,64.53
+DX7 V,Rom1A 12-GUITAR 1,11,60,4,4,67.2
+DX7 V,Rom1A 13-GUITAR 2,12,60,4,8,47.9
+DX7 V,Rom1A 14-SYN-LEAD 1,13,60,252,4,81.25
+DX7 V,Rom1A 15-BASS 1,14,60,12,0,94.19
+DX7 V,Rom1A 16-BASS 2,15,60,12,8,95.29
+DX7 V,Rom1A 17-E.ORGAN 1,16,60,12,8,97.33
+DX7 V,Rom1A 18-PIPES 1,17,60,112,116,92.81
+DX7 V,Rom1A 19-HARPSICH 1,18,60,4,4,87.78
+DX7 V,Rom1A 20-CLAV 1,19,60,4,0,53.25
+DX7 V,Rom1A 21-VIBE 1,20,60,4,4,99.13
+DX7 V,Rom1A 22-MARIMBA,21,60,12,4,99.85
+DX7 V,Rom1A 23-KOTO,22,60,0,4,84.73
+DX7 V,Rom1A 24-FLUTE 1,23,60,180,36,92.31
+DX7 V,Rom1A 25-ORCH-CHIME,24,60,600,472,95.98
+DX7 V,Rom1A 26-TUB BELLS,25,60,4,4,93.7
+DX7 V,Rom1A 27-STEEL DRUM,26,60,8,4,94.75
+DX7 V,Rom1A 28-TIMPANI,27,60,4,4,96.21
+DX7 V,Rom1A 29-REFS WHISL,28,60,12,32,85.24
+DX7 V,Rom1A 30-VOICE 1,29,60,944,656,98.91
+DX7 V,Rom1A 31-TRAIN,30,60,12,12,97.0
+DX7 V,Rom1A 32-TAKE OFF,31,60,1252,1280,84.84
+DX7 V,Rom1B 01-PIANO 4,0,60,4,4,72.59
+DX7 V,Rom1B 02-PIANO 5,1,60,4,8,99.08
+DX7 V,Rom1B 03-E.PIANO 2,2,60,8,4,72.32
+DX7 V,Rom1B 04-E.PIANO 3,3,60,4,4,99.19
+DX7 V,Rom1B 05-E.PIANO 4,4,60,4,4,99.58
+DX7 V,Rom1B 06-PIANO 5THS,5,60,12,8,94.43
+DX7 V,Rom1B 07-CELESTE,6,60,4,4,99.74
+DX7 V,Rom1B 08-TOY PIANO,7,60,4,4,99.97
+DX7 V,Rom1B 09-HARPSICH 2,8,60,0,0,97.36
+DX7 V,Rom1B 10-HARPSICH 3,9,60,4,0,82.88
+DX7 V,Rom1B 11-CLAV 2,10,60,0,0,61.69
+DX7 V,Rom1B 12-CLAV 3,11,60,4,4,67.54
+DX7 V,Rom1B 13-E.ORGAN 2,12,60,4,8,74.7
+DX7 V,Rom1B 14-E.ORGAN 3,13,60,4,4,65.9
+DX7 V,Rom1B 15-E.ORGAN 4,14,60,88,52,61.9
+DX7 V,Rom1B 16-E.ORGAN 5,15,60,4,4,95.06
+DX7 V,Rom1B 17-PIPES 2,16,60,24,24,99.07
+DX7 V,Rom1B 18-PIPES 3,17,60,12,8,99.46
+DX7 V,Rom1B 19-PIPES 4,18,60,36,44,92.5
+DX7 V,Rom1B 20-CALIOPE,19,60,48,44,99.94
+DX7 V,Rom1B 21-ACCORDION,20,60,60,60,90.93
+DX7 V,Rom1B 22-SITAR,21,60,4,4,94.12
+DX7 V,Rom1B 23-GUITAR 3,22,60,12,8,87.31
+DX7 V,Rom1B 24-GUITAR 4,23,60,4,4,85.79
+DX7 V,Rom1B 25-GUITAR 5,24,60,4,4,75.86
+DX7 V,Rom1B 26-GUITAR 6,25,60,4,4,92.49
+DX7 V,Rom1B 27-LUTE,26,60,4,4,99.74
+DX7 V,Rom1B 28-BANJO,27,60,0,0,98.33
+DX7 V,Rom1B 29-HARP 1,28,60,4,4,96.92
+DX7 V,Rom1B 30-HARP 2,29,60,8,4,83.8
+DX7 V,Rom1B 31-BASS 3,30,60,8,8,99.14
+DX7 V,Rom1B 32-BASS 4,31,60,12,16,98.13
+DX7 V,Rom2A 01-PICCOLO,0,60,16,16,99.03
+DX7 V,Rom2A 02-FLUTE 2,1,60,40,380,86.48
+DX7 V,Rom2A 03-OBOE,2,60,20,36,94.99
+DX7 V,Rom2A 04-CLARINET,3,60,28,20,82.58
+DX7 V,Rom2A 05-SAX BC,4,60,80,88,83.33
+DX7 V,Rom2A 06-BASSOON,5,60,28,28,92.54
+DX7 V,Rom2A 07-STRINGS 4,6,60,144,140,98.77
+DX7 V,Rom2A 08-STRINGS 5,7,60,1432,1180,83.44
+DX7 V,Rom2A 09-STRINGS 6,8,60,140,136,67.74
+DX7 V,Rom2A 10-STRINGS 7,9,60,180,128,64.67
+DX7 V,Rom2A 11-STRINGS 8,10,60,4,4,90.97
+DX7 V,Rom2A 12-BRASS 4,11,60,8,8,69.31
+DX7 V,Rom2A 13-BRASS 5,12,60,28,28,88.23
+DX7 V,Rom2A 14-BRASS 6 BC,13,60,8,12,80.41
+DX7 V,Rom2A 15-BRASS 7,14,60,12,12,83.71
+DX7 V,Rom2A 16-BRASS 8,15,60,44,60,77.4
+DX7 V,Rom2A 17-RECORDER,16,60,180,72,97.2
+DX7 V,Rom2A 18-HARMONICA1,17,60,72,76,99.62
+DX7 V,Rom2A 19-HRMNCA2 BC,18,60,88,80,98.35
+DX7 V,Rom2A 20-VOICE 2,19,60,228,276,78.28
+DX7 V,Rom2A 21-VOICE 3,20,60,1456,1352,69.58
+DX7 V,Rom2A 22-GLOKENSPL,21,60,4,4,97.67
+DX7 V,Rom2A 23-VIBE 2,22,60,4,72,99.13
+DX7 V,Rom2A 24-XYLOPHONE,23,60,4,0,99.88
+DX7 V,Rom2A 25-CHIMES,24,60,4,72,71.54
+DX7 V,Rom2A 26-GONG 1,25,60,16,4,86.62
+DX7 V,Rom2A 27-GONG 2,26,60,4,8,89.48
+DX7 V,Rom2A 28-BELLS,27,60,4,8,72.03
+DX7 V,Rom2A 29-COW BELL,28,60,4,4,97.93
+DX7 V,Rom2A 30-BLOCK,29,60,4,0,99.62
+DX7 V,Rom2A 31-FLEXATONE,30,60,4,4,93.86
+DX7 V,Rom2A 32-LOG DRUM,31,60,32,32,99.99
+DX7 V,Rom2B 01-SYN-LEAD 2,0,60,8,8,98.4
+DX7 V,Rom2B 02-SYN-LEAD 3,1,60,80,112,99.65
+DX7 V,Rom2B 03-SYN-LEAD 4,2,60,72,36,99.53
+DX7 V,Rom2B 04-SYN-LEAD 5,3,60,4,4,92.81
+DX7 V,Rom2B 05-SYN-CLAV 1,4,60,4,8,78.22
+DX7 V,Rom2B 06-SYN-CLAV 2,5,60,12,16,95.68
+DX7 V,Rom2B 07-SYN-CLAV 3,6,60,4,4,64.15
+DX7 V,Rom2B 08-SYN-PIANO,7,60,4,56,99.81
+DX7 V,Rom2B 09-SYNBRASS 1,8,60,580,136,74.54
+DX7 V,Rom2B 10-SYNBRASS 2,9,60,28,24,96.2
+DX7 V,Rom2B 11-SYNORGAN 1,10,60,28,44,99.18
+DX7 V,Rom2B 12-SYNORGAN 2,11,60,8,8,85.46
+DX7 V,Rom2B 13-SYN-VOX,12,60,296,116,99.09
+DX7 V,Rom2B 14-SYN-ORCH,13,60,564,632,93.24
+DX7 V,Rom2B 15-SYN-BASS 1,14,60,12,16,95.48
+DX7 V,Rom2B 16-SYN-BASS 2,15,60,4,24,94.8
+DX7 V,Rom2B 17-HARP-FLUTE,16,60,4,4,86.25
+DX7 V,Rom2B 18-BELL-FLUTE,17,60,8,108,91.07
+DX7 V,Rom2B 19-E.P-BRS BC,18,60,4,8,69.61
+DX7 V,Rom2B 20-T.BL-EXPA,19,60,8,260,84.31
+DX7 V,Rom2B 21-CHIME-STRG,20,60,352,360,95.32
+DX7 V,Rom2B 22-B.DRM-SNAR,21,60,4,4,97.37
+DX7 V,Rom2B 23-SHIMMER,22,60,8,4,43.59
+DX7 V,Rom2B 24-EVOLUTION,23,60,1472,1416,97.62
+DX7 V,Rom2B 25-WATER GDN,24,60,4,4,69.13
+DX7 V,Rom2B 26-WASP STING,25,60,256,456,69.57
+DX7 V,Rom2B 27-LASER GUN,26,60,44,4,83.03
+DX7 V,Rom2B 28-DESCENT,27,60,988,720,84.51
+DX7 V,Rom2B 29-OCTAVE WAR,28,60,108,144,94.12
+DX7 V,Rom2B 30-GRAND PRIX,29,60,628,1268,78.78
+DX7 V,Rom2B 31-ST.HELENS,30,60,304,424,40.41
+DX7 V,Rom2B 32-EXPLOSION,31,60,8,8,48.86
+Jun-6 V,11 Strings 1,0,60,280,176,90.69
+Jun-6 V,12 Strings 2,1,60,292,36,94.59
+Jun-6 V,13 Strings 3,2,60,40,48,64.61
+Jun-6 V,14 Organ 1,3,60,100,8,40.39
+Jun-6 V,15 Organ 2,4,60,4,236,99.17
+Jun-6 V,16 Organ 3,5,60,4,8,71.01
+Jun-6 V,17 Brass 1,6,60,44,32,88.26
+Jun-6 V,18 Phase Brass,7,60,20,28,99.05
+Jun-6 V,21 Piano 1,8,60,4,4,77.08
+Jun-6 V,22 Piano 2,9,60,4,8,85.31
+Jun-6 V,23 Celesta,10,60,16,0,99.68
+Jun-6 V,24 Mellow Piano,11,60,8,4,93.1
+Jun-6 V,25 Harpsichord,12,60,4,8,97.18
+Jun-6 V,26 Harpsichord 2,13,60,4,4,73.35
+Jun-6 V,27 Guitar,14,60,4,4,73.72
+Jun-6 V,28 Synth Harp,15,60,4,4,91.86
+Jun-6 V,31 Bass 1,16,60,4,4,96.71
+Jun-6 V,32 Bass 2,17,60,4,4,11.19
+Jun-6 V,33 Clavichord 1,18,60,4,4,47.98
+Jun-6 V,34 Clavichord 2,19,60,4,0,84.24
+Jun-6 V,35 Pizzicato 1,20,60,4,4,87.1
+Jun-6 V,36 Pizzicato 2,21,60,4,4,27.94
+Jun-6 V,37 Xylophone,22,60,4,4,41.14
+Jun-6 V,38 Glockenspiel,23,60,4,4,18.23
+Jun-6 V,41 Violin,24,60,104,64,78.54
+Jun-6 V,42 Trumpet,25,60,40,20,89.76
+Jun-6 V,43 Horn,26,60,128,92,94.28
+Jun-6 V,44 Tuba,27,60,68,40,19.14
+Jun-6 V,45  Flute,28,60,68,36,39.39
+Jun-6 V,46 Clarinet,29,60,32,32,78.55
+Jun-6 V,47 Oboe,30,60,24,28,80.16
+Jun-6 V,48 English Horn,31,60,36,28,42.79
+Jun-6 V,51 Funny Cat,32,60,40,32,86.85
+Jun-6 V,52 Wah Brass,33,60,16,56,57.45
+Jun-6 V,53 Phase Combi,34,60,4,4,69.23
+Jun-6 V,54 Reed,35,60,652,144,97.15
+Jun-6 V,55 Pop Corn,36,60,4,4,27.62
+Jun-6 V,56 Reed 2,37,60,4,4,35.65
+Jun-6 V,57 Reed 3,38,60,40,24,20.02
+Jun-6 V,58 PWM Chorus,39,60,40,48,88.94
+Jun-6 V,61 Synth Organ,40,60,4,4,58.46
+Jun-6 V,62 Sound Effect 1,41,60,4,0,75.9
+Jun-6 V,63 Sound Effect 2,42,60,8,12,88.87
+Jun-6 V,64 Space Harp,43,60,232,156,96.79
+Jun-6 V,65 Funk,44,60,12,4,76.89
+Jun-6 V,66 Space Sound 1,45,60,96,8,90.86
+Jun-6 V,67 Mysterious Invention,46,60,40,128,51.71
+Jun-6 V,68 Space Sound 2,47,60,672,1344,96.08
+Jun-6 V,71 Perc Sound 1,48,60,4,4,0.61
+Jun-6 V,72 Perc Sound 2,49,60,4,4,52.71
+Jun-6 V,73 Whistle,50,60,92,80,71.21
+Jun-6 V,74 Effect Sound 3,51,60,4,12,66.71
+Jun-6 V,75 UFO,52,60,8,20,48.74
+Jun-6 V,76 Space Sound 3,53,60,8,20,0.09
+Jun-6 V,77 Surf,54,60,1124,620,23.11
+Jun-6 V,78 Synth Drum,55,60,4,4,0.07
+Jup-8 V4,Neg Sync,0,60,12,4,43.35
+Jup-8 V4,Neg Pluck,1,60,152,144,89.76
+Jup-8 V4,Juicy Funk,2,60,0,48,29.98
+Jup-8 V4,Sync Sweep,3,60,0,380,28.73
+Jup-8 V4,Cars Sync,4,60,4,4,49.53
+Jup-8 V4,Sync Lead,5,60,572,96,44.9
+Jup-8 V4,Hammer Lead,6,60,8,4,42.74
+Jup-8 V4,Duke Lead,7,60,184,1044,70.74
+Jup-8 V4,Clav,8,60,20,4,52.38
+Jup-8 V4,Harpsichord,9,60,4,4,4.95
+Jup-8 V4,Echo Piano,10,60,4,4,71.26
+Jup-8 V4,Honky Tonk,12,60,12,4,95.82
+Jup-8 V4,Xylo,13,60,4,4,65.92
+Jup-8 V4,Sitar,14,60,24,0,22.9
+Jup-8 V4,Harp,15,60,164,8,31.12
+Jup-8 V4,Lo Strings,16,60,744,1228,94.42
+Jup-8 V4,Mid Strings,17,60,4,1120,36.96
+Jup-8 V4,Hi Strings,18,60,596,992,2.46
+Jup-8 V4,Mellow Strings,19,60,372,436,80.81
+Jup-8 V4,Lo Brass,20,60,804,736,95.24
+Jup-8 V4,Hi Brass,21,60,28,276,82.22
+Jup-8 V4,S&H Brass,22,60,508,8,64.84
+Jup-8 V4,Synth Brass,23,60,12,4,53.91
+Jup-8 V4,Chorus Organ,24,60,20,4,11.24
+Jup-8 V4,Bell Organ,25,60,4,4,71.85
+Jup-8 V4,Combo Organ,26,60,8,8,42.26
+Jup-8 V4,Chiff Organ,27,60,48,348,8.62
+Jup-8 V4,Pipe Organ,28,60,596,116,81.01
+Jup-8 V4,Organ Bass Pedals,29,60,388,8,31.47
+Jup-8 V4,Drawbar Organ,30,60,4,4,79.29
+Jup-8 V4,Harmonic Percussion,31,60,0,4,0.01
+Jup-8 V4,Train Chug,32,60,24,128,70.99
+Jup-8 V4,Train Horn,33,60,64,36,54.36
+Jup-8 V4,Jungle Beasts,34,60,16,4,17.01
+Jup-8 V4,Birds,35,60,160,504,21.88
+Jup-8 V4,Solo Voice,36,60,20,152,50.07
+Jup-8 V4,Gong,39,60,4,620,85.05
+Jup-8 V4,Starting Up,40,60,4,1248,85.73
+Jup-8 V4,Poly Rhythms,41,60,0,184,63.85
+Jup-8 V4,Klingons,42,60,24,40,68.59
+Jup-8 V4,Music Of The Spheres,43,60,592,68,26.65
+Jup-8 V4,Echo,44,60,8,4,66.12
+Jup-8 V4,Handclaps,47,60,1300,312,25.6
+Jup-8 V4,Fat Fifths,48,60,40,192,86.09
+Jup-8 V4,Fuzzy Fifths,49,60,324,4,12.07
+Jup-8 V4,Up Fourth,50,60,500,792,62.41
+Jup-8 V4,Down Fourth,51,60,628,112,66.83
+Jup-8 V4,Horn Fifth,52,60,32,12,85.92
+Jup-8 V4,Horn Tritone,53,60,12,12,4.73
+Jup-8 V4,Mellow Blip,54,60,1016,16,3.48
+Jup-8 V4,Hard Blip,55,60,4,24,8.97
+Jup-8 V4,Clarinet,56,60,8,24,40.47
+Jup-8 V4,Flute,57,60,24,36,6.33
+Jup-8 V4,Whistle,58,60,200,28,87.2
+Jup-8 V4,Cello,59,60,308,168,75.76
+Jup-8 V4,Violin,60,60,84,196,90.49
+Jup-8 V4,Chime,61,60,96,4,80.15
+Jup-8 V4,Upright Bass,62,60,24,8,81.95
+Jup-8 V4,Harmonica,63,60,96,324,36.5
+Prophet-5 V,11 Brass,160,60,40,72,79.06
+Prophet-5 V,12 Low Strings,161,60,276,260,91.48
+Prophet-5 V,13 Muted Clav,162,60,4,4,82.08
+Prophet-5 V,14 Percussive E Piano,163,60,12,4,85.07
+Prophet-5 V,15 Flutes,164,60,92,72,93.82
+Prophet-5 V,16 Harpsichord,165,60,4,4,57.63
+Prophet-5 V,17 Sync I,166,60,524,4,75.54
+Prophet-5 V,18 Percussive Organ,167,60,4,4,89.63
+Prophet-5 V,21 Unison Glide Reso,168,60,4,4,82.27
+Prophet-5 V,22 Harmonium,169,60,148,144,96.99
+Prophet-5 V,23 Organ Resonance,170,60,908,872,18.87
+Prophet-5 V,24 Toy Piano,171,60,4,4,86.09
+Prophet-5 V,25 Trumpet Flute,172,60,88,132,78.47
+Prophet-5 V,26 Filter Mod,173,60,16,20,10.31
+Prophet-5 V,27 Reed Organ,174,60,48,12,94.66
+Prophet-5 V,31 Pipe Organ Flutes,176,60,16,68,98.39
+Prophet-5 V,32 Sync II,177,60,16,44,14.32
+Prophet-5 V,33 Electric Piano,178,60,8,4,99.15
+Prophet-5 V,34 High Strings,179,60,244,520,98.74
+Prophet-5 V,35 Octave Sawteeth,180,60,8,4,82.99
+Prophet-5 V,36 Release Repeat,181,60,8,4,71.67
+Prophet-5 V,37 Delayed Harmonic,182,60,8,8,77.51
+Prophet-5 V,38 Echo Repeat,183,60,144,232,25.87
+Prophet-5 V,41 Pulse Width Mod,184,60,8,8,93.57
+Prophet-5 V,42 Slow Sync Sweep,185,60,4,4,67.26
+Prophet-5 V,43 Fourth And Reso,186,60,248,1240,44.95
+Prophet-5 V,44 Sweeping Harmonics,187,60,8,60,70.71
+Prophet-5 V,45 Slow Sync,188,60,484,8,75.22
+Prophet-5 V,46 Random Arpeggiator,189,60,288,584,61.03
+Prophet-5 V,47 Sawtooth Arpeggiator,190,60,40,804,32.73
+Prophet-5 V,48 Clangorous Bells,191,60,4,8,16.31
+Prophet-5 V,51 Alien,192,60,1000,1448,52.11
+Prophet-5 V,52 Noise Sweep,193,60,700,912,31.6
+Prophet-5 V,53 Descending Bells,194,60,8,8,0.74
+Prophet-5 V,54 Descending Pulse Mod,195,60,4,0,18.33
+Prophet-5 V,55 Helicopter,196,60,984,1228,90.96
+Prophet-5 V,56 Resonance Bells,197,60,8,20,51.55
+Acid V,8 Bars Slope,0,48,4,16,61.87
+Acid V,A Legend Is Reborn,1,48,4,172,83.77
+Acid V,Abyss,2,48,4,340,70.23
+Acid V,Acceptance,3,48,4,1380,21.2
+Acid V,Aceed Labarta,4,48,0,16,67.33
+Acid V,Acetic Arp,5,48,4,528,75.95
+Acid V,Acid Bass,6,48,12,8,34.3
+Acid V,Acid Breakbeats,7,48,20,528,57.6
+Acid V,Acid Core Synth,8,48,28,16,66.91
+Acid V,Acid Cream,9,48,4,4,81.87
+Acid V,Acid Destroyer,10,48,12,128,19.59
+Acid V,Acid Floor,11,48,4,4,49.95
+Acid V,Acid Kick,12,48,4,8,59.49
+Acid V,Acid Land,13,48,4,380,76.06
+Acid V,Acid Mouth,14,48,4,8,77.71
+Acid V,Acid Smack,15,48,8,12,68.75
+Acid V,Afterburn,16,48,12,8,88.32
+Acid V,Alaska,17,48,4,764,26.77
+Acid V,All Around,18,48,12,392,40.94
+Acid V,All Things Pass,19,48,4,64,65.8
+Acid V,Allela Enabler,20,48,4,172,85.71
+Acid V,Ambient World,21,48,8,8,54.36
+Acid V,Analog Bossa,22,48,4,4,48.35
+Acid V,Arena Berlin,23,48,4,8,66.91
+Acid V,As Long As It Takes,24,48,12,628,58.36
+Acid V,Ascorbic Line,25,48,8,60,56.43
+Acid V,Avant Ginquoi,26,48,12,8,64.14
+Acid V,Backwards Bicycle Arpeggio,27,48,4,260,64.14
+Acid V,Barkin Kitty,28,48,8,8,55.48
+Acid V,Bass Runner,29,48,4,16,39.0
+Acid V,Bassard,30,48,8,260,24.64
+Acid V,Battle On The Dancefloor,31,48,12,8,54.64
+Acid V,Beacon,32,48,4,272,37.22
+Acid V,Behind The Wall,33,48,12,636,77.67
+Acid V,Bittersweet Symphony,34,48,4,620,48.99
+Acid V,Bottomless Acid Pit,35,48,4,12,69.6
+Acid V,Bring Back The Acid,36,48,12,540,70.73
+Acid V,Build Down,37,48,4,252,60.68
+Acid V,Carbon Based,38,48,12,380,79.47
+Acid V,Centuri,39,48,4,260,79.69
+Acid V,Chemistry,40,48,12,508,41.48
+Acid V,Chopper,41,48,12,8,29.19
+Acid V,Citric Bassline,42,48,12,24,53.38
+Acid V,Clean Arp,43,48,4,4,74.79
+Acid V,Cloud Cover,44,48,12,504,51.62
+Acid V,Corrosive Sword,45,48,8,8,64.32
+Acid V,Crowd Control,46,48,8,12,80.22
+Acid V,Dangerous Game,47,48,12,24,47.89
+Acid V,Dark Ambiance,48,48,12,140,61.79
+Acid V,Deep Groove,49,48,4,140,48.8
+Acid V,Default,50,48,12,4,64.71
+Acid V,Designs,51,48,4,132,69.81
+Acid V,Die Amour Bar,52,48,8,52,55.91
+Acid V,Down Beat Acid,53,48,4,8,70.85
+Acid V,Downsample Bassline,54,48,28,8,42.45
+Acid V,Dry Bass,55,48,4,12,45.01
+Acid V,Dub Essence,56,48,4,128,52.78
+Acid V,Earth,57,48,8,1264,97.2
+Acid V,Elastic Bass,58,48,0,8,44.86
+Acid V,Endless Corridor,59,48,8,1392,75.81
+Acid V,Error 303,60,48,28,264,53.64
+Acid V,Euphoria Room,61,48,12,4,47.3
+Acid V,Everything,62,48,4,16,61.01
+Acid V,Fast Travel,63,48,4,28,38.08
+Acid V,Film Noir,0,48,4,1004,82.4
+Acid V,Formic Tail,1,48,8,764,66.52
+Acid V,Full Force,2,48,12,4,44.28
+Acid V,Fused,3,48,12,264,69.05
+Acid V,Future Sports,4,48,12,4,57.05
+Acid V,Gentle Plucky,5,48,4,28,49.29
+Acid V,Gesaffed,6,48,12,20,43.88
+Acid V,Gluconic Arp,7,48,8,52,78.55
+Acid V,Go Fast RS6,8,48,20,32,93.21
+Acid V,Goa Bassline,9,48,0,160,47.58
+Acid V,Grab It,10,48,8,12,47.38
+Acid V,Gras Beurre,11,48,4,60,47.77
+Acid V,Half Again,12,48,12,104,28.89
+Acid V,Hangover,13,48,12,4,64.43
+Acid V,Hardcore Hype,14,48,8,208,38.01
+Acid V,Heavy Set,15,48,8,12,65.01
+Acid V,Hour By Hour,16,48,12,264,47.75
+Acid V,Hypno Bass Line,17,48,4,8,53.46
+Acid V,Hypnosis,18,48,12,256,54.15
+Acid V,Infected Leaders,19,48,4,504,73.12
+Acid V,It Bites,20,48,12,4,54.38
+Acid V,Judgement,21,48,12,264,48.73
+Acid V,Kicks On Accents,22,48,4,16,52.91
+Acid V,Lactic Acid,23,48,12,1132,71.16
+Acid V,Laser Mafia Gurus,24,48,8,756,70.35
+Acid V,Leap Of The Angel,25,48,4,256,79.1
+Acid V,Let It Roll,27,48,4,128,58.08
+Acid V,Little Choo,28,48,8,256,91.1
+Acid V,Look A Noise Knob,29,48,20,4,54.44
+Acid V,Lysergic Is Clergy,30,48,12,140,59.95
+Acid V,Madman Rib Tone,31,48,8,256,61.82
+Acid V,Melancolia,32,48,20,12,84.33
+Acid V,Melodic Journey,33,48,12,380,83.15
+Acid V,Methanesulfonic,34,48,4,12,71.0
+Acid V,Mind Map,35,48,4,384,54.14
+Acid V,Modern Acid Bass,36,48,8,16,32.18
+Acid V,More Cocotte,37,48,12,520,75.29
+Acid V,Morning Routine,38,48,4,16,68.37
+Acid V,Motion Drive,39,48,12,384,64.35
+Acid V,Nasty Swinger,40,48,20,152,56.68
+Acid V,Next Door Neighbour,41,48,4,164,45.56
+Acid V,Nitric Super S O,42,48,12,8,76.33
+Acid V,Not Your Regular Printer,43,48,20,252,65.62
+Acid V,Oceanic Datacenter,44,48,12,152,67.93
+Acid V,Once Demon-T,45,48,12,12,63.04
+Acid V,Overcast,46,48,12,128,37.67
+Acid V,Overexposed,47,48,20,236,76.25
+Acid V,Overtones,48,48,4,4,19.37
+Acid V,Paper Acid,49,48,8,12,68.21
+Acid V,Particule Pad,50,48,4,1004,64.29
+Acid V,Passenger,51,48,4,256,87.02
+Acid V,Passive Aggressive,52,48,4,264,61.49
+Acid V,Perchloric,53,48,8,144,86.08
+Acid V,Petunia,54,48,4,12,58.57
+Acid V,Phat Boi Bass,55,48,4,20,40.65
+Acid V,Pump It,56,48,8,280,59.39
+Acid V,Pusher,57,48,12,256,61.1
+Acid V,Quiet PH Control,58,48,12,4,71.2
+Acid V,Random Acid,59,48,4,16,62.59
+Acid V,Ready For Kicks,60,48,12,768,67.07
+Acid V,Refinement,61,48,12,136,55.78
+Acid V,Ribonucleic Polymetric,62,48,20,152,52.71
+Acid V,Risin Sec,63,48,20,384,41.56
+Acid V,Shorti,0,48,4,4,72.63
+Acid V,Smooth Ride,1,48,12,8,83.15
+Acid V,Space Digger,2,48,44,12,81.65
+Acid V,Spherical Path,3,48,4,8,82.18
+Acid V,Squeaky Clean,4,48,12,132,78.06
+Acid V,Stalker,5,48,4,12,66.53
+Acid V,Stomping On Acid,6,48,28,8,81.74
+Acid V,Strange Funk,7,48,20,648,43.76
+Acid V,Subraum,8,48,4,24,47.96
+Acid V,Sulfuric,9,48,8,200,56.63
+Acid V,Synthwave Inside,10,48,20,136,66.5
+Acid V,Taste,11,48,4,388,76.3
+Acid V,Techno Square,12,48,4,4,94.49
+Acid V,Tempest,13,48,4,264,62.75
+Acid V,Tensor,14,48,36,8,54.31
+Acid V,Thoughtful Day,15,48,12,1224,58.92
+Acid V,Three Oh What,16,48,12,12,73.99
+Acid V,Three Step,17,48,4,272,41.8
+Acid V,TIP Bass,18,48,4,132,51.16
+Acid V,Trance Bass,19,48,4,24,56.47
+Acid V,Trance Bass Arp,20,48,4,132,48.08
+Acid V,Trance's Waves,21,48,12,12,64.75
+Acid V,Tranceport,22,48,4,128,88.35
+Acid V,Transwave,23,48,12,268,62.14
+Acid V,Traveller,24,48,12,296,47.84
+Acid V,Ultra Gate,25,48,12,392,48.22
+Acid V,Uptempo Killer,26,48,4,40,36.42
+Acid V,Vampire Slayer,27,48,12,4,82.36
+Jup-8 V4,Mellow Roads,11,60,48,108,97.53
+Jup-8 V4,Choir Voice,37,60,144,476,81.02
+Jup-8 V4,Tomita Chimes,38,60,8,8,30.39
+Jup-8 V4,Solar Wind,45,60,0,828,46.13
+Jup-8 V4,Rhythm And Sync,46,60,1112,196,4.49
