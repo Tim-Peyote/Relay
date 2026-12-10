@@ -457,7 +457,7 @@ int fields(Field *fs) {
             F("Browse WAV", NULL, 0, 0, ACT);
             if(p->type==SAMPLE) {
                 F("Sample microphone",NULL,0,0,ACT);
-                F("Record from",&ui.capture_source,0,TRACKS+4,NUM);
+                F("Record from",&ui.capture_source,0,TRACKS+SEND_COUNT,NUM);
                 F("Resample audio",NULL,0,0,ACT);
             }
             F("Sample start", &p->sample_start, 0, song.sample_opts[selected_patch()].end-1, PERCENT);
@@ -1204,7 +1204,7 @@ void inspector_action(int k) {
     int d = k == LEFT ? -1 : 1;
     if(!strcmp(v.label,"Sample zone")) {ui.zone=bound(ui.zone+d,0,SAMPLE_ZONES-1);return;}
     if(!strcmp(v.label,"Velocity layer")) {ui.layer=bound(ui.layer+d,0,1);return;}
-    if(!strcmp(v.label,"Record from")) {ui.capture_source=bound(ui.capture_source+d,0,TRACKS+4);return;}
+    if(!strcmp(v.label,"Record from")) {ui.capture_source=bound(ui.capture_source+d,0,TRACKS+SEND_COUNT);return;}
     if(!strcmp(v.label,"Slice marker")) {ui.slice_marker=bound(ui.slice_marker+d,0,v.hi);return;}
     if(!strcmp(v.label,"Marker offset")) {
         SampleEdit *e=&song.sample_edit[selected_patch()];

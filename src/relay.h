@@ -81,7 +81,7 @@ static inline const char *layer_mode_name(int type,int mode) {
     static const char *const alloy[]={"Analog","Harmonic","Phase FM","Wavetable"};
     return (type==PRISM?prism:alloy)[mode&3];
 }
-enum { RACK_SLOTS=12, EQ_DEVICE=FXCOUNT, REVERB_DEVICE=FXCOUNT+1, LIMITER_DEVICE=FXCOUNT+2, UTILITY_DEVICE=FXCOUNT+3, DEESS_DEVICE, PITCH_DEVICE, SHAPER_DEVICE };
+enum { SEND_COUNT=12, RACK_SLOTS=16, EQ_DEVICE=FXCOUNT, REVERB_DEVICE=FXCOUNT+1, LIMITER_DEVICE=FXCOUNT+2, UTILITY_DEVICE=FXCOUNT+3, DEESS_DEVICE, PITCH_DEVICE, SHAPER_DEVICE };
 typedef struct {Insert device; uint8_t tone, character, release; Band eq[4];} FxSlot;
 typedef struct { uint8_t wave[3], level[3], tune[3], fine[3], pulse, sync, ring, contour; } OscBank;
 static inline float trio_pulse_width(int setting) {return .03f+.0094f*setting;}
@@ -159,12 +159,12 @@ typedef struct {
     OscBank bank[PATCHES];
     DrumPad pad[PATCHES][9];
     uint8_t clip_state[SCENES][TRACKS], fx_tone[TRACKS+1][2];
-    Insert returns[4];
-    uint8_t send_cd[TRACKS][2], return_tone[4];
-    uint8_t fx_character[TRACKS+1][2], return_character[4], fx_release[TRACKS+1][2], return_release[4];
+    Insert returns[SEND_COUNT];
+    uint8_t send_cd[TRACKS][SEND_COUNT-2], return_tone[SEND_COUNT];
+    uint8_t fx_character[TRACKS+1][2], return_character[SEND_COUNT], fx_release[TRACKS+1][2], return_release[SEND_COUNT];
     uint8_t preset_ref[PATCHES]; /* One-based factory ID; high bit marks an edited sound. */
     FxSlot rack[TRACKS+1][RACK_SLOTS];
-    uint8_t return_width[4], return_predelay[4], room_damping, room_size;
+    uint8_t return_width[SEND_COUNT], return_predelay[SEND_COUNT], room_damping, room_size;
     uint8_t pwm_rate[PATCHES], pwm_depth[PATCHES], keytrack[PATCHES];
     /* Engine-specific controls share the five-byte preset field. */
     union {
@@ -176,12 +176,12 @@ typedef struct {
     VoiceMod modulation[PATCHES];
     uint8_t factory_id[PATCHES];
     char user_sound[PATCHES][21];
-    TimeModel rack_time[TRACKS+1][RACK_SLOTS],bus_time[4];
-    Dynamics rack_dynamics[TRACKS+1][RACK_SLOTS], bus_dynamics[4];
+    TimeModel rack_time[TRACKS+1][RACK_SLOTS],bus_time[SEND_COUNT];
+    Dynamics rack_dynamics[TRACKS+1][RACK_SLOTS], bus_dynamics[SEND_COUNT];
     PeakSettings output_limiter;
-    Utility rack_utility[TRACKS+1][RACK_SLOTS],bus_utility[4];
+    Utility rack_utility[TRACKS+1][RACK_SLOTS],bus_utility[SEND_COUNT];
     SampleEdit sample_edit[PATCHES];
-    CreativeFx rack_creative[TRACKS+1][RACK_SLOTS],bus_creative[4];
+    CreativeFx rack_creative[TRACKS+1][RACK_SLOTS],bus_creative[SEND_COUNT];
     uint8_t pad_x[6],pad_y[6];
     uint8_t chord_velocity[SCENES][TRACKS][STEPS][3]; /* Zero inherits the primary note. */
     PlaySettings play[PATCHES];
@@ -190,8 +190,15 @@ typedef struct {
     Articulation articulation[PATCHES];
     uint8_t factory_id_high[PATCHES]; /* Upper byte of the one-based factory ID, since RELAY020. */
     DrumVoice percussion[PATCHES];
-    uint8_t rack_model[TRACKS+1][RACK_SLOTS], bus_model[4];
+    uint8_t rack_model[TRACKS+1][RACK_SLOTS], bus_model[SEND_COUNT];
 } Project;
+static inline uint8_t *project_send_amount(Project *p,int track,int bus) {
+    return bus<2 ? &p->track[track].aux[bus] : &p->send_cd[track][bus-2];
+}
+static inline int project_send_gain(const Project *p,int track,int bus) {
+    return bus<2 ? p->track[track].aux[bus] : p->send_cd[track][bus-2];
+}
+
 /* Stable ordering keeps media-00..31 in older project packs valid. */
 static inline const char *project_media(const Project *p,int index) {
     if(index<PATCHES) return p->patch[index].sample;
@@ -234,7 +241,7 @@ typedef struct {
     int order_pos, active[TRACKS], queued[TRACKS], position[TRACKS], running;
     uint64_t tick;
     PeakMeter channels[TRACKS], output[2];
-    float rack_reduction[TRACKS+1][RACK_SLOTS], return_reduction[4], output_reduction;
+    float rack_reduction[TRACKS+1][RACK_SLOTS], return_reduction[SEND_COUNT], output_reduction;
     float outpeak, bpm;
     unsigned voices;
 } Meter;

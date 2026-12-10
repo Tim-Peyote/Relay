@@ -8,13 +8,13 @@ void studio_defaults(Project *p) {
     p->output_limiter=(PeakSettings){0,231,30};
     CreativeFx fx={.frequency=45,.threshold=44,.range=16,.ess_release=40,.pitch=31,.cents=50,.window=45,
         .division=3,.depth=85,.trigger_level=44,.points={0,12,66,95,100,100,100,100}};
-    for(int b=0;b<4;b++) p->bus_creative[b]=fx;
+    for(int b=0;b<SEND_COUNT;b++) p->bus_creative[b]=fx;
     const uint8_t x[]={18,76,65,68,57,40},y[]={66,88,86,96,74,88};
     memcpy(p->pad_x,x,sizeof x);memcpy(p->pad_y,y,sizeof y);
     Utility neutral={48,100,0};
-    for(int b=0;b<4;b++) {p->bus_dynamics[b]=initial_dynamics;p->bus_utility[b]=neutral;}
+    for(int b=0;b<SEND_COUNT;b++) {p->bus_dynamics[b]=initial_dynamics;p->bus_utility[b]=neutral;}
     p->room_size=50; p->room_damping=50;
-    for(int b=0;b<4;b++) p->return_width[b]=100;
+    for(int b=0;b<SEND_COUNT;b++) p->return_width[b]=100;
     for(int t=0;t<=TRACKS;t++) for(int i=0;i<RACK_SLOTS;i++) {
         p->rack_creative[t][i]=fx;
         p->rack_dynamics[t][i]=initial_dynamics;
@@ -34,7 +34,7 @@ void studio_defaults(Project *p) {
     memset(p->fx_release,35,sizeof p->fx_release);
     memset(p->return_release,35,sizeof p->return_release);
     memset(p->fx_tone,50,sizeof p->fx_tone);
-    for (int i=0;i<4;i++) { p->returns[i]=(Insert){i<2?FXCOUNT:0,50,65}; p->return_tone[i]=50; }
+    for (int i=0;i<SEND_COUNT;i++) { p->returns[i]=(Insert){i<2?FXCOUNT:0,50,65}; p->return_tone[i]=50; }
 }
 typedef struct { const char *name; int engine, tone, shape, atk, dec, sus, rel, cut, res, variant, role; } Preset;
 enum { CHIP_NARROW = 6, CHIP_TRIANGLE, CHIP_BELL };

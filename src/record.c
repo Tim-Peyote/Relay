@@ -60,7 +60,7 @@ double resample_mean_square(void) {
     return sum/(2*frames);
 }
 int resample_begin(int source,int deck) {
-    if(resampled || source<0 || source>TRACKS+4) return 0;
+    if(resampled || source<0 || source>TRACKS+SEND_COUNT) return 0;
     resampled=malloc((size_t)TAKE_FRAMES*2*sizeof *resampled);
     if(!resampled) return 0;
     source_route=source;source_deck=deck;

@@ -17,7 +17,7 @@ static int dock_page(void) {
     if(ui.modal==HOME && !ui.cue_library) return HOME;
     if(ui.modal==FILES && ui.browser_return==HOME && !ui.cue_library) return FILES;
     if(ui.modal==RENAME && ui.rename_kind==NAME_SAVE_EXIT) return RENAME;
-    if(ui.modal==UPDATE_TRANSFER || ui.modal==APP_SETTINGS || ui.modal==EXIT_APP || ui.modal==UPDATE_PROMPT) return ui.modal;
+    if(ui.modal==UPDATE_TRANSFER || ui.modal==APP_SETTINGS || ui.modal==DELETE_DRAFT || ui.modal==EXIT_APP || ui.modal==UPDATE_PROMPT) return ui.modal;
     return surface_page()==SURFACE_CONTEXT?CONTEXT_DOCK:0;
 }
 static DockControl *dock_add(Dock *d,SDL_Rect r,enum DockAction action,int index,const char *name) {
@@ -56,7 +56,13 @@ static void library_dock(Dock *d,int h,int page) {
             snprintf(card->detail,sizeof card->detail,"%s",tr("Blank session"));
     }
     SDL_Rect left={28,h-105,250,78},back={290,h-105,218,78};
-    if(files) dock_add(d,left,DOCK_KEY,B,tr("Back"));
+    if(files) {
+        dock_add(d,left,DOCK_KEY,B,tr("Back"));
+        if(browse_kind==BROWSE_DRAFT && total) {
+            dock_add(d,(SDL_Rect){550,24,217,74},DOCK_KEY,A,tr("Open"));
+            dock_add(d,(SDL_Rect){779,24,217,74},DOCK_KEY,X,tr("Delete"));
+        }
+    }
     else {
         if(category==HOME_PROJECTS) dock_add(d,left,DOCK_LIBRARY,HOME_NEW,tr("New project"));
         if(ui.homecat) dock_add(d,back,DOCK_LIBRARY,0,tr("Projects"));
@@ -99,15 +105,15 @@ static void context_dock(Dock *d,int h) {
     if(ui.page==PROCESS || ui.page==MASTER || ui.page==SENDS || ui.page==INSTRUMENT) {
         d->title=pages[ui.page];
         if(!ui.panel) {
-            int rows=studio_rows(),top=rows>8?(ui.rack/6)*6:0;
+            int rows=studio_rows(), selected=studio_selected_row(), top=rows>8?(selected/6)*6:0;
             if(rows>8) {
-                grid_button(d,0,2,h-99,76,DOCK_RACK_PAGE,bound(top-1,0,rows-1),tr("Previous"));
-                grid_button(d,1,2,h-99,76,DOCK_RACK_PAGE,bound(top+6,0,rows-1),tr("Next"));
+                grid_button(d,0,2,h-99,76,DOCK_RACK_PAGE,studio_row_slot(bound(top-1,0,rows-1)),tr("Previous"));
+                grid_button(d,1,2,h-99,76,DOCK_RACK_PAGE,studio_row_slot(bound(top+6,0,rows-1)),tr("Next"));
             }
             for(int i=top;i<rows && i<top+(rows>8?6:8);i++) {
-                DockControl *c=grid_button(d,i-top,2,165,(h-250)/4,DOCK_RACK,i,NULL);
-                char row[96];snprintf(c->text,sizeof c->text,"%s",tr(studio_row(i,row,sizeof row)));
-                c->name=c->text;c->selected=i==ui.rack;
+                DockControl *c=grid_button(d,i-top,2,165,(h-250)/4,DOCK_RACK,studio_row_slot(i),NULL);
+                char row[96];snprintf(c->text,sizeof c->text,"%s",tr(studio_row(studio_row_slot(i),row,sizeof row)));
+                c->name=c->text;c->selected=i==selected;
             }
         } else {
             grid_button(d,0,2,h-260,100,DOCK_KEY,UP,tr("Previous"));
@@ -190,6 +196,12 @@ static void make_dock(Dock *d,int h,int page) {
         if(key+1<PREF_COUNT) grid_button(d,1,2,h-104,80,DOCK_KEY,DOWN,tr("Next"));
         return;
     }
+    if(page==DELETE_DRAFT) {
+        d->title="Move to Deleted projects?";
+        dock_add(d,(SDL_Rect){32,h-326,472,119},DOCK_KEY,A,tr("Delete"))->selected=1;
+        dock_add(d,(SDL_Rect){520,h-326,472,119},DOCK_KEY,B,tr("Cancel"));
+        return;
+    }
     d->title=page==UPDATE_PROMPT?"Update Relay?":"Exit Relay?";
     const char *yes=page==UPDATE_PROMPT?"Update":(page==RENAME || ui.dirty)?"Save and exit":"Exit Relay";
     dock_add(d,(SDL_Rect){32,h-326,472,119},DOCK_KEY,page==RENAME?START:A,tr(yes))->selected=1;
@@ -242,6 +254,8 @@ static void draw_dock(int page,int h) {
     if(page==HOME || page==FILES) {
         if(d.total>DOCK_CARDS) txt(560,51,1,MUTED,"%d / %d",1+d.first/DOCK_CARDS,(d.total+DOCK_CARDS-1)/DOCK_CARDS);
         if(!d.total) label(30,202,2,MUTED,page==FILES && browse_kind==BROWSE_TEMPLATE?"No saved templates":"No matching files");
+    } else if(page==DELETE_DRAFT && nentries) {
+        label_fit(30,182,2,TEXT,entries[entry_index].name,950);
     } else if(page==UPDATE_PROMPT || page==RENAME || page==EXIT_APP) {
         const char *detail=page==UPDATE_PROMPT?offered_version():page==RENAME?ui.editname:ui.library_only?"":song.name;
         label_raw(32,178,2,TEXT,detail);
@@ -274,7 +288,7 @@ static void activate_dock(const DockControl *c,int page) {
     case DOCK_LIBRARY: home_pick(c->index,0,0);break;
     case DOCK_DEMO: home_pick(HOME_DEMOS,c->index,1);break;
     case DOCK_PROJECT: case DOCK_TEMPLATE: home_pick(c->action==DOCK_TEMPLATE,c->index,1);break;
-    case DOCK_FILE: stage_select_file(c->index,1);break;
+    case DOCK_FILE: stage_select_file(c->index,browse_kind!=BROWSE_DRAFT);break;
     case DOCK_PAGE:
         if(page==BANK_PROGRAMS) {instrument_bank_row=c->index;break;}
         if(page==FILES) stage_select_file(c->index,0);

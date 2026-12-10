@@ -397,7 +397,7 @@ static int fx_checks(void) {
     fx_render(wet);
     if (!differs(dry,wet,SR)) return 0;
     song.track[0].aux[1]=0;
-    for(int bus=0;bus<4;bus++) {
+    for(int bus=0;bus<SEND_COUNT;bus++) {
         Insert before=song.returns[bus];
         song.returns[bus]=(Insert){FOLD,73,81};
         uint8_t *send=bus<2?&song.track[0].aux[bus]:&song.send_cd[0][bus-2];
@@ -407,7 +407,7 @@ static int fx_checks(void) {
         if(!differs(dry,wet,SR)) return 0;
         *send=0;song.returns[bus]=before;
     }
-    for(int bus=0;bus<4;bus++) {
+    for(int bus=0;bus<SEND_COUNT;bus++) {
         blank(&song);song.track[0].pan=0;song.track[0].level=100;
         song.returns[bus]=(Insert){UTILITY_DEVICE,50,100};song.return_width[bus]=0;song.return_predelay[bus]=24;
         if(bus<2) song.track[0].aux[bus]=100;else song.send_cd[0][bus-2]=100;

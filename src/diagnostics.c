@@ -209,6 +209,10 @@ static int legacy_fixture(Project *p,size_t end,const char *tag) {
     if(f && fclose(f)) ok=0;
     free(data);return ok;
 }
+static void open_effect_picker(void) {
+    input(A);
+    if(ui.panel==1) input(A);
+}
 static int studio_checks(void) {
     new_empty_project(&a);new_session(&a,-1);ui.track=3;
     /* 008 stored a fixed EQ after both inserts. Preserve that order on upgrade. */
@@ -245,15 +249,18 @@ static int studio_checks(void) {
     unlink("legacy-check.rly");
     studio_shortcut(MIXER); input(X);input(Y);input(A);input(UP);
     PROVE(song.track[3].mute && song.track[3].solo && song.track[3].pan==51);
-    input(X);input(Y);studio_shortcut(SENDS);input(DOWN);input(DOWN);input(A);input(A);
+    input(X);input(Y);studio_shortcut(SENDS);input(DOWN);input(DOWN);open_effect_picker();
     PROVE(ui.panel==2);
-    for(int i=0;i<CHORUS;i++) input(DOWN);
+    ui.device_choice=CHORUS;
     input(A);PROVE(song.returns[2].type==CHORUS && ui.panel==1);
-    Knob knobs[64];int n=studio_knobs(knobs);ui.param=n-1;input(RIGHT);
+    Knob knobs[64];int n=studio_knobs(knobs);ui.param=n-2;input(RIGHT);
     PROVE(song.send_cd[3][0]==1);
-    studio_shortcut(PROCESS);input(A);input(A);input(DOWN);input(A);
+    studio_shortcut(PROCESS);open_effect_picker();ui.device_choice=DRIVE;input(A);
     PROVE(song.rack[3][0].device.type==DRIVE);
-    input(Y);PROVE(song.rack[3][1].device.type==DRIVE && ui.rack==1);
+    PROVE(studio_rows()==3 && studio_row_slot(1)==1);
+    input(B);input(DOWN);open_effect_picker();ui.device_choice=LOWPASS;input(A);
+    PROVE(song.rack[3][1].device.type==LOWPASS && studio_row_slot(2)==2);
+    input(Y);PROVE(song.rack[3][1].device.type==DRIVE && ui.rack==0);
     studio_shortcut(MASTER);ui.rack=RACK_SLOTS+1;input(A);
     PROVE(ui.modal==PERFORM && !ui.fx_tab);
     const int keys[]={UP,RIGHT,DOWN,LEFT,X,Y};
@@ -268,12 +275,12 @@ static int studio_checks(void) {
     PROVE(master_y==48 && master_x==73);input(Y);
     puts("PASS six direct performance pads, momentary overlap/release, stick gate, previous live X/Y, toggle, project pad macros.");
     input(B);
-    studio_shortcut(PROCESS);ui.rack=3;input(A);input(A);ui.device_choice=EQ_DEVICE;input(A);
+    studio_shortcut(PROCESS);ui.rack=2;open_effect_picker();ui.device_choice=EQ_DEVICE;input(A);
     ui.param=1;input(RIGHT);ui.param=3;input(RIGHT);
-    PROVE(song.rack[3][3].eq[1].gain==19 && song.rack[3][3].device.type==EQ_DEVICE);
+    PROVE(song.rack[3][2].eq[1].gain==19 && song.rack[3][2].device.type==EQ_DEVICE);
     input(QUICK_SEND);ui.param=2;input(RIGHT);PROVE(song.send_cd[3][0]==2);
     input(A);PROVE(ui.page==SENDS && ui.rack==2);input(B);PROVE(ui.page==PROCESS && ui.rack==RACK_SLOTS && ui.param==2);
-    studio_shortcut(PROCESS);input(A);input(A);ui.device_choice=ECHO;input(A);
+    studio_shortcut(PROCESS);open_effect_picker();ui.device_choice=ECHO;input(A);
     input(DOWN);input(A);PROVE(ui.panel==4);input(DOWN);input(A);
     PROVE(*current_time_fx().model==BUCKET_ECHO);
     int blend=edit_slot()->device.mix;
@@ -282,7 +289,7 @@ static int studio_checks(void) {
     PROVE(song.rack_time[3][0].echo_free);
     input(Y);PROVE(ui.rack==1 && time_preset_index(current_time_fx())==0 && *current_time_fx().model==BUCKET_ECHO);
     for(int bus=0;bus<4;bus++) {
-        studio_shortcut(SENDS);ui.rack=bus;input(A);input(A);
+        studio_shortcut(SENDS);ui.rack=bus;open_effect_picker();
         ui.device_choice=bus==0?REVERB_DEVICE:FXCOUNT;input(A);
         PROVE(current_time_fx().family==TIME_SPACE);
         input(DOWN);input(A);ui.device_choice=PLATE_SPACE;input(A);
@@ -542,7 +549,9 @@ static int library_navigation_checks(void) {
     input(DOWN);input(A);PROVE(ui.modal==FILES && browse_kind==BROWSE_DRAFT);
     int saved=-1;
     for(int i=0;i<nentries;i++) if(strstr(entries[i].name,"Duplicate")) saved=i;
-    PROVE(saved>=0);entry_index=saved;input(A);PROVE(!ui.library_only && ui.dirty && song.bpm==143);
+    PROVE(saved>=0);entry_index=saved;
+    input(X);PROVE(ui.modal==DELETE_DRAFT);input(B);PROVE(ui.modal==FILES && entry_index==saved);
+    input(A);PROVE(!ui.library_only && ui.dirty && song.bpm==143);
     request_exit();input(A);PROVE(ui.modal==RENAME && ui.rename_kind==NAME_SAVE_EXIT);
     input(B);input(B);PROVE(!ui.quit && ui.modal==NONE);
     request_exit();input(A);input(START);
@@ -552,7 +561,15 @@ static int library_navigation_checks(void) {
         ui.purge=1;ui.modal=DELETE_PROJECT;input(A);
     }
     PROVE(!has_deleted);
-    unlink("projects/drafts/Duplicate - take 0001.rly");
+    ui.quit=0;
+    stage_home();open_files(BROWSE_DRAFT);
+    PROVE(nentries==1 && has_drafts);
+    input(X);input(A);PROVE(ui.modal==HOME && !has_drafts && has_deleted);
+    PROVE(browser_start(BROWSE_DELETED,0) && nentries==1);
+    char trashed_path[512];
+    PROVE(browser_path(trashed_path,sizeof trashed_path) && read_file(trashed_path,&b) && b.bpm==143);
+    PROVE(slot_exists(0) && !access("projects/session-01.rly",F_OK));
+    PROVE(purge_selected_project());library_refresh();
     rmdir("projects/drafts");
     ui.quit = 0; ui.dirty = 1; song.bpm = 144;
     request_exit(); input(A);
@@ -1035,7 +1052,7 @@ static int dynamics_studio_checks(void) {
     Knob knobs[64];
     for(int bus=-1;bus<4;bus++) {
         studio_shortcut(bus<0?PROCESS:SENDS);ui.rack=bus<0?0:bus;
-        input(A);input(A);int n=studio_knobs(knobs);
+        open_effect_picker();int n=studio_knobs(knobs);
         PROVE(n>0 && ui.panel==2);
         ui.device_choice=LIMITER_DEVICE-(bus>=1);input(A);
         PROVE((bus<0?edit_slot()->device.type:song.returns[bus].type)==LIMITER_DEVICE);
@@ -1043,13 +1060,14 @@ static int dynamics_studio_checks(void) {
         PeakSettings *p=bus<0?&song.rack_dynamics[3][0].limiter:&song.bus_dynamics[bus].limiter;
         PROVE(p->input==1 && p->ceiling==219);
     }
-    studio_shortcut(PROCESS);input(A);input(Y);
+    studio_shortcut(PROCESS);song.rack[3][1].device.type=DRIVE;input(A);input(Y);
     PROVE(ui.rack==1 && song.rack[3][1].device.type==LIMITER_DEVICE && song.rack_dynamics[3][1].limiter.ceiling==219);
     input(A);input(DOWN);input(A);PROVE(edit_slot()->device.type==UTILITY_DEVICE);
     input(DOWN);input(RIGHT);
     PROVE(song.rack_utility[3][1].trim==49);
+    song.rack[3][2].device.type=ECHO;
     input(Y);PROVE(ui.rack==2 && song.rack_utility[3][2].trim==49);
-    studio_shortcut(SENDS);ui.rack=2;input(A);input(A);ui.device_choice=COMP;input(A);
+    studio_shortcut(SENDS);ui.rack=2;open_effect_picker();ui.device_choice=COMP;input(A);
     int n=studio_knobs(knobs);
     for(int j=0;j<n;j++) if(knobs[j].format==K_SIDECHAIN || knobs[j].format==K_COMP_ATTACK || knobs[j].format==K_QUARTER_DB) {
         ui.param=j;input(RIGHT);
@@ -1061,6 +1079,50 @@ static int dynamics_studio_checks(void) {
     unlink("dynamics-check.rly");
     b.bus_dynamics[0].key=TRACKS+1;PROVE(!valid(&b));
     puts("PASS 012 migration, four return pickers, dynamics controls, Utility, slot order and 013 project round trip.");
+    return 1;
+}
+static int growing_fx_rack(void) {
+    new_empty_project(&a);
+    memset(a.returns,0,sizeof a.returns);
+    new_session(&a,-1);ui.track=3;
+    studio_shortcut(SENDS);
+    for(int bus=0;bus<SEND_COUNT;bus++) {
+        PROVE(studio_rows()==bus+1);
+        ui.rack=studio_row_slot(bus);input(A);
+        PROVE(ui.panel==2 && ui.rack==bus);
+        ui.device_choice=ECHO;input(A);
+        PROVE(song.returns[bus].type==ECHO);
+        input(B);
+    }
+    input(QUICK_SEND);
+    Knob knobs[64];int n=studio_knobs(knobs);
+    PROVE(n==SEND_COUNT+1 && knobs[SEND_COUNT-1].index==SEND_COUNT-1);
+    ui.param=SEND_COUNT-1;input(RIGHT);
+    PROVE(project_send_gain(&song,3,SEND_COUNT-1)==1 && !project_send_gain(&song,2,SEND_COUNT-1));
+    input(A);PROVE(ui.page==SENDS && ui.rack==SEND_COUNT-1);
+    input(B);PROVE(ui.page==PROCESS && ui.param==SEND_COUNT-1);
+    input(A);ui.param=studio_knobs(knobs)-1;PROVE(knobs[ui.param].format==K_REMOVE_EFFECT);
+    input(A);PROVE(!song.returns[SEND_COUNT-1].type && !project_send_gain(&song,3,SEND_COUNT-1));
+    ui.rack=studio_row_slot(SEND_COUNT-1);input(A);ui.device_choice=ECHO;input(A);
+    for(int page=PROCESS;page<=MASTER;page++) {
+        if(page!=PROCESS && page!=MASTER) continue;
+        studio_shortcut(page);
+        int track=page==MASTER?TRACKS:3;
+        for(int i=0;i<RACK_SLOTS;i++) {
+            PROVE(studio_rows()==i+(page==MASTER?4:2));
+            ui.rack=studio_row_slot(i);input(A);PROVE(ui.panel==2 && ui.rack==i);
+            ui.device_choice=DRIVE;input(A);input(B);
+            PROVE(song.rack[track][i].device.type==DRIVE);
+        }
+        input(A);ui.param=studio_knobs(knobs)-1;
+        PROVE(knobs[ui.param].format==K_REMOVE_EFFECT);input(A);
+        PROVE(!song.rack[track][RACK_SLOTS-1].device.type);
+        ui.rack=studio_row_slot(RACK_SLOTS-1);input(A);ui.device_choice=UTILITY_DEVICE;input(A);
+        PROVE(song.rack[track][RACK_SLOTS-1].device.type==UTILITY_DEVICE);
+    }
+    PROVE(write_file("extended-effects.rly",&song) && read_file("extended-effects.rly",&b) && !memcmp(&song,&b,sizeof b));
+    unlink("extended-effects.rly");
+    puts("PASS growing insert and master lists, Send L routing, removal, and expanded project round trip.");
     return 1;
 }
 static int crossfade_recording_check(void) {
@@ -1149,6 +1211,7 @@ int integration_test(void) {
     PROVE(live_tail_checks());
     PROVE(mixer_meter_checks());
     PROVE(dynamics_studio_checks());
+    PROVE(growing_fx_rack());
     PROVE(stereo_sampler_checks());
     PROVE(crossfade_recording_check());
     static const int nframes = 4096;

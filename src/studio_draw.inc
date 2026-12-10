@@ -645,26 +645,28 @@ static void instrument_console(const AttackScope *scope) {
     if(n>4) txt(411,642,0,MUTED,"%d-%d / %d",first+1,first+4,n);
 }
 static void rack_console(const Meter *meter) {
-    int rows=studio_rows();ui.rack=bound(ui.rack,0,rows-1);
+    int rows=studio_rows(), selected=studio_selected_row();
+    ui.rack=studio_row_slot(selected);
     char name[70];
     txt(28,153,1,MUTED,"%s",ui.page==MASTER?"Master bus":ui.page==SENDS?"Return tracks":track_name(&song,ui.track));
     int spacing=rows>7?52:65;
-    int top=visible(ui.rack,rows,8);
+    int top=visible(selected,rows,8);
     for(int i=top;i<rows && i<top+8;i++) {
-        int y=198+(i-top)*spacing,sel=i==ui.rack;
+        int y=198+(i-top)*spacing,sel=i==selected;
         rect(26,y,344,spacing-6,sel?CELL:PANEL);
         if(sel) rect(26,y,4,spacing-6,ui.panel?FAINT:CORAL);
-        label(43,y+11,1,sel?TEXT:MUTED,studio_row(i,name,sizeof name));
+        label(43,y+11,1,sel?TEXT:MUTED,studio_row(studio_row_slot(i),name,sizeof name));
     }
     rect(385,150,1,503,LINE);
     label(406,148,2,TEXT,studio_row(ui.rack,name,sizeof name));
     Knob knobs[64];int n=studio_knobs(knobs);
     if(ui.panel==2 && n) {
-        int first=visible(ui.device_choice,knobs[0].max+1,8);
+        int first_choice=knobs[0].value && !*knobs[0].value;
+        int first=first_choice+visible(ui.device_choice-first_choice,knobs[0].max+1-first_choice,8);
         for(int j=first;j<first+8 && j<=knobs[0].max;j++) {
             int y=203+(j-first)*54;
             rect(407,y,583,47,j==ui.device_choice?CELL:PANEL);
-            label(425,y+8,1,j==ui.device_choice?CORAL:TEXT,device_label(picker_device(j,ui.page==SENDS?ui.rack:-1),ui.page==SENDS?ui.rack:-1));
+            label(425,y+8,1,j==ui.device_choice?CORAL:TEXT,j?device_label(picker_device(j,ui.page==SENDS?ui.rack:-1),ui.page==SENDS?ui.rack:-1):"Remove effect");
         }
         return;
     }
@@ -683,7 +685,10 @@ static void rack_console(const Meter *meter) {
         }
         return;
     }
-    if(!n) {label(411,230,1,MUTED,"A  Open performance pads");return;}
+    if(!n) {
+        label(411,230,1,MUTED,ui.page==MASTER && ui.rack==RACK_SLOTS+1?"A  Open performance pads":"Effect rack is full");
+        return;
+    }
     ui.param=bound(ui.param,0,n-1);
     int plot=(ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS && edit_slot()->device.type==EQ_DEVICE;
     if(plot) eqplot(485,192,edit_slot()->eq);
@@ -693,7 +698,7 @@ static void rack_console(const Meter *meter) {
         Knob q=knobs[j];char val[160];
         int y=(plot?348:203)+(j-first)*60,sel=ui.panel && j==ui.param;
         rect(407,y,583,54,sel?CELL:PANEL); if(sel)rect(407,y,4,54,CORAL);
-        if(q.format==K_SEND) txt(421,y+8,1,sel?TEXT:MUTED,"%c   %s",'A'+j,q.label);
+        if(q.format==K_SEND && q.index>=0) txt(421,y+8,1,sel?TEXT:MUTED,"%c   %s",'A'+q.index,q.label);
         else label(421,y+8,1,sel?TEXT:MUTED,q.label);
         knob_text(q,val,sizeof val);txt(757,y+10,0,TEXT,"%.21s",val);
         if(q.value && q.max>0 && q.format!=K_EFFECT && q.format!=K_TIME_MODEL && q.format!=K_ECHO_DIV && q.format!=K_ECHO_CLOCK && q.format!=K_DIV && q.format!=K_BOOL) bar(757,y+37,201,*q.value/(float)q.max,sel?CORAL:FAINT);

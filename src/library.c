@@ -342,22 +342,36 @@ int save_template(Project *snapshot, const char *name) {
     }
     return 0;
 }
-int trash_project(int slot) {
-    if (slot < 0 || slot >= 32 || !library_slots[slot][0]) return 0;
-    if (mkdir(trash_dir, 0755) && errno != EEXIST) return 0;
-    char src[64], dest[160], name[21];
-    slot_path(src, slot);
-    snprintf(name, sizeof name, "%s", library_slots[slot]);
-    for (char *p = name; *p; p++)
-        if (strchr("/\\:*?\"<>|", *p) || (unsigned char)*p < 32 || *p == '.') *p = '-';
-    for (int n = 1; n <= 9999; n++) {
-        if (n == 1) snprintf(dest, sizeof dest, "%s/%s - %d BPM.rly", trash_dir, name, library_bpm[slot]);
-        else snprintf(dest, sizeof dest, "%s/%s - %d BPM (%d).rly", trash_dir, name, library_bpm[slot], n);
+static int move_to_deleted(const char *src,const char *name) {
+    if(mkdir(trash_dir,0755) && errno!=EEXIST) return 0;
+    for(int n=1;n<=9999;n++) {
+        char dest[512];
+        int length=n==1?snprintf(dest,sizeof dest,"%s/%s.rly",trash_dir,name):
+            snprintf(dest,sizeof dest,"%s/%s (%d).rly",trash_dir,name,n);
+        if(length<0 || (size_t)length>=sizeof dest) return 0;
         struct stat st;
-        if (!lstat(dest, &st)) continue;
-        return errno == ENOENT && !rename(src, dest);
+        if(!lstat(dest,&st)) continue;
+        return errno==ENOENT && !rename(src,dest);
     }
     return 0;
+}
+int trash_project(int slot) {
+    if(slot<0 || slot>=32 || !library_slots[slot][0]) return 0;
+    char src[64],name[40];
+    slot_path(src,slot);
+    snprintf(name,sizeof name,"%s - %d BPM",library_slots[slot],library_bpm[slot]);
+    for(char *p=name;*p;p++)
+        if(strchr("/\\:*?\"<>|",*p) || (unsigned char)*p<32 || *p=='.') *p='-';
+    return move_to_deleted(src,name);
+}
+int trash_selected_draft(void) {
+    char src[512],name[256];
+    if(browse_kind!=BROWSE_DRAFT || strcmp(browdir,draft_dir) ||
+       !browser_path(src,sizeof src) || entries[entry_index].dir || !ends(src,".rly")) return 0;
+    const char *entry=entries[entry_index].name;
+    int length=(int)strlen(entry)-4;
+    snprintf(name,sizeof name,"%.*s",length,entry);
+    return move_to_deleted(src,name);
 }
 static int deleted_path(char *p, int cap) {
     return browse_kind == BROWSE_DELETED && !strcmp(browdir, trash_dir) && browser_path(p, cap) &&

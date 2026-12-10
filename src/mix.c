@@ -42,19 +42,20 @@ typedef struct {
 enum { RIGHT_TRACK=TRACKS+2, UNIT_ROWS=TRACKS*2+2 };
 static unsigned stereo_active;
 static int stereo_from[TRACKS];
-static Unit *sync_units[UNIT_ROWS*RACK_SLOTS+8];
+static Unit *sync_units[UNIT_ROWS*RACK_SLOTS+2*SEND_COUNT];
 static int sync_count;
 static Filter eq[UNIT_ROWS][RACK_SLOTS][4];
 static int active_slots[UNIT_ROWS][RACK_SLOTS], num_slots[UNIT_ROWS];
-static float pre[4][2][8192], width[4], room_pole;
-static int predelay[4], pre_frames[4], pre_bus[4], pre_count, room_lengths[4], wide_bus[4], wide_count;
-static Unit units[UNIT_ROWS][RACK_SLOTS], aux_units[4][2];
-static float insert_curves[UNIT_ROWS][RACK_SLOTS][257], return_curves[4][2][257];
+static float pre[SEND_COUNT][2][8192], width[SEND_COUNT], room_pole;
+static int predelay[SEND_COUNT], pre_frames[SEND_COUNT], pre_bus[SEND_COUNT], pre_count, room_lengths[4], wide_bus[SEND_COUNT], wide_count;
+static Unit units[UNIT_ROWS][RACK_SLOTS], aux_units[SEND_COUNT][2];
+static float insert_curves[UNIT_ROWS][RACK_SLOTS][257], return_curves[SEND_COUNT][2][257];
 /* Keep the frequently read state compact. Delay storage is touched only by time effects. */
-static float insert_mem[UNIT_ROWS][RACK_SLOTS][ECHO_RING], return_mem[4][2][ECHO_RING];
-static int active_returns[4], num_returns, previous_return[4];
-static Insert return_processor[4];
-static float send_gain[TRACKS][4];
+static float insert_mem[UNIT_ROWS][RACK_SLOTS][ECHO_RING], return_mem[SEND_COUNT][2][ECHO_RING];
+static int active_returns[SEND_COUNT], num_returns, previous_return[SEND_COUNT];
+static Insert return_processor[SEND_COUNT];
+static float send_gain[TRACKS][SEND_COUNT];
+static unsigned send_routes[TRACKS];
 static float key_audio[TRACKS][MIX_FRAMES];
 static unsigned key_tracks;
 static float delays[2][RING], dark[2], flutter[1024];
@@ -98,7 +99,7 @@ void reset_mix(void) {
             memset(&u->smooth, 0, sizeof *u - offsetof(Unit, smooth));
             u->compression=insert_curves[t][i];
         }
-    for(int b=0;b<4;b++) for(int c=0;c<2;c++) {
+    for(int b=0;b<SEND_COUNT;b++) for(int c=0;c<2;c++) {
         aux_units[b][c].prev=-1;
         aux_units[b][c].mem=return_mem[b][c];
         aux_units[b][c].compression=return_curves[b][c];
@@ -370,8 +371,12 @@ void prepare_mix(void) {
             float pan = PI * .005f * a->pan;
             panl[t] = cosf(pan); panr[t] = sinf(pan);
             levels[t] = (a->mute || (solo && !a->solo)) ? 0 : a->level * .008f;
-            for (int b=0; b<4; b++)
-                send_gain[t][b] = (b<2 ? a->aux[b] : song.send_cd[t][b-2]) * .01f;
+            send_routes[t]=0;
+            for(int b=0;b<SEND_COUNT;b++) {
+                int amount=song.returns[b].type?project_send_gain(&song,t,b):0;
+                send_gain[t][b]=amount*.01f;
+                if(amount) send_routes[t]|=1u<<b;
+            }
         }
         prepare_row(t,channel);
         if(t<TRACKS) {
@@ -383,9 +388,11 @@ void prepare_mix(void) {
     pre_count=wide_count=0;
     room_pole=.42f*powf(8.f,(50-(int)song.room_damping)*.02f);
     room_pole=fminf(.99f,room_pole);
-    for(int b=0;b<4;b++) {
-        room_lengths[b]=(int)((int[]){1559,1867,2237,2593}[b]*(.5f+.01f*song.room_size));
-        if(room[b].pos>=room_lengths[b]) room[b].pos=0;
+    for(int i=0;i<4;i++) {
+        room_lengths[i]=(int)((int[]){1559,1867,2237,2593}[i]*(.5f+.01f*song.room_size));
+        if(room[i].pos>=room_lengths[i]) room[i].pos=0;
+    }
+    for(int b=0;b<SEND_COUNT;b++) {
         width[b]=song.return_width[b]*.01f;
         int changed=previous_return[b]!=song.returns[b].type;
         previous_return[b]=song.returns[b].type;
@@ -400,7 +407,7 @@ void prepare_mix(void) {
         if(width[b]!=1.f && song.returns[b].type) wide_bus[wide_count++]=b;
     }
     num_returns=0;
-    for(int b=0;b<4;b++) {
+    for(int b=0;b<SEND_COUNT;b++) {
         Insert ret=song.returns[b];
         int character=song.return_character[b],tone=song.return_tone[b];
         if(b==1 && ret.type==FXCOUNT && song.bus_time[b].space!=ROOM_SPACE) {
@@ -666,7 +673,7 @@ static void slot_block(int track,int slot,float *audio,int frames,int stride) {
 }
 
 typedef struct {
-    float left, right, verb, aux_l[4], aux_r[4];
+    float left, right, verb, aux_l[SEND_COUNT], aux_r[SEND_COUNT];
 } BusFrame;
 
 static void stereo_delay(float sl,float sr,float *left,float *right) {
@@ -770,7 +777,7 @@ static void sum_returns(BusFrame *bus, float *stereo,int frame,int tap,float *ta
     }
     verb=aux_l[1];
 
-    float ret_l[4]={0},ret_r[4]={0};
+    float ret_l[SEND_COUNT]={0},ret_r[SEND_COUNT]={0};
     if(return_processor[1].type==FXCOUNT) {
         float q[4], sum = 0;
         for (int i = 0; i < 4; i++) {
@@ -817,7 +824,11 @@ static void sum_returns(BusFrame *bus, float *stereo,int frame,int tap,float *ta
         ret_l[b]=mid+side;ret_r[b]=mid-side;
     }
     if(tap>=0) {take[2*frame]=ret_l[tap];take[2*frame+1]=ret_r[tap];}
-    for(int b=0;b<4;b++) {left+=ret_l[b];right+=ret_r[b];}
+    for(int b=0;b<2;b++) {left+=ret_l[b];right+=ret_r[b];}
+    for(int i=0;i<num_returns;i++) {
+        int b=active_returns[i];
+        if(b>=2) {left+=ret_l[b];right+=ret_r[b];}
+    }
     stereo[0]=left;
     stereo[1]=right;
     writepos++;
@@ -881,7 +892,8 @@ void mix_sources(float *lanes,float *sides,unsigned active,int stride,float *ste
             if(tap==1+t) {take[2*i]=xl;take[2*i+1]=xr;}
             bus[i].left+=xl;
             bus[i].right+=xr;
-            for(int b=0;b<4;b++) {
+            for(unsigned routes=send_routes[t];routes;routes&=routes-1) {
+                int b=__builtin_ctz(routes);
                 bus[i].aux_l[b]+=xl*send_gain[t][b];
                 bus[i].aux_r[b]+=xr*send_gain[t][b];
             }
@@ -946,7 +958,7 @@ void mix_reduction(Meter *m) {
         }
         m->rack_reduction[t][s]=g;
     }
-    for(int b=0;b<4;b++) {
+    for(int b=0;b<SEND_COUNT;b++) {
         float g=aux_units[b][0].reduction_gain;
         if(song.returns[b].type==COMP || song.returns[b].type==DEESS_DEVICE) g=fminf(g,aux_units[b][1].reduction_gain);
         m->return_reduction[b]=g;

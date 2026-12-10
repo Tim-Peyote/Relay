@@ -313,7 +313,10 @@ static void file_input(int k) {
         entry_index = bound(entry_index + (k == R ? 8 : -8), 0, nentries ? nentries - 1 : 0);
         return;
     }
-    if (browse_kind == BROWSE_DRAFT && k != A && k != B && k != Y) return;
+    if (browse_kind == BROWSE_DRAFT) {
+        if(k==X && nentries) ui.modal=DELETE_DRAFT;
+        if(k!=A && k!=B && k!=Y) return;
+    }
     if (browse_kind == BROWSE_DELETED && k != B) {
         if (k == X && nentries) { ui.purge = 1; ui.modal = DELETE_PROJECT; }
         if (k == A && nentries) {
@@ -928,6 +931,27 @@ void stage_input(int k) {
             ui.modal = FILES;
             notice(ok ? "Template deleted" : "Delete failed");
         }
+    } else if (ui.modal == DELETE_DRAFT) {
+        if(k==B) ui.modal=FILES;
+        if(k!=A) return;
+        if(cue_loading()) {notice("Deck preparation in progress");return;}
+        int prior=entry_index;
+        SDL_UnlockAudioDevice(device);
+        int ready=finish_live_draft(), ok=ready && trash_selected_draft();
+        if(ok) {
+            library_refresh();
+            if(has_drafts) browser_start(BROWSE_DRAFT,0);
+        }
+        SDL_LockAudioDevice(device);
+        if(!ok) {notice(ready?"Delete failed":"Live draft write failed - check internal storage");return;}
+        if(has_drafts) {
+            entry_index=bound(prior,0,nentries?nentries-1:0);
+            ui.modal=FILES;
+        } else {
+            ui.modal=ui.browser_return;
+            ui.homepos=bound(ui.homepos,0,home_count()-1);
+        }
+        notice("Moved to Deleted projects");
     } else if (ui.modal == DELETE_PROJECT) {
         if (k == B) ui.modal = ui.purge ? FILES : HOME;
         if (k != A) return;

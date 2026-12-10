@@ -31,6 +31,7 @@ extern int project_slots[32], project_count;
 extern int library_bpm[32], has_deleted, has_drafts;
 int available_slot(void);
 int trash_project(int slot);
+int trash_selected_draft(void);
 int restore_selected_project(void);
 int purge_selected_project(void);
 int save_template(Project *snapshot, const char *name);

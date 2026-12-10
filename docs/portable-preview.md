@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.39)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.42)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -22,7 +22,7 @@ With a clip selected in Session, press **Y** for pattern actions. Open, stop, mu
 
 ## Play the demo projects
 
-Relay lists the bundled sessions alongside personal additions in `projects/demos/`. In **Projects → Demos**, **START** opens and plays the highlighted session from its first scene. **A** opens it stopped. To cue on deck B, select it with **A** in the deck B library. Save from **Project** to keep an editable copy. Both decks use the same catalog.
+Relay lists the bundled sessions alongside personal additions in `projects/demos/`. To remove an autosaved session, open **Live drafts**, select the draft, and press **X → A**. This moves the draft to **Deleted projects** for recovery. On RG DS Plus, select the draft and tap **Delete**. In **Projects → Demos**, **START** opens and plays the highlighted session from its first scene. **A** opens it stopped. To cue on deck B, select it with **A** in the deck B library. Save from **Project** to keep an editable copy. Both decks use the same catalog.
 
 The preview includes editable arrangements of Confusion, Control, Show Me Love and The Logical Song with their sample dependencies. Control and Confusion lock the repeating riff to the drum phrase. Show Me Love uses M1 Organ 2. Its pickups can begin before a downbeat, and a delayed step keeps its programmed gate across the next step. The Logical Song pairs the JP-8000 lead with offbeat hats.
 
@@ -38,6 +38,10 @@ In **INST**, Analog, Wavetable and Vector WT have a velocity-sensitive filter en
 | The Logical Song | The reference is Scooter's *Ramp!*. The longer fan sequence carries the melody and independent synth parts; the Hit Trax excerpt supplies a second check on the opening melody. The 143-bar session follows the recorded edit at 144 BPM. The JP-8000 Super Saw plays the lead. A quieter answering voice handles overlapping phrases, with chords and offbeat bass on separate tracks. [Scooter MIDI archive](https://www.scootertechno.ru/midi.htm) · [Hit Trax excerpt](https://www.mididb.com/scooter/the-logical-song-midi/) · [GEERDES score details](https://geerdes.media/apps/midifile/ramp-the-logical-song-scooter-21453.00.html) |
 
 ## Build a drum kit and an effects rack
+
+**FX**, **Sends**, and **Master** show the active devices and a single **+ Add effect** row. Press **A** on that row to open the effect picker. Open any device and select **Remove effect** at the bottom of its controls. Each track and the master can hold 16 inserts. Sends can hold up to 12 shared stereo returns.
+
+To set send levels, select **Track sends** in the track’s FX view. On Brick Pro, press **F2** to open it. On RG DS Plus, tap **Track sends** in the lower mixer. Each configured return has one level for the selected track. Press **A** on a return to open its effect controls. **Manage returns** opens the Sends rack. Saved projects keep their existing return assignments.
 
 In **INST → Drum Kit → Kit model**, choose **User WAV** for a blank nine-pad kit. In **Drum voices**, select a pad, choose the soft or hard velocity layer and use **Assign WAV**. Set its split and choke group. Empty pads are silent. Save the finished instrument as a user preset. The dedicated Kick, Snare and Hi-hat instruments offer separate synthesis controls and a mixer strip when a single hit needs independent processing.
 
@@ -116,7 +120,7 @@ Select a clip with the D-pad. The lower display follows the clip. Touch **Live F
 
 ## Mix and edit a synth on the lower display
 
-Open Mixer and select a track. The lower display follows the channel with level, pan, four named send destinations, mute and solo. Pick a fader up at its current position. Moving to another channel releases the old gesture. The instrument envelope editor has three handles for attack, decay/sustain and release. SID Trio and Ladder Mono show the oscillator bank beside the parameter controls. [Mixer on both panels](../preview/touch-mixer.png)
+Open Mixer and select a track. The lower display follows the channel with level, pan, quick sends A–D, mute and solo. Tap **Track sends** for every configured return. Pick a fader up at its current position. Moving to another channel releases the old gesture. The instrument envelope editor has three handles for attack, decay/sustain and release. SID Trio and Ladder Mono show the oscillator bank beside the parameter controls. [Mixer on both panels](../preview/touch-mixer.png)
 
 Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Earlier projects and user sounds keep their saved drum settings. A session with a remodeled drum saves as RELAY021 and a custom preset with that voice saves as RELAYPS7. Both open in alpha 10 and later. Other sessions continue to use RELAY019 or RELAY020 according to their factory IDs.
 
@@ -141,7 +145,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.39/Relay-021-alpha39-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.42/Relay-021-alpha42-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

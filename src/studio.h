@@ -6,7 +6,7 @@ typedef struct {
     uint8_t *value;
     int max, format, index;
 } Knob;
-enum { K_LFO_RATE,K_PERCENT,K_EFFECT,K_BAND_FREQ,K_BAND_GAIN,K_Q,K_DIV,K_TRACK,K_BOOL,K_INPUT,K_FIELD,K_BAND,K_MS,K_SEND,K_TIME_MODEL,K_TIME_PRESET,K_ECHO_DIV,K_RT60,K_ECHO_CLOCK,K_ECHO_MS,K_QUARTER_DB,K_CEILING,K_LIMIT_RELEASE,K_COMP_ATTACK,K_SIDECHAIN,K_TRIM,K_POLARITY,K_ESS_FREQ,K_KEY_LEVEL,K_ESS_RANGE,K_ESS_RELEASE,K_PITCH,K_CENTS,K_WINDOW,K_SHAPE_TARGET,K_TRIGGER,K_CYCLE,K_POINT,K_KEY_HP,K_DRIVE_MODEL,K_COMP_MODEL };
+enum { K_LFO_RATE,K_PERCENT,K_EFFECT,K_BAND_FREQ,K_BAND_GAIN,K_Q,K_DIV,K_TRACK,K_BOOL,K_INPUT,K_FIELD,K_BAND,K_MS,K_SEND,K_TIME_MODEL,K_TIME_PRESET,K_ECHO_DIV,K_RT60,K_ECHO_CLOCK,K_ECHO_MS,K_QUARTER_DB,K_CEILING,K_LIMIT_RELEASE,K_COMP_ATTACK,K_SIDECHAIN,K_TRIM,K_POLARITY,K_ESS_FREQ,K_KEY_LEVEL,K_ESS_RANGE,K_ESS_RELEASE,K_PITCH,K_CENTS,K_WINDOW,K_SHAPE_TARGET,K_TRIGGER,K_CYCLE,K_POINT,K_KEY_HP,K_DRIVE_MODEL,K_COMP_MODEL,K_REMOVE_EFFECT };
 extern const int engine_order[ENGINES];
 int engine_selection(void);
 int has_native_library(int engine);
@@ -16,6 +16,8 @@ int bank_cursor(const int *ids,int count);
 FxSlot *edit_slot(void);
 const char *device_label(int type,int bus);
 int studio_rows(void);
+int studio_selected_row(void);
+int studio_row_slot(int row);
 int instrument_section(void);
 const char *studio_row(int row,char *buf,int cap);
 int studio_knobs(Knob *out);

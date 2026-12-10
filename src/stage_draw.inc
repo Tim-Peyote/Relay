@@ -184,7 +184,7 @@ static void browser_draw(void) {
     if (browse_kind == BROWSE_TEMPLATE)
         stagefoot("A  Start project     X  Delete template     B  Back", "L/R  Page");
     else if (browse_kind == BROWSE_DRAFT)
-        stagefoot(ui.library_only?"A  Open working copy     B  Back":"A  Open working copy     Y  Cue deck B     B  Back","L/R  Page");
+        stagefoot(ui.library_only?"A  Open     X  Delete     B  Back":"A  Open     X  Delete     Y  Cue     B  Back","L/R  Page");
     else if (browse_kind == BROWSE_DELETED)
         stagefoot("A  Restore     X  Delete permanently     B  Back", "L/R  Page");
     else stagefoot("A  Open     X  Internal / SD     L/R  Page     B  Parent", browse_kind == BROWSE_PROJECT ? "Y  Cue project into deck B" : browse_kind == BROWSE_SAMPLE ? "Y  GrainBrick samples" : "Select a file to load it into the instrument");
@@ -515,6 +515,10 @@ void stage_draw(const Meter *m) {
             if (i==2) txt(582,y+18,1,TEXT,"%d steps",clip->length*2);
         }
         stagefoot("A  Apply     X  Pattern length     B  Back", "Up/down  Tool     Left/right  Amount     SELECT+X  Undo");
+    } else if (ui.modal == DELETE_DRAFT) {
+        label(29,73,3,TEXT,"Move to Deleted projects?");
+        if(nentries) txt(31,211,2,TEXT,"%.*s",bound((int)strlen(entries[entry_index].name)-4,0,52),entries[entry_index].name);
+        stagefoot("A  Move     B  Cancel","");
     } else if (ui.modal == DELETE_PROJECT) {
         label(29, 73, 3, TEXT, ui.purge ? "Delete permanently?" : "Move to Deleted projects?");
         if (ui.purge) {

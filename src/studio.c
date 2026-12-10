@@ -18,9 +18,9 @@ int engine_selection(void) {
     for(int i=0;i<ENGINES;i++) if(engine_order[i]==type) return i;
     return 0;
 }
-static const char *const controls[]={"Level","Pan","Send A","Send B","Send C","Send D"};
+static const char *const controls[]={"Level","Pan","Send A","Send B","Send C","Send D","Send E","Send F","Send G","Send H","Send I","Send J","Send K","Send L"};
 const char *mix_parameter(int i) { return controls[i]; }
-uint8_t *send_amount(int t,int b) { return b<2 ? &song.track[t].aux[b] : &song.send_cd[t][b-2]; }
+uint8_t *send_amount(int t,int b) { return project_send_amount(&song,t,b); }
 static int group_for(Field f) {
     const char *s=f.label;
     if(!strcmp(s,"Key breakpoint") || strstr(s," key depth") || strstr(s," key curve") || !strcmp(s,"Key rate scaling")) return 1;
@@ -57,11 +57,52 @@ int instrument_section(void) {
     int ids[7],count=instrument_groups(ids);
     return ids[bound(ui.rack,0,count-1)];
 }
+enum { ADD_UNAVAILABLE=RACK_SLOTS+3 };
+static int rack_channel(void) {return ui.page==MASTER?TRACKS:ui.track;}
+static int rack_device(int slot) {
+    return ui.page==SENDS?song.returns[slot].type:song.rack[rack_channel()][slot].device.type;
+}
+/* Keep physical slots for saved routings and existing gaps. The editor shows
+   only the live devices, in signal order, with one add row underneath. */
+static int rack_rows(int rows[ADD_UNAVAILABLE+1]) {
+    int count=0,empty=ADD_UNAVAILABLE;
+    int capacity=ui.page==SENDS?SEND_COUNT:RACK_SLOTS;
+    for(int slot=0;slot<capacity;slot++) {
+        if(rack_device(slot)) rows[count++]=slot;
+        else if(empty==ADD_UNAVAILABLE) empty=slot;
+    }
+    if(ui.page!=SENDS && count && rows[count-1]+1<capacity) empty=rows[count-1]+1;
+    rows[count++]=empty;
+    if(ui.page==MASTER) {
+        rows[count++]=RACK_SLOTS;
+        rows[count++]=RACK_SLOTS+1;
+        rows[count++]=RACK_SLOTS+2;
+    } else if(ui.page==PROCESS) rows[count++]=RACK_SLOTS;
+    return count;
+}
 int studio_rows(void) {
-    int list[7];
-    if(ui.page==INSTRUMENT) return instrument_groups(list);
-    if(ui.page==SENDS) return 4;
-    return ui.page==MASTER?RACK_SLOTS+3:RACK_SLOTS+1;
+    int rows[ADD_UNAVAILABLE+1];
+    return ui.page==INSTRUMENT?instrument_groups(rows):rack_rows(rows);
+}
+int studio_row_slot(int row) {
+    if(ui.page==INSTRUMENT) return bound(row,0,studio_rows()-1);
+    int rows[ADD_UNAVAILABLE+1],count=rack_rows(rows);
+    return rows[bound(row,0,count-1)];
+}
+int studio_selected_row(void) {
+    if(ui.page==INSTRUMENT) return bound(ui.rack,0,studio_rows()-1);
+    int rows[ADD_UNAVAILABLE+1],count=rack_rows(rows);
+    for(int i=0;i<count;i++) if(rows[i]==ui.rack) return i;
+    for(int i=0;i<count;i++) {
+        int slot=rows[i];
+        if(slot==ADD_UNAVAILABLE || (slot<(ui.page==SENDS?SEND_COUNT:RACK_SLOTS) && !rack_device(slot))) return i;
+    }
+    return 0;
+}
+static int send_parameter(int bus) {
+    int row=0;
+    for(int b=0;b<SEND_COUNT && b<bus;b++) if(song.returns[b].type) row++;
+    return row;
 }
 FxSlot *edit_slot(void) {return &song.rack[ui.page==MASTER?TRACKS:ui.track][ui.rack];}
 TimeView current_time_fx(void) {
@@ -96,14 +137,15 @@ const char *studio_row(int r,char *buf,int cap) {
         }
         return groups[g];
     }
+    if(r==ADD_UNAVAILABLE) return "+ Add effect";
     if(ui.page==SENDS) {
         int type=song.returns[r].type;
-        const char *name=type?device_label(type,r):"+ Add effect";
-        snprintf(buf,cap,"%c   %s",'A'+r,name); return buf;
+        if(!type) return "+ Add effect";
+        snprintf(buf,cap,"%c   %s",'A'+r,device_label(type,r));return buf;
     }
     if(r<RACK_SLOTS) {
         int type=song.rack[ui.page==MASTER?TRACKS:ui.track][r].device.type;
-        snprintf(buf,cap,"%02d   %s",r+1,type?device_label(type,-1):"+ Add effect");return buf;
+        return type?device_label(type,-1):"+ Add effect";
     }
     if(ui.page==PROCESS) return "Track sends";
     return (const char *[]){"Output","Performance FX","Audio / MIDI"}[r-RACK_SLOTS];
@@ -132,8 +174,12 @@ int studio_knobs(Knob *out) {
         }
         for(int j=0;j<total;j++) if(group_for(f[j])==list[r]) out[n++]=(Knob){f[j].label,f[j].value,f[j].hi,K_FIELD,j};
         if(list[r]==3) K("Output trim",&song.output_trim[selected_patch()],96,K_TRIM);
-    } else if(ui.page==PROCESS && r==RACK_SLOTS) {
-        for(int b=0;b<4;b++) {K(device_label(song.returns[b].type,b),send_amount(ui.track,b),100,K_SEND);}
+    } else if(r==ADD_UNAVAILABLE) return 0;
+    else if(ui.page==PROCESS && r==RACK_SLOTS) {
+        for(int b=0;b<SEND_COUNT;b++) if(song.returns[b].type) {
+            out[n++]=(Knob){device_label(song.returns[b].type,b),send_amount(ui.track,b),100,K_SEND,b};
+        }
+        out[n++]=(Knob){"Manage returns",NULL,0,K_SEND,-1};
     } else if(ui.page==SENDS || r<RACK_SLOTS) {
         int aux=ui.page==SENDS;
         FxSlot *slot=aux?NULL:edit_slot();
@@ -219,6 +265,7 @@ int studio_knobs(Knob *out) {
             K("Return level",level,100,K_PERCENT);
             K("Send from track",send_amount(ui.track,r),100,K_PERCENT);
         }
+        K("Remove effect",NULL,0,K_REMOVE_EFFECT);
     } else if(r==RACK_SLOTS) {
         K("Master level",&song.master,100,K_PERCENT);
         n+=limiter_knobs(out+n,&song.output_limiter);
@@ -258,6 +305,7 @@ void knob_text(Knob k,char *buf,int cap) {
     int v=k.value?*k.value:0;
     switch(k.format) {
     case K_FIELD: {Field fs[FIELD_CAPACITY];fields(fs);value_text(buf,cap,fs[k.index]);return;}
+    case K_REMOVE_EFFECT: snprintf(buf,cap,"A");return;
     case K_EFFECT: snprintf(buf,cap,"%s",device_label(v,ui.page==SENDS?ui.rack:-1));return;
     case K_BAND: snprintf(buf,cap,"%d / 4",ui.band+1);return;
     case K_LFO_RATE: snprintf(buf,cap,"%.2f Hz",modulation_hz(k.index,v));return;
@@ -322,6 +370,7 @@ void knob_text(Knob k,char *buf,int cap) {
 }
 void studio_shortcut(int page) {
     ui.sends_from_track=0; ui.instrument_open=0; ui.engine_cursor=ui.preset=-1; ui.page=page; ui.field=ui.rack=ui.param=ui.panel=ui.editing=0; ui.modal=NONE; ui.patch_focus=0;
+    if(page==PROCESS || page==MASTER || page==SENDS) ui.rack=studio_row_slot(0);
 }
 void session_clip_switch(int mask) {
     if(!song.clip[ui.scene][ui.track].length) {notice("Choose a recorded clip");return;}
@@ -555,12 +604,53 @@ static void browse_instrument(int k) {
         notice(preset_name(ids[row]));
     }
 }
+static void swap_fx_slots(int channel,int slot,int next) {
+    FxSlot *rack=song.rack[channel];
+    uint8_t *models_row=song.rack_model[channel];
+    uint8_t mode=models_row[next];models_row[next]=models_row[slot];models_row[slot]=mode;
+    surface_replace_slot(&rack[slot]);surface_replace_slot(&rack[next]);
+    FxSlot tmp=rack[slot];rack[slot]=rack[next];rack[next]=tmp;
+    TimeModel *models=song.rack_time[channel];
+    TimeModel saved=models[slot];models[slot]=models[next];models[next]=saved;
+    Dynamics *dynamics=song.rack_dynamics[channel];
+    Dynamics moved=dynamics[slot];dynamics[slot]=dynamics[next];dynamics[next]=moved;
+    Utility *utilities=song.rack_utility[channel];
+    Utility util=utilities[slot];utilities[slot]=utilities[next];utilities[next]=util;
+    CreativeFx *fx=song.rack_creative[channel];
+    CreativeFx tmp_fx=fx[slot];fx[slot]=fx[next];fx[next]=tmp_fx;
+}
+/* Older racks can have holes. Reclaim them only when appending has reached
+   the end of storage, and keep the remaining devices in signal order. */
+static int append_fx_slot(int channel,int empty) {
+    FxSlot *rack=song.rack[channel];
+    for(int i=empty+1;i<RACK_SLOTS;i++) if(rack[i].device.type) {
+        swap_fx_slots(channel,empty,i);
+        empty++;
+        while(empty<RACK_SLOTS && rack[empty].device.type) empty++;
+    }
+    return empty;
+}
+static void remove_effect(void) {
+    if(ui.page==SENDS) {
+        song.returns[ui.rack].type=BYPASS;
+        for(int track=0;track<TRACKS;track++) *send_amount(track,ui.rack)=0;
+    } else {
+        FxSlot *slot=edit_slot();
+        surface_replace_slot(slot);
+        slot->device.type=BYPASS;
+    }
+    ui.rack=studio_row_slot(studio_selected_row());
+    ui.panel=ui.param=0;ui.dirty=1;
+}
 void studio_input(int k) {
     Track *track=&song.track[ui.track];
     int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
     if(ui.page==MIXER) {
         if(dx) ui.track=bound(ui.track+dx,0,TRACKS-1);
-        if(k==A) ui.mix_lane=(ui.mix_lane+1)%6;
+        if(k==A) {
+            do {ui.mix_lane=(ui.mix_lane+1)%(SEND_COUNT+2);}
+            while(ui.mix_lane>=2 && !song.returns[ui.mix_lane-2].type);
+        }
         if(dy) {
             uint8_t *v=ui.mix_lane==0?&track->level:ui.mix_lane==1?&track->pan:send_amount(ui.track,ui.mix_lane-2);
             *v=bound(*v-dy,0,100); ui.dirty=1;
@@ -578,7 +668,7 @@ void studio_input(int k) {
            open_instrument_library(engine,1,engine==last_program_engine)) return;
         ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);return;
     }
-    int rows=studio_rows(); ui.rack=bound(ui.rack,0,rows-1);
+    int rows=studio_rows();
     if(ui.panel==3 || ui.panel==4) {
         TimeView t=current_time_fx();
         int presets=ui.panel==3;
@@ -593,17 +683,32 @@ void studio_input(int k) {
         return;
     }
     if(ui.panel==2) {
-        Knob params[64];studio_knobs(params);
-        if(dy || dx) ui.device_choice=bound(ui.device_choice+dy+dx*6,0,params[0].max);
+        Knob params[64];
+        int count=studio_knobs(params);
+        if(!count || !params[0].value) {ui.panel=0;return;}
+        int adding=!*params[0].value;
+        if(dy || dx) ui.device_choice=bound(ui.device_choice+dy+dx*6,adding,params[0].max);
         if(k==A) {
-            if((ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS) surface_replace_slot(edit_slot());
-            *params[0].value=picker_device(ui.device_choice,ui.page==SENDS?ui.rack:-1);ui.dirty=1;ui.panel=1;ui.param=0;}
-        if(k==B) ui.panel=1;
+            int bus=ui.page==SENDS?ui.rack:-1;
+            int type=picker_device(ui.device_choice,bus);
+            if(!type) {remove_effect();return;}
+            if(bus<0 && ui.rack<RACK_SLOTS) {
+                if(adding && type) {
+                    ui.rack=append_fx_slot(rack_channel(),ui.rack);
+                    params[0].value=&edit_slot()->device.type;
+                }
+                surface_replace_slot(edit_slot());
+            }
+            *params[0].value=type;ui.dirty=1;ui.panel=1;ui.param=0;
+        }
+        if(k==B) ui.panel=adding?0:1;
         return;
     }
     if(k==B) {
         if(ui.page==SENDS && ui.sends_from_track && ui.panel<=1) {
-            int bus=ui.rack;studio_shortcut(PROCESS);ui.rack=RACK_SLOTS;ui.panel=1;ui.param=bus;return;
+            int bus=ui.rack;
+            studio_shortcut(PROCESS);ui.rack=RACK_SLOTS;ui.panel=1;ui.param=send_parameter(bus);
+            return;
         }
         if(ui.panel) ui.panel=0;
         else if(instrument) {
@@ -641,25 +746,25 @@ void studio_input(int k) {
     if(k==Y && ui.panel && (ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS) {
         FxSlot *rack=song.rack[ui.page==MASTER?TRACKS:ui.track];
         int next=(ui.rack+1)%RACK_SLOTS;
-        uint8_t *models_row=song.rack_model[ui.page==MASTER?TRACKS:ui.track];
-        uint8_t mode=models_row[next];models_row[next]=models_row[ui.rack];models_row[ui.rack]=mode;
-        surface_replace_slot(&rack[ui.rack]);surface_replace_slot(&rack[next]);
-        FxSlot tmp=rack[ui.rack];rack[ui.rack]=rack[next];rack[next]=tmp;
-        TimeModel *models=song.rack_time[ui.page==MASTER?TRACKS:ui.track];
-        TimeModel saved=models[ui.rack];models[ui.rack]=models[next];models[next]=saved;
-        Dynamics *dynamics=song.rack_dynamics[ui.page==MASTER?TRACKS:ui.track];
-        Dynamics moved=dynamics[ui.rack];dynamics[ui.rack]=dynamics[next];dynamics[next]=moved;
-        Utility *utilities=song.rack_utility[ui.page==MASTER?TRACKS:ui.track];
-        Utility util=utilities[ui.rack];utilities[ui.rack]=utilities[next];utilities[next]=util;
-        CreativeFx *fx=song.rack_creative[ui.page==MASTER?TRACKS:ui.track];
-        CreativeFx tmp_fx=fx[ui.rack];fx[ui.rack]=fx[next];fx[next]=tmp_fx;
+        while(next!=ui.rack && !rack[next].device.type) next=(next+1)%RACK_SLOTS;
+        if(next==ui.rack) return;
+        swap_fx_slots(rack_channel(),ui.rack,next);
         ui.rack=next;ui.dirty=1;notice("Moved to next slot");return;
     }
-    if((k==X || k==Y) && (ui.page==SENDS || ui.page==PROCESS)) {ui.track=bound(ui.track+(k==X?-1:1),0,TRACKS-1);return;}
+    if((k==X || k==Y) && (ui.page==SENDS || ui.page==PROCESS)) {
+        ui.track=bound(ui.track+(k==X?-1:1),0,TRACKS-1);
+        ui.rack=studio_row_slot(studio_selected_row());
+        return;
+    }
     if(!ui.panel) {
-        if(dy) {ui.rack=bound(ui.rack+dy,0,rows-1);ui.param=0;}
+        if(dy) {ui.rack=studio_row_slot(bound(studio_selected_row()+dy,0,rows-1));ui.param=0;}
         if(k==A || k==RIGHT) {
             if(ui.page==MASTER && ui.rack==RACK_SLOTS+1) {ui.modal=PERFORM;ui.fx_tab=ui.xy=0;return;}
+            if(!instrument && ui.rack==ADD_UNAVAILABLE) {notice(ui.page==SENDS?"Return capacity reached":"Insert capacity reached");return;}
+            int capacity=ui.page==SENDS?SEND_COUNT:RACK_SLOTS;
+            if(!instrument && ui.rack<capacity && !rack_device(ui.rack)) {
+                ui.panel=2;ui.param=0;ui.device_choice=1;return;
+            }
             ui.panel=1;ui.param=0;
             if(instrument && !ui.rack) {
                 int engine=song.patch[selected_patch()].type;
@@ -680,10 +785,18 @@ void studio_input(int k) {
         inspector_action(k);
         return;
     }
+    if(knob.format==K_REMOVE_EFFECT) {
+        if(k==A) remove_effect();
+        return;
+    }
     if(knob.format==K_SEND) {
-        int b=ui.param;
-        if(k==A) {studio_shortcut(SENDS);ui.sends_from_track=1;ui.rack=b;ui.panel=song.returns[b].type?1:2;ui.device_choice=song.returns[b].type;return;}
-        if(!song.returns[b].type) {notice("Press A to choose a return effect");return;}
+        int b=knob.index;
+        if(k==A) {
+            studio_shortcut(SENDS);ui.sends_from_track=1;
+            if(b>=0) {ui.rack=b;ui.panel=1;}
+            return;
+        }
+        if(b<0) return;
     }
     if(knob.format==K_POINT) {ui.curve_point=bound(ui.curve_point+dx,0,7);return;}
     if(knob.format==K_BAND) {ui.band=bound(ui.band+dx,0,3);return;}

@@ -80,6 +80,8 @@ static void draw_surface(const Meter *m,int h,int page) {
         box(l.mute,song.track[ui.track].mute?CORAL:PANEL);box(l.solo,song.track[ui.track].solo?LIME:PANEL);
         label(l.mute.x+20,l.mute.y+20,2,song.track[ui.track].mute?INK:TEXT,"Mute");
         label(l.solo.x+20,l.solo.y+20,2,song.track[ui.track].solo?INK:TEXT,"Solo");
+        box(l.all_sends,PANEL);
+        label(l.all_sends.x+20,l.all_sends.y+20,2,TEXT,"Track sends");
         return;
     }
     if(page==SURFACE_ENVELOPE){
@@ -138,7 +140,10 @@ static void draw_surface(const Meter *m,int h,int page) {
                 if(engine==CHIP || ladder_model(engine))oscillator_strip(&song,id,405,ui.osc);
             }
             int raw,low,high;
-            if(studio_slider(&raw,&low,&high,0,0)) control_slider(l.slider,raw-low,high-low,CORAL);
+            if(k[i].format==K_REMOVE_EFFECT) {
+                box(l.slider,CELL);
+                label(l.slider.x+24,l.slider.y+16,2,CORAL,"Remove effect");
+            } else if(studio_slider(&raw,&low,&high,0,0)) control_slider(l.slider,raw-low,high-low,CORAL);
             else label(48,l.slider.y,2,MUTED,"Use the main editor");
         }
         if(!joined_panels && ren!=lower_renderer) {
