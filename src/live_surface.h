@@ -1,14 +1,22 @@
 #pragma once
 #include "interface.h"
 
-enum { SURFACE_IDLE, SURFACE_LIVE, SURFACE_EQ, SURFACE_PARAMETER, SURFACE_ROLL, SURFACE_MIXER, SURFACE_ENVELOPE, SURFACE_CONTEXT };
-enum { PAD_FIRST = 1, PAD_LAST = 6, LIVE_XY, LIVE_FADER, LIVE_MODE, EQ_GRAPH, EQ_Q, PARAM_SLIDER, PARAM_PREV, PARAM_NEXT, EQ_PIN, SHOW_NOTES, MIX_LEVEL, MIX_PAN, MIX_SEND_A, MIX_SEND_B, MIX_SEND_C, MIX_SEND_D, MIX_MUTE, MIX_SOLO, MIX_ALL_SENDS, MIX_RESET, ENV_HANDLE };
+enum { SURFACE_IDLE, SURFACE_LIVE, SURFACE_EQ, SURFACE_PARAMETER, SURFACE_ROLL, SURFACE_MIXER, SURFACE_ENVELOPE, SURFACE_DX_ENV, SURFACE_DRIVE, SURFACE_CURVE, SURFACE_CONTEXT };
+enum { PAD_FIRST = 1, PAD_LAST = 6, LIVE_XY, LIVE_FADER, LIVE_MODE, EQ_GRAPH, EQ_Q, PARAM_SLIDER, PARAM_PREV, PARAM_NEXT, EQ_PIN, SHOW_NOTES, MIX_LEVEL, MIX_PAN, MIX_SEND_A, MIX_SEND_B, MIX_SEND_C, MIX_SEND_D, MIX_MUTE, MIX_SOLO, MIX_ALL_SENDS, MIX_RESET, ENV_HANDLE, FX_GRAPH, FX_AMOUNT, OPEN_BANKS };
 typedef struct {
     SDL_Rect pads[6], xy, fader, mode, graph, slider, prev, next, strips[6], mute, solo, reset_mix, all_sends, envelope;
 } SurfaceLayout;
 
 SurfaceLayout surface_layout(int height);
 int surface_page(void);
+typedef struct {
+    Insert *device;
+    uint8_t *model,*bias;
+    CreativeFx *curve;
+} SurfaceFx;
+SurfaceFx surface_fx(void);
+uint8_t *surface_dx_envelope(void);
+void dx_points(SDL_Rect r,const uint8_t *eg,SDL_Point points[5]);
 void envelope_points(SDL_Rect box,const Patch *patch,SDL_Point points[5]);
 int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
                   int x, int y, const SurfaceLayout *layout, int page);

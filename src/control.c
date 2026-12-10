@@ -530,6 +530,9 @@ int fields(Field *fs) {
         F("Bars", &song.bars[ui.order], 1, 16, NUM);
         F("Duplicate position", NULL, 0, 0, ACT);
         F("Remove position", NULL, 0, 0, ACT);
+        F("Insert live scene", NULL, 0, 0, ACT);
+        F("Move earlier", NULL, 0, 0, ACT);
+        F("Move later", NULL, 0, 0, ACT);
     } else if (ui.page == PROJECT) {
         F("Tempo", &song.bpm, 40, 240, NUM);
         F("Swing", &song.swing, 0, 65, PERCENT);
@@ -1136,18 +1139,26 @@ void inspector_action(int k) {
         }
         if (ui.page == CHAIN) {
             int n = song.order_length, i = ui.order;
-            if (ui.field == 4) {
+            if (ui.field == CHAIN_DUPLICATE || ui.field == CHAIN_INSERT) {
                 if (n == 32) { notice("Chain is full"); return; }
                 memmove(song.order+i+1, song.order+i, n-i);
                 memmove(song.bars+i+1, song.bars+i, n-i);
                 song.order_length++; ui.order++;
+                if(ui.field==CHAIN_INSERT) {song.order[ui.order]=ui.scene;song.bars[ui.order]=1;}
                 chain_splice(ui.order, 1);
-            } else {
+            } else if(ui.field==CHAIN_REMOVE) {
                 if (n == 1) { notice("Keep one chain position"); return; }
                 memmove(song.order+i, song.order+i+1, n-i-1);
                 memmove(song.bars+i, song.bars+i+1, n-i-1);
                 song.order_length--; ui.order = bound(i,0,n-2);
                 chain_splice(i, -1);
+            } else {
+                int next=i+(ui.field==CHAIN_EARLIER?-1:1);
+                if(next<0 || next>=n) return;
+                int scene=song.order[i], bars=song.bars[i];
+                song.order[i]=song.order[next];song.bars[i]=song.bars[next];
+                song.order[next]=scene;song.bars[next]=bars;ui.order=next;
+                chain_swap(i,next);
             }
             changed();
             return;
@@ -1262,6 +1273,8 @@ void inspector_action(int k) {
     } else if (v.value) {
         int next = bound(*v.value + d, v.lo, v.hi);
         if (next == *v.value) return;
+        if(ui.page==CHAIN && ui.field==CHAIN_BARS) chain_resize(ui.order,next-*v.value);
+        if(ui.page==CHAIN && ui.field==CHAIN_LENGTH && next<*v.value) chain_splice(next,-1);
         *v.value = next;
         ui.order = bound(ui.order, 0, song.order_length - 1);
         changed();
@@ -1378,7 +1391,7 @@ void input(int k) {
         ui.modal = HELP;
         return;
     }
-    if(k==MENU && ui.page==INSTRUMENT && (ui.instrument_open!=PICK_ENGINE || has_native_library(engine_order[engine_selection()]))) {
+    if(k==MENU && ui.page==INSTRUMENT && ui.instrument_open!=PICK_ENGINE) {
         studio_input(k);return;
     }
     if (k == MENU) {

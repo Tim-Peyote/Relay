@@ -67,9 +67,7 @@ static int delay_age;
 static float duckenv, diffmem[2][1024];
 static int delayframes, solo, bus_on;
 static float panl[TRACKS], panr[TRACKS], levels[TRACKS], gain[TRACKS], mastergain = 1;
-static float shaper(float x) {
-    return x / (1.f + fabsf(x));
-}
+#include "drive_curve.h"
 static float pole(int x) {
     return 1 - expf(-2 * PI * (35 * powf(450.f, x * .01f)) / SR);
 }
@@ -120,7 +118,7 @@ void reset_mix(void) {
     memset(diffmem, 0, sizeof diffmem);
     for (int i = 0; i <= 100; i++) {
         cutoff[i] = pole(i);
-        drive[i] = 1 + i * .14f;
+        drive[i] = drive_gain(i);
     }
     for (int i = 0; i < 1024; i++)
         flutter[i] = sinf(2 * PI * i / 1024);
@@ -218,17 +216,6 @@ static float echo_tap(const Unit *u,int delay) {
     if(u->count<(unsigned)delay) return 0;
     int pos=(int)u->head-delay;
     return u->mem[pos<0?pos+ECHO_RING:pos];
-}
-static float drive_curve(float x,int circuit) {
-    if(circuit==1) { /* anti-parallel diodes with unequal forward drops */
-        float limit=x<0?.55f:.82f;
-        return fminf(limit,fmaxf(-limit,x));
-    }
-    if(circuit==2) {
-        float first=shaper(x+.24f)-.19354839f;
-        return shaper(3.2f*first);
-    }
-    return shaper(x);
 }
 static float echo_sample(Unit *u,float x) {
     int d=u->lag;

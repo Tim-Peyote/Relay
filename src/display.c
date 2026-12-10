@@ -1,3 +1,4 @@
+#include "drive_curve.h"
 #include "native_instruments.h"
 #include "settings.h"
 #include "touch_roll.h"
@@ -394,7 +395,7 @@ static void header(const Meter *m,const char *title) {
     txt(795, 10, 2, TEXT, "%03llu.%d", (unsigned long long)(beat / 16 + 1), (int)(beat % 16) / 4 + 1);
     for (int i = 0; i < 4; i++)
         rect(908 + i * 19, 22, 13, 6, m->running && i == (int)(beat % 16) / 4 ? CORAL : LINE);
-    label(25, 62, 3, TEXT, title ? title : ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE ? engines[song.patch[selected_patch()].type] : ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET ? "Presets" : pages[ui.page]);
+    label(25, 62, 3, TEXT, title ? title : ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE ? engines[song.patch[selected_patch()].type] : ui.page==INSTRUMENT && ui.instrument_open==PICK_BANK ? "Banks" : ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET ? "Presets" : pages[ui.page]);
     const char *shortnames[] = {"LIVE","INST","FX","SEQ","MIX","SEND","MSTR","FILE","SET"};
     int active=ui.modal==APP_SETTINGS?PREFERENCES:ui.page;
     for (int i = 0; i < PAGES; i++) {
@@ -751,15 +752,19 @@ static void inspector(const Meter *m) {
         label(x, 451, 2, TEXT, "Stereo room");
         bar(x, 515, 262, song.room * .01f, LIME);
     } else if (ui.page == CHAIN) {
-        txt(x, 169, 0, MUTED, "POSITION %02d / %02d", ui.order + 1, song.order_length);
-        int start = visible(ui.order, song.order_length, 8);
-        for (int i = start; i < start + 8 && i < song.order_length; i++) {
-            int y = 222 + (i - start) * 44;
-            txt(x, y, 1,
-                i == ui.order       ? CORAL
-                : i == m->order_pos ? LIME
-                                    : MUTED,
-                "%02d   S%02d   %2d bar", i + 1, song.order[i] + 1, song.bars[i]);
+        int total=0,bar=1,start=visible(ui.order,song.order_length,8);
+        for(int i=0;i<song.order_length;i++) total+=song.bars[i];
+        txt(x,169,0,MUTED,"%02d / %02d    ·    %d %s",ui.order+1,song.order_length,total,tr("Bars"));
+        for(int i=0;i<song.order_length;i++) {
+            int scene=song.order[i],end=bar+song.bars[i]-1;
+            if(i>=start && i<start+8) {
+                int y=213+(i-start)*53;
+                if(i==ui.order) rect(x-9,y,280,48,CELL);
+                if(m->running && song.arrange && i==m->order_pos) rect(x-8,y,4,48,LIME);
+                txt(x,y,1,i==ui.order?CORAL:TEXT,"%02d   S%02d  %s",i+1,scene+1,song.scene_name[scene]);
+                txt(x+4,y+27,0,MUTED,"%s  %d–%d",tr("Bars"),bar,end);
+            }
+            bar=end+1;
         }
     } else {
         label(x, 168, 0, MUTED, "PROJECT STORAGE");
@@ -870,9 +875,9 @@ void draw(const Meter *m) {
         label(27,704,1,MUTED,"Clip editor below     B  Session");
         flush();if(!joined_panels) SDL_RenderPresent(ren);return;
     }
-    if(companion_active() && ((surface_page()==SURFACE_EQ && (ui.page==PROCESS || ui.page==MASTER) && ui.panel==1) || (ui.modal==PERFORM && !ui.fx_tab))) {
+    if(companion_active() && ui.modal==PERFORM && !ui.fx_tab) {
         header(m,"Mix overview");mixer_console(m);
-        label(27,704,1,MUTED,ui.modal==PERFORM?"Master FX below     L/R  Decks     B  Session":"EQ below     D-pad  Select / adjust     B  Rack");
+        label(27,704,1,MUTED,"Master FX below     L/R  Decks     B  Session");
         flush();if(!joined_panels) SDL_RenderPresent(ren);return;
     }
     if (ui.modal >= HOME) {
@@ -896,13 +901,12 @@ void draw(const Meter *m) {
                                             : "X/Y  Track     Up/down  Parameter     Left/right  Adjust";
     if(ui.page==INSTRUMENT) {
         if(ui.instrument_open==PICK_ENGINE)
-            hint=engine_order[engine_selection()]==song.patch[selected_patch()].type?
-                "Up/down  Engine   A  Presets   X  Listen   Y  Edit assigned   B  Back":
-                "Up/down  Engine    A  Presets    X  Listen    B  Back";
+            hint="Up/down  Engine    A  Open instrument    X  Listen    B  Back";
+        else if(ui.instrument_open==PICK_BANK) hint="Up/down  Bank    A  Open    X  Play    B  Back";
         else if(ui.instrument_open==PICK_PRESET) hint=engine_order[engine_selection()]==song.patch[selected_patch()].type?
             "Left/right  Bank   X  Listen   A  Load   Y  Save as   B  Back":
             "Left/right  Bank    X  Listen    A  Load    B  Back";
-        else if(!ui.panel) hint="Up/down  Section    A  Open    X  Play    Y  Presets    B  Bank";
+        else if(!ui.panel) hint="Up/down  Section    A  Open    X  Play    Y  Banks    B  Engines";
         else if(!ui.rack) hint="Up/down  Preset     A  Load + play     B  Sections";
         else hint="Up/down  Parameter     Left/right  Adjust     X  Play     B  Sections";
     }

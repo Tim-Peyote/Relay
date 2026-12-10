@@ -333,11 +333,16 @@ static int studio_checks(void) {
     for(int pos=0;pos<ENGINES;pos++) {
         studio_shortcut(INSTRUMENT);ui.engine_cursor=pos;
         int id=selected_patch(), engine=engine_order[pos], ids[128], count=engine_presets(engine,ids);
-        int preset_key=has_native_library(engine)?MENU:A;
-        a=song;ui.dirty=0;input(preset_key);
-        input(DOWN);input(X);input(B);
+        a=song;ui.dirty=0;input(X);
         PROVE(ui.instrument_open==PICK_ENGINE && !ui.dirty && !memcmp(&a,&song,sizeof a));
-        input(preset_key);
+        input(A);PROVE(ui.instrument_open==EDIT_ENGINE && ui.rack>0 && song.patch[id].type==engine);
+        a=song;ui.dirty=0;input(B);input(A);
+        PROVE(ui.instrument_open==EDIT_ENGINE && !ui.dirty && !memcmp(&a,&song,sizeof a));
+        input(Y);PROVE(ui.instrument_open==PICK_BANK);
+        if(has_native_library(engine)) input(DOWN);
+        input(A);input(DOWN);input(X);input(B);input(B);
+        PROVE(ui.instrument_open==EDIT_ENGINE && !ui.dirty && !memcmp(&a,&song,sizeof a));
+        input(Y);if(has_native_library(engine)) input(DOWN);input(A);
         PROVE(ui.instrument_open==PICK_PRESET && count>=(engine>=PCM_KEYS?2:18));
         int total_types=0,total_sounds=0,expected_types=0;int filtered[128],roles[ROLE_COUNT]={0};
         for(int i=0;i<count;i++) roles[preset_role(ids[i])]=1;
@@ -359,31 +364,28 @@ static int studio_checks(void) {
         for(int i=0;i<count;i++) {
             ui.preset=i;input(A);
             PROVE(ui.instrument_open==EDIT_ENGINE && song.patch[id].type==engine && patch_preset(&song,id)==ids[i]);
-            input(Y);PROVE(ui.instrument_open==PICK_PRESET);
+            input(Y);if(has_native_library(engine)) input(DOWN);input(A);PROVE(ui.instrument_open==PICK_PRESET);
         }
-        input(B);PROVE(ui.instrument_open==EDIT_ENGINE);input(B);
-        if(ui.instrument_open==PICK_PRESET) input(B);
+        input(B);PROVE(ui.instrument_open==PICK_BANK);input(B);PROVE(ui.instrument_open==EDIT_ENGINE);input(B);
         PROVE(ui.instrument_open==PICK_ENGINE);
     }
     /* Walk from an unrelated sound into the bundled Roland library, then
        through cancellation, real file selection and a project round-trip. */
     studio_shortcut(INSTRUMENT);
     for(int pos=0;pos<ENGINES;pos++) if(engine_order[pos]==JP8000) ui.engine_cursor=pos;
-    int old_type=song.patch[selected_patch()].type;
-    input(A);PROVE(ui.modal==FILES && browse_sd==3 && nentries==3);
+    input(A);input(Y);input(A);PROVE(ui.modal==FILES && browse_sd==3 && nentries==3);
     input(A);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank.count==128);
-    input(B);input(B);PROVE(ui.modal==NONE && song.patch[selected_patch()].type==old_type);
-    PROVE(ui.instrument_open==PICK_ENGINE);input(A);input(A);input(DOWN);input(A);
+    input(B);input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_BANK);
+    input(A);input(A);input(DOWN);input(A);
     int native_id=selected_patch();
     PROVE(ui.modal==NONE && song.patch[native_id].type==JP8000 && !strcmp(song.sound[native_id].osc[0].native.name,native_patch_name(&song,native_id)));
     PROVE(write_file("native-check.rly",&song) && read_file("native-check.rly",&a));
     PROVE(!memcmp(&a.sound[native_id],&song.sound[native_id],sizeof(Sound)));unlink("native-check.rly");
-    input(Y);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank_row==1);
-    input(B);input(B);PROVE(ui.modal==NONE && ui.instrument_open==EDIT_ENGINE);
-    input(B);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank_row==1);
-    input(B);PROVE(ui.modal==FILES);input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_ENGINE);
+    input(Y);input(A);PROVE(ui.modal==BANK_PROGRAMS && instrument_bank_row==1);
+    input(B);PROVE(ui.modal==FILES);input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_BANK);
+    input(B);PROVE(ui.instrument_open==EDIT_ENGINE);input(B);PROVE(ui.instrument_open==PICK_ENGINE);
     for(int pos=0;pos<ENGINES;pos++) if(engine_order[pos]==BASS303) ui.engine_cursor=pos;
-    input(A);PROVE(ui.modal==FILES && nentries==3);
+    input(A);input(Y);input(A);PROVE(ui.modal==FILES && nentries==3);
     int panel_count=0;
     for(int bank=0;bank<nentries;bank++) {
         entry_index=bank;input(A);PROVE(ui.modal==BANK_PROGRAMS);
@@ -397,17 +399,17 @@ static int studio_checks(void) {
         panel_count+=instrument_bank.count;
         input(B);PROVE(ui.modal==FILES && entry_index==bank);
     }
-    PROVE(panel_count==28);input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_ENGINE);
+    PROVE(panel_count==28);input(B);input(B);input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_ENGINE);
     if(access("banks/M1/M1 Factory Preload.syx",R_OK)==0) {
         for(int pos=0;pos<ENGINES;pos++) if(engine_order[pos]==PCM_KEYS) ui.engine_cursor=pos;
-        input(A);
+        input(A);input(Y);input(A);
         if(ui.modal==BANK_PROGRAMS) {
             PROVE(ui.single_bank && instrument_bank.count>0);
-            input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_ENGINE);
+            input(B);PROVE(ui.modal==NONE && ui.instrument_open==PICK_BANK);
         } else {PROVE(ui.modal==FILES && nentries>1);input(B);}
     }
     puts("PASS instrument bank navigation and all 28 TB-303 panel settings.");
-    studio_shortcut(INSTRUMENT);ui.engine_cursor=6;input(A);ui.preset=17;input(A);
+    studio_shortcut(INSTRUMENT);ui.engine_cursor=6;input(A);input(Y);input(A);ui.preset=17;input(A);
     int sound_id=selected_patch();
     song.sound[sound_id].osc[0].frames=1;
     song.sound[sound_id].osc[0].pcm[0][12][1]=46;
@@ -421,7 +423,7 @@ static int studio_checks(void) {
     input(X);PROVE(!song.sound[sound_id].osc[0].frames && !song.modulation[sound_id].amplitude);
     input(A);PROVE(song.sound[sound_id].osc[0].frames==1 && song.sound[sound_id].osc[0].pcm[0][12][1]==46 &&
         song.modulation[sound_id].amplitude==34);
-    song.modulation[sound_id].cutoff=37;input(Y);input(Y);input(START);input(A);
+    song.modulation[sound_id].cutoff=37;input(Y);input(A);input(Y);input(START);input(A);
     PROVE(ui.modal==NONE && user_count()==1 && user_model()->modulation[0].cutoff==37);
     input(MENU);input(B);PROVE(user_count()==1);input(MENU);input(A);PROVE(!user_count());
     PROVE(song.sound[sound_id].osc[0].frames==1);
@@ -441,7 +443,7 @@ static int studio_checks(void) {
           (b.preset_ref[2]&128));
     unlink("factory-id.rly");
     puts("PASS user preset save, indexed load, audible preview path, overwrite, cancel, delete and embedded wavetable.");
-    studio_shortcut(INSTRUMENT);ui.engine_cursor=1;input(A);input(A);
+    studio_shortcut(INSTRUMENT);ui.engine_cursor=1;input(A);
     PROVE(song.patch[selected_patch()].type==LADDER && song.mono[selected_patch()]);
     PROVE(save_slot(0,&song) && read_slot(0,&b) && !memcmp(&b,&song,sizeof b));
     unlink("projects/session-01.rly");
@@ -456,7 +458,7 @@ static int studio_checks(void) {
     session_clip_switch(2);session_clip_switch(1);run_frames(48000);meters(&m);
     PROVE(m.channels[1].level>.01 && m.channels[0].level<.005 && m.active[0]==0);
     studio_shortcut(INSTRUMENT);ui.engine_cursor=4;ui.dirty=0;
-    input(A);input(DOWN);input(X);run_frames(512);input(B);meters(&m);
+    input(DOWN);input(X);run_frames(512);input(B);meters(&m);
     PROVE(!ui.dirty && m.running && m.active[0]==0 && song.patch[0].type==ANALOG);
     blank(&a);a.bpm=120;a.arrange=1;a.order_length=2;
     for(int t=0;t<2;t++) {
@@ -600,6 +602,20 @@ static int micro_checks(void) {
     Meter chain; meters(&chain); PROVE(chain.order_pos==1);
     ui.order=0; ui.field=4; input(A); meters(&chain); PROVE(chain.order_pos==2);
     ui.order=0; ui.field=5; input(A); meters(&chain); PROVE(chain.order_pos==1);
+    int keep_bars=song.bars[1];ui.order=1;ui.field=CHAIN_EARLIER;input(A);meters(&chain);
+    PROVE(chain.order_pos==0 && ui.order==0 && song.order[0]==1 && song.bars[0]==keep_bars);
+    ui.field=CHAIN_LATER;input(A);meters(&chain);PROVE(chain.order_pos==1 && song.order[1]==1);
+    ui.scene=5;ui.field=CHAIN_INSERT;input(A);meters(&chain);
+    PROVE(chain.order_pos==1 && ui.order==2 && song.order[2]==5 && song.bars[2]==1);
+    ui.field=CHAIN_BARS;input(RIGHT);PROVE(song.bars[2]==2);
+    ui.field=CHAIN_LATER;ui.dirty=0;input(A);PROVE(!ui.dirty && ui.order==2);
+    PROVE(write_file("sequence-check.rly",&song) && read_file("sequence-check.rly",&b) &&
+        !memcmp(b.order,song.order,sizeof b.order) && !memcmp(b.bars,song.bars,sizeof b.bars));
+    unlink("sequence-check.rly");
+    ui.field=CHAIN_LENGTH;input(LEFT);input(LEFT);meters(&chain);
+    PROVE(song.order_length==1 && ui.order==0 && chain.order_pos==0);
+    run_frames(96000);meters(&chain);PROVE(chain.order_pos==0);
+    puts("PASS sequence positions, scene insertion, bar counts, live reordering and project recall.");
     new_session(&a,-1);
     clip = &song.clip[0][0]; clip->length = 8;
     clip->steps[0] = (Step){60,96,80,100,2,0}; song.chord[0][0][0][0]=67;
@@ -1044,7 +1060,7 @@ static int sampler_project_recall(int sample) {
     new_session(&a,-1);
     studio_shortcut(INSTRUMENT);
     for(int i=0;i<ENGINES;i++) if(engine_order[i]==SAMPLE) ui.engine_cursor=i;
-    input(A);input(A);
+    input(A);
     int patch=selected_patch();
     PROVE(ui.instrument_open==EDIT_ENGINE && song.patch[patch].type==SAMPLE);
     snprintf(song.patch[patch].sample,sizeof song.patch[patch].sample,"%s",samples[sample].name);

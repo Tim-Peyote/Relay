@@ -2,6 +2,7 @@
 #include "live_surface.h"
 #include "studio.h"
 #include <stdlib.h>
+#include <string.h>
 
 SurfaceLayout surface_layout(int h) {
     SurfaceLayout l = {0};
@@ -36,14 +37,49 @@ void surface_unpin(void) { surface_cancel();pinned_project=NULL; }
 void surface_replace_slot(FxSlot *slot) {
     if(pinned_project && slot==&pinned_project->rack[pinned_eq.channel][pinned_eq.slot]) surface_unpin();
 }
+SurfaceFx surface_fx(void) {
+    if(ui.page==SENDS) return (SurfaceFx){&song.returns[ui.rack],&song.bus_model[ui.rack],
+        &song.return_character[ui.rack],&song.bus_creative[ui.rack]};
+    int channel=ui.page==MASTER?TRACKS:ui.track;
+    FxSlot *slot=edit_slot();
+    return (SurfaceFx){&slot->device,&song.rack_model[channel][ui.rack],&slot->character,&song.rack_creative[channel][ui.rack]};
+}
+uint8_t *surface_dx_envelope(void) {
+    Knob k[64];int n=studio_knobs(k);
+    const char *label=n?k[bound(ui.param,0,n-1)].label:"";
+    uint8_t *data=song.sound[selected_patch()].dx;
+    if(!strncmp(label,"Pitch ",6)) return data+126;
+    if(!strncmp(label,"Rate ",5) || !strncmp(label,"Level ",6) || !strcmp(label,"Operator")) return data+(5-ui.op)*21;
+    return NULL;
+}
+void dx_points(SDL_Rect r,const uint8_t *eg,SDL_Point pt[5]) {
+    int w=r.w/4;
+    pt[0]=(SDL_Point){r.x,r.y+r.h-eg[7]*r.h/99};
+    for(int i=0;i<4;i++) pt[i+1]=(SDL_Point){r.x+i*w+12+(99-eg[i])*(w-24)/99,r.y+r.h-eg[i+4]*r.h/99};
+}
 int surface_page(void) {
     if (ui.library_only) return SURFACE_IDLE;
     if (ui.modal==NONE && surface_is_pinned()) return SURFACE_EQ;
-    if(companion_active() && ui.modal==NONE && ui.page==MIXER) return SURFACE_MIXER;
-    if(companion_active() && ui.modal==NONE && ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE && ui.rack>0 && ui.panel==1) {
-        Knob k[64];int n=studio_knobs(k);Patch *p=&song.patch[selected_patch()];
-        if(ui.param>=0 && ui.param<n && (k[ui.param].value==&p->attack || k[ui.param].value==&p->decay ||
-           k[ui.param].value==&p->sustain || k[ui.param].value==&p->release)) return SURFACE_ENVELOPE;
+    int dual=companion_active();
+    if(dual && ui.modal==NONE && ui.page==MIXER) return SURFACE_MIXER;
+    if(dual && ui.modal==NONE && ui.panel<=1) {
+        if(ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE && ui.rack>0) {
+            if(instrument_section()==3) {
+                if(song.patch[selected_patch()].type==DX && surface_dx_envelope()) return SURFACE_DX_ENV;
+                Knob k[64];int n=studio_knobs(k);
+                Patch *p=&song.patch[selected_patch()];
+                void *v=n?k[bound(ui.param,0,n-1)].value:NULL;
+                if(!ui.panel || v==&p->attack || v==&p->decay || v==&p->sustain || v==&p->release) return SURFACE_ENVELOPE;
+            }
+            return SURFACE_PARAMETER;
+        }
+        if(((ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS) || (ui.page==SENDS && ui.rack<SEND_COUNT)) {
+            int type=surface_fx().device->type;
+            if(type==EQ_DEVICE && ui.page!=SENDS) return SURFACE_EQ;
+            if(type==DRIVE) return SURFACE_DRIVE;
+            if(type==SHAPER_DEVICE) return SURFACE_CURVE;
+            if(type) return SURFACE_PARAMETER;
+        }
     }
     if(ui.modal==ROLL) return show_notes || !companion_active()?SURFACE_ROLL:SURFACE_LIVE;
     if(companion_active() && show_notes && ui.modal==NONE && ui.page==SESSION && !ui.scene_col) return SURFACE_ROLL;
@@ -65,7 +101,7 @@ typedef struct {
     int control, page, deck, track, rack, ui_page, parameter, band, selected_patch, engine, op, osc, drum;
     SurfaceEq eq;
     void *binding;
-    int fader_offset;
+    int fader_offset, fx_type;
     SDL_TouchID device;
     SDL_FingerID finger;
 } Contact;
@@ -100,6 +136,12 @@ static void *parameter_binding(void) {
     int n = studio_knobs(k);
     return ui.param >= 0 && ui.param < n ? k[ui.param].value : NULL;
 }
+/* Noncontinuous fields retain their normal hardware action. */
+int surface_parameter_action(Knob k) {
+    if(k.format==K_EFFECT || k.format==K_TIME_MODEL || k.format==K_REMOVE_EFFECT ||
+       k.format==K_INPUT || (k.format==K_SEND && k.index<0) || (k.format==K_FIELD && !k.max)) return A;
+    return RIGHT;
+}
 void surface_validate(void) {
     roll_validate_gesture();
     for (size_t i = 0; i < SDL_arraysize(contacts); i++) {
@@ -110,6 +152,10 @@ void surface_validate(void) {
         if(valid && (c->page==SURFACE_MIXER || c->page==SURFACE_ENVELOPE)) {
             valid=c->track==ui.track && (c->page==SURFACE_MIXER || c->selected_patch==selected_patch());
         }
+        if(valid && (c->page==SURFACE_DRIVE || c->page==SURFACE_CURVE)) {
+            valid=c->ui_page==ui.page && c->track==ui.track && c->rack==ui.rack && c->fx_type==surface_fx().device->type;
+        }
+        if(valid && c->page==SURFACE_DX_ENV) valid=c->track==ui.track && c->selected_patch==selected_patch() && c->binding==surface_dx_envelope();
         if(valid && c->page==SURFACE_EQ) {
             SurfaceEq eq=surface_eq();
             valid=c->eq.channel==eq.channel && c->eq.slot==eq.slot && c->eq.band==eq.band;
@@ -146,7 +192,13 @@ static int control_at(int page, const SurfaceLayout *l, int x, int y) {
         if(contains(l->reset_mix,x,y))return MIX_RESET;
         if(contains(l->all_sends,x,y))return MIX_ALL_SENDS;
     }
-    if(page==SURFACE_ENVELOPE){
+    if(ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE &&
+       (page==SURFACE_ENVELOPE || page==SURFACE_DX_ENV || page==SURFACE_PARAMETER) && contains(l->mode,x,y)) return OPEN_BANKS;
+    if(page==SURFACE_DRIVE || page==SURFACE_CURVE) {
+        if(contains(l->graph,x,y)) return FX_GRAPH;
+        if(contains(l->slider,x,y)) return FX_AMOUNT;
+    }
+    if(page==SURFACE_ENVELOPE || page==SURFACE_DX_ENV){
         if(contains(l->prev,x,y))return PARAM_PREV;
         if(contains(l->next,x,y))return PARAM_NEXT;
         SDL_Rect r=l->envelope;r.x-=35;r.y-=35;r.w+=70;r.h+=70;
@@ -177,6 +229,30 @@ static void move(Contact *c, const SurfaceLayout *l, int x, int y) {
         int v=raw==0||raw==100?raw:bound(raw+c->fader_offset,0,100);
         uint8_t *dst=mix_value(c->track,c->control);
         if(*dst!=v){*dst=v;ui.dirty=1;}return;
+    }
+    if(c->control==FX_GRAPH || c->control==FX_AMOUNT) {
+        SurfaceFx fx=surface_fx();uint8_t *primary;int value,second=-1;
+        if(c->control==FX_AMOUNT) {
+            primary=c->page==SURFACE_DRIVE?&fx.device->mix:&fx.curve->depth;
+            value=position(x,l->slider.x,l->slider.w,100);
+        } else if(c->page==SURFACE_DRIVE) {
+            primary=&fx.device->amount;value=position(x,l->graph.x,l->graph.w,100);
+            second=100-position(y,l->graph.y,l->graph.h,100);
+        } else {
+            primary=&fx.curve->points[c->band];value=100-position(y,l->graph.y,l->graph.h,100);
+        }
+        if(*primary!=value) {*primary=value;ui.dirty=1;}
+        if(second>=0 && *fx.bias!=second) {*fx.bias=second;ui.dirty=1;}
+        return;
+    }
+    if(c->control==ENV_HANDLE && c->page==SURFACE_DX_ENV) {
+        uint8_t *eg=c->binding;int i=c->band-1;
+        SDL_Rect r=l->envelope;int w=r.w/4;
+        int rate=99-position(x,r.x+i*w+12,w-23,99),level=99-position(y,r.y,r.h+1,99);
+        if(eg[i]!=rate || eg[4+i]!=level) {
+            eg[i]=rate;eg[4+i]=level;mark_preset_edit(&song,c->selected_patch);ui.dirty=1;
+        }
+        return;
     }
     if(c->control==ENV_HANDLE){
         Patch *p=&song.patch[c->selected_patch];Patch before=*p;SDL_Rect r=l->envelope;int w=r.w/3-14;
@@ -236,6 +312,7 @@ int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
     if (!ctl) return 0;
     for (size_t i = 0; i < SDL_arraysize(contacts); i++)
         if (contacts[i].control == ctl) return 0;
+    if(ctl==OPEN_BANKS) {surface_cancel();studio_input(Y);return 1;}
     if (ctl==SHOW_NOTES) {surface_show_notes(1);return 1;}
     if (ctl == LIVE_MODE) {
         surface_cancel();quick_punch_release();live_clear();master_x=50;master_y=0;ui.punch^=1;
@@ -243,12 +320,15 @@ int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
     }
     if(ctl==PARAM_SLIDER && page==SURFACE_PARAMETER) {
         Knob fields[64];int n=studio_knobs(fields);
-        if(ui.param>=0 && ui.param<n && fields[ui.param].format==K_REMOVE_EFFECT) {
-            studio_input(A);return 1;
+        int value,low,high;
+        if(ui.param>=0 && ui.param<n && !studio_slider(&value,&low,&high,0,0)) {
+            int key=surface_parameter_action(fields[ui.param]);
+            if(key==RIGHT && x<l->slider.x+l->slider.w/2) key=LEFT;
+            ui.panel=1;studio_input(key);return 1;
         }
     }
     if (ctl == PARAM_NEXT || ctl == PARAM_PREV) {
-        studio_input(ctl == PARAM_PREV ? UP : DOWN);
+        ui.panel=1;studio_input(ctl == PARAM_PREV ? UP : DOWN);
         surface_validate();
         return 1;
     }
@@ -283,10 +363,15 @@ int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
         offset=*mix_value(ui.track,ctl)-position(x,r.x,r.w,100);
         if(abs(offset)>8)return 0;
     }
+    if(ctl==FX_GRAPH && page==SURFACE_CURVE) {
+        handle=bound((8*(x-l->graph.x)+l->graph.w/2)/l->graph.w,0,7);ui.curve_point=handle;
+    }
     if(ctl==ENV_HANDLE){
-        SDL_Point points[5];envelope_points(l->envelope,&song.patch[selected_patch()],points);
+        SDL_Point points[5];
+        if(page==SURFACE_DX_ENV) dx_points(l->envelope,surface_dx_envelope(),points);
+        else envelope_points(l->envelope,&song.patch[selected_patch()],points);
         int best=40*40;handle=0;
-        for(int i=1;i<=4;i++){if(i==3)continue;int dx=x-points[i].x,dy=y-points[i].y,d=dx*dx+dy*dy;if(d<best){best=d;handle=i;}}
+        for(int i=1;i<=4;i++){if(i==3 && page!=SURFACE_DX_ENV)continue;int dx=x-points[i].x,dy=y-points[i].y,d=dx*dx+dy*dy;if(d<best){best=d;handle=i;}}
         if(!handle)return 0;
     }
     if (ctl==LIVE_FADER) {
@@ -296,7 +381,8 @@ int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
     int patch=selected_patch();
     *empty=(Contact){.control=ctl,.page=page,.deck=deck_id(),.track=ui.track,.ui_page=ui.page,.rack=ui.rack,
         .eq=eq,.band=handle,.parameter=ui.param,.selected_patch=patch,.engine=song.patch[patch].type,
-        .op=ui.op,.osc=ui.osc,.drum=ui.drum,.binding=page==SURFACE_PARAMETER?parameter_binding():NULL,
+        .op=ui.op,.osc=ui.osc,.drum=ui.drum,.binding=page==SURFACE_PARAMETER?parameter_binding():page==SURFACE_DX_ENV?surface_dx_envelope():NULL,
+        .fx_type=(page==SURFACE_CURVE || page==SURFACE_DRIVE)?surface_fx().device->type:0,
         .fader_offset=offset,.device=device_id,.finger=finger};
     if (is_pad(ctl)) live_pad_down(live_keys[ctl-PAD_FIRST],2);
     else if(ctl!=LIVE_FADER && ctl!=ENV_HANDLE && (ctl<MIX_LEVEL || ctl>MIX_SEND_D)) move(empty,l,x,y);

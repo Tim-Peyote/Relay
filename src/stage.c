@@ -894,7 +894,7 @@ void stage_input(int k) {
         if(native_apply(&song,id,v)) {
             if(k==X) acid_write_pattern(&song,ui.scene,ui.track,id,v);
             remember_bank_program();
-            ui.modal=NONE;ui.instrument_open=EDIT_ENGINE;ui.rack=ui.panel=ui.param=0;
+            ui.modal=NONE;instrument_editor_open();
             ui.dirty=1;patch_samples();audition_patch(ui.track,id,instrument_key(song.patch[id].type));notice(v->name);
             SDL_UnlockAudioDevice(device);native_bank_close(&instrument_bank);SDL_LockAudioDevice(device);
         }

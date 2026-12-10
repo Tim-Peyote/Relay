@@ -2,7 +2,7 @@
 #define RELAY_INTERFACE_H
 #include "relay.h"
 #include <SDL.h>
-#define RELAY_BUILD "021-alpha.47"
+#define RELAY_BUILD "021-alpha.48"
 enum { SESSION, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
 enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK, OPEN_SETTINGS, RESET_MIX_SWITCHES };
 enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS, UPDATE_TRANSFER, BANK_PROGRAMS, DELETE_DRAFT, TRACKER };
@@ -10,7 +10,10 @@ enum { CLIP_OPEN, CLIP_STOP, CLIP_MUTE, CLIP_SOLO, CLIP_COPY, CLIP_PASTE, CLIP_C
        CLIP_LIVE, CLIP_DECKS, CLIP_SAMPLE, TRACK_NAME, PATCH_COLOR, CLIP_TRACK_PATCH, CLIP_MODE, CLIP_PATCH,
        TRACK_COLOR, CLIP_PADS, CLIP_ACTIONS };
 enum { CLIP_QUICK_COUNT = CLIP_RESET_MIX + 1 };
-enum { PICK_ENGINE, EDIT_ENGINE, PICK_PRESET };
+enum { CHAIN_ON, CHAIN_LENGTH, CHAIN_SCENE, CHAIN_BARS, CHAIN_DUPLICATE, CHAIN_REMOVE,
+       CHAIN_INSERT, CHAIN_EARLIER, CHAIN_LATER };
+enum { BANK_HARDWARE, BANK_RELAY, BANK_USER };
+enum { PICK_ENGINE, EDIT_ENGINE, PICK_PRESET, PICK_BANK };
 enum { NAME_PROJECT, NAME_TEMPLATE, NAME_SAVE_AS, NAME_TRACK, NAME_SAVE_EXIT, NAME_SOUND };
 typedef struct {
     int page, track, scene, scene_col, row, col, field, editing, window, clipaction, slot, order, modal,
@@ -18,7 +21,7 @@ typedef struct {
         rolllength, fx_tab, fadebars, manualfade, op, fxbank, kit_page, patch_focus, namechar, rename_kind,
         exit_return, browser_return, single_bank, cue_library, length_return, length_draft, step_field, tool_field, tool_amount;
     int library_only, preference, tracker_return;
-    int rack, panel, param, mix_lane, drum, osc, preset, xy, device_choice, instrument_open, engine_cursor, bank_back, band, sends_from_track, user_bank, user_row, role;
+    int rack, panel, param, mix_lane, drum, osc, preset, xy, device_choice, instrument_open, engine_cursor, bank_source, band, sends_from_track, user_bank, user_row, role;
     uint8_t zone, layer, capture_source, master_bus,curve_point,slice_marker,punch;
     char editname[21];
     uint32_t message_until, pad_flash_until,cue_started;

@@ -9,6 +9,8 @@
 #define clock_play FN(clock_play)
 #define clock_running FN(clock_running)
 #define scene_launch FN(scene_launch)
+#define chain_swap FN(chain_swap)
+#define chain_resize FN(chain_resize)
 #define chain_splice FN(chain_splice)
 #define launch FN(launch)
 #define stop_track_clip FN(stop_track_clip)

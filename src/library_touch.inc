@@ -1,6 +1,6 @@
 // The same controls supply labels, hit targets and actions on the lower display.
 enum DockAction { DOCK_BANK, DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_DEMO, DOCK_TEMPLATE, DOCK_FILE,
-                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION, DOCK_CLIP,DOCK_DECKS,DOCK_RACK_PAGE,DOCK_STEP_FIELD };
+                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION, DOCK_CLIP,DOCK_DECKS,DOCK_RACK_PAGE,DOCK_STEP_FIELD,DOCK_CHAIN_POS,DOCK_CHAIN_EDIT };
 typedef struct {
     SDL_Rect rect;
     enum DockAction action;
@@ -99,12 +99,17 @@ static void context_dock(Dock *d,int h) {
     }
     if(ui.page==INSTRUMENT && ui.instrument_open!=EDIT_ENGINE) {
         d->title=engines[engine_order[engine_selection()]];
-        if(ui.instrument_open==PICK_ENGINE && has_native_library(engine_order[engine_selection()])) dock_add(d,(SDL_Rect){28,h-330,968,72},DOCK_KEY,MENU,tr("Relay / User presets"));
+        if(ui.instrument_open==PICK_PRESET) {
+            grid_button(d,0,3,h-316,80,DOCK_KEY,LEFT,tr("Relay"))->selected=!ui.user_bank;
+            grid_button(d,1,3,h-316,80,DOCK_KEY,RIGHT,tr("User"))->selected=ui.user_bank;
+            if(has_native_library(engine_order[engine_selection()]))
+                grid_button(d,2,3,h-316,80,DOCK_KEY,R,tr("Instrument banks"));
+        }
         int y=h-234;
         grid_button(d,0,2,y,100,DOCK_KEY,UP,tr("Previous"));
         grid_button(d,1,2,y,100,DOCK_KEY,DOWN,tr("Next"));
         grid_button(d,2,2,y,100,DOCK_KEY,X,tr("Audition"));
-        grid_button(d,3,2,y,100,DOCK_KEY,A,tr(ui.instrument_open==PICK_ENGINE?"Presets":"Load"));return;
+        grid_button(d,3,2,y,100,DOCK_KEY,A,tr(ui.instrument_open==PICK_ENGINE?"Open instrument":ui.instrument_open==PICK_BANK?"Open":"Load"));return;
     }
     if(ui.page==PROCESS || ui.page==MASTER || ui.page==SENDS || ui.page==INSTRUMENT) {
         d->title=pages[ui.page];
@@ -127,7 +132,24 @@ static void context_dock(Dock *d,int h) {
         }
         return;
     }
-    d->title=ui.page==CHAIN?"Chain":"Project";
+    if(ui.page==CHAIN) {
+        d->title="Song chain";
+        int start=ui.order/6*6,height=(h-330)/3;
+        for(int i=start;i<song.order_length && i<start+6;i++) {
+            DockControl *c=grid_button(d,i-start,2,130,height,DOCK_CHAIN_POS,i,NULL);
+            int scene=song.order[i];
+            snprintf(c->text,sizeof c->text,"%02d   S%02d   %s",i+1,scene+1,song.scene_name[scene]);
+            snprintf(c->detail,sizeof c->detail,"%d %s",song.bars[i],tr("Bars"));
+            c->name=c->text;c->selected=i==ui.order;
+        }
+        if(start) dock_add(d,(SDL_Rect){686,25,142,65},DOCK_CHAIN_POS,start-1,tr("Prev"));
+        if(start+6<song.order_length) dock_add(d,(SDL_Rect){836,25,155,65},DOCK_CHAIN_POS,start+6,tr("Next"));
+        const int fields[]={CHAIN_EARLIER,CHAIN_LATER,CHAIN_INSERT,CHAIN_BARS,CHAIN_BARS,CHAIN_DUPLICATE};
+        const char *names[]={"Move earlier","Move later","Insert live scene","−1 bar","+1 bar","Duplicate position"};
+        for(int i=0;i<6;i++) grid_button(d,i,3,h-185,82,DOCK_CHAIN_EDIT,fields[i],tr(names[i]))->option=i==3?LEFT:i==4?RIGHT:A;
+        return;
+    }
+    d->title="Project";
     grid_button(d,0,2,h-230,99,DOCK_SECTION,SESSION,tr("Session"));
     grid_button(d,1,2,h-230,99,DOCK_SECTION,MIXER,tr("Mixer"));
     grid_button(d,2,2,h-230,99,DOCK_KEY,START,tr("Transport"));
@@ -267,7 +289,11 @@ static void draw_dock(int page,int h) {
     if(page==CONTEXT_DOCK) {
         if(ui.page==SESSION && ui.modal==NONE) txt(796,54,1,CORAL,"%02d / %02d",ui.scene+1,SCENES);
         else if(ui.modal==HOME) label_fit(30,185,3,TEXT,home_item(ui.homepos),950);
-        else if(ui.page==INSTRUMENT && ui.instrument_open!=EDIT_ENGINE) {
+        else if(ui.page==INSTRUMENT && ui.instrument_open==PICK_BANK) {
+            int id=selected_patch(),ref=patch_preset(&song,id);
+            const char *sound=song.user_sound[id][0]?song.user_sound[id]:ref>=0?preset_name(ref):native_patch_name(&song,id);
+            label_fit(30,147,2,TEXT,sound,956);
+        } else if(ui.page==INSTRUMENT && ui.instrument_open!=EDIT_ENGINE) {
             int ids[128],count=shown_presets(engine_order[engine_selection()],ids);
             int personal=ui.instrument_open==PICK_PRESET && ui.user_bank;
             int id=count?ids[bank_cursor(ids,count)]:-1;
@@ -277,7 +303,7 @@ static void draw_dock(int page,int h) {
                 int amp=2+trace->peak[i]*(h-450)/650;
                 rect(31+i*6,(h-20)/2-amp,4,2*amp,LIME);
             }
-        } else if(ui.page==PROJECT || ui.page==CHAIN || ui.panel>=2)
+        } else if(ui.page==PROJECT || ui.panel>=2)
             label_fit(30,182,2,TEXT,song.name,950);
     }
     if(page==HOME || page==FILES) {
@@ -307,6 +333,8 @@ static void activate_dock(const DockControl *c,int page) {
     case DOCK_DECKS: ui.modal=PERFORM;ui.fx_tab=1;ui.xy=0;break;
     case DOCK_CLIP: ui.clipaction=c->index;input(A);break;
     case DOCK_TRACK: ui.track=c->index;ui.scene_col=0;surface_show_notes(1);break;
+    case DOCK_CHAIN_POS: ui.order=c->index;break;
+    case DOCK_CHAIN_EDIT: ui.field=c->index;inspector_action(c->option);break;
     case DOCK_STEP_FIELD: ui.step_field=c->index;break;
     case DOCK_LENGTH: ui.length_draft=c->index;break;
     case DOCK_RACK_PAGE: ui.rack=c->index;break;

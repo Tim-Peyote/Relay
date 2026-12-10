@@ -406,7 +406,15 @@ int stop_track_clip(int t) {
     return 1;
 }
 void chain_splice(int pos, int delta) {
+    if (orderpos==pos && delta<0) barsleft=0;
     if (orderpos >= pos) orderpos += delta;
+}
+void chain_swap(int a,int b) {
+    if(orderpos==a) orderpos=b;
+    else if(orderpos==b) orderpos=a;
+}
+void chain_resize(int pos,int delta) {
+    if(orderpos==pos) barsleft=bound(barsleft+delta,0,15);
 }
 void scene_launch(int s) {
     for (int t = 0; t < TRACKS; t++) {

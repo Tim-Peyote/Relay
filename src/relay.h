@@ -374,6 +374,8 @@ void transport(void);
 void launch(int t, int s);
 int stop_track_clip(int t);
 void scene_launch(int s);
+void chain_swap(int a,int b);
+void chain_resize(int pos,int delta);
 void chain_splice(int pos, int delta);
 void audition_patch(int track,int patch,int note);
 void audition_velocity(int track,int patch,int note,int vel);

@@ -342,8 +342,7 @@ static int transfer_panel(const Meter *meter) {
         if (type==COMP) y=x*makeup*compression_gain(fabsf(x),slot->amount,character);
         else if(type==LIMITER_DEVICE) y=copysignf(fminf(limit.ceiling,fabsf(x)*limit.input),x);
         else if(type==DRIVE) {
-            float bias=(character-50)*.02f,z=x*(1+14*amount)+bias;
-            y=(z/(1+fabsf(z))-bias/(1+fabsf(bias)))*(1+.25f*amount);
+            y=drive_transfer(x,slot->amount,character,*surface_fx().model);
         }
         else if(type==GATEFX) y=fabsf(x)>.006f+.29f*amount?x:0;
         else if(type==FOLD) y=1-fabsf(fmodf(fabsf(x*(1+9*amount)+1),4)-2);
@@ -465,7 +464,7 @@ static void instrument_preview(int engine,int preset,int row,int count,int bank)
             rect(x,next<previous?next:previous,4,abs(next-previous)+2,LIME);previous=next;
         }
     }
-    txt(409,453,0,MUTED,personal?"USER PRESET     %02d / %02d":bank?"FACTORY PRESET     %02d / %02d":"PRESETS     %02d / %02d    <  >",row+1,count);
+    txt(409,453,0,MUTED,personal?"USER PRESET     %02d / %02d":bank?"FACTORY PRESET     %02d / %02d":"AUDITION     %02d / %02d",row+1,count);
     if(bank && !personal) txt(838,453,0,MUTED,"%s",role_names[preset_role(preset)]);
     label_raw(405,483,personal?2:3,TEXT,personal?user_name(row):preset_name(preset));
     int elapsed=(int32_t)(SDL_GetTicks()-ui.cue_started);
@@ -506,7 +505,7 @@ static void engine_picker(void) {
         rect(376,206,2,435,LINE);rect(375,206+first*435/size,4,8*435/size,MUTED);
     }
     if(bank && !personal) txt(28,646,0,MUTED,"SELECT   Type / %s",tr(role_names[ui.role]));
-    if(!bank && has_native_library(engine)) label(407,646,0,MUTED,"MENU   Relay / User presets");
+
     if(bank && has_native_library(engine)) label(407,646,0,MUTED,engine==JP8000 && !personal?"R   Roland sound library":engine==MINID && !personal?"R   Moog sound charts":"R   Instrument banks");
     if(personal && n) label(28,646,0,MUTED,"MENU  Delete preset");
     instrument_preview(engine,personal?-1:ids[row],row,n,bank);
@@ -542,6 +541,19 @@ static void dx_envelope(const uint8_t *op,int number) {
     }
 }
 static void instrument_console(const AttackScope *scope) {
+    if(ui.instrument_open==PICK_BANK) {
+        int id=selected_patch(),engine=song.patch[id].type;
+        label_raw(28,155,2,TEXT,engines[engine]);
+        const char *names[]={"Instrument banks","Relay","User"};
+        int first=has_native_library(engine)?BANK_HARDWARE:BANK_RELAY;
+        for(int i=first;i<=BANK_USER;i++) {
+            int y=224+(i-first)*92;
+            rect(28,y,968,79,i==ui.bank_source?CELL:PANEL);
+            if(i==ui.bank_source) rect(28,y,5,79,CORAL);
+            label(51,y+19,2,i==ui.bank_source?TEXT:MUTED,names[i]);
+        }
+        return;
+    }
     if(ui.instrument_open!=EDIT_ENGINE) {engine_picker();return;}
     int id=selected_patch(), engine=song.patch[id].type;
     int ref=patch_preset(&song,id), rows=studio_rows();
@@ -551,7 +563,7 @@ static void instrument_console(const AttackScope *scope) {
     txt(27,150,0,MUTED,"%s   /   Patch %02d",track_name(&song,ui.track),id+1);
     rect(26,192,343,83,ui.rack==0?CELL:PANEL);
     if(!ui.rack) rect(26,192,5,83,CORAL);
-    label(44,198,0,MUTED,"PRESETS");
+    label(44,198,0,LIME,"Y  Banks");
     label(166,199,0,MUTED,"MENU  Save as");
     txt(44,225,strlen(sound)>16?1:2,TEXT,"%s%s",sound,(song.preset_ref[id]&128)?" *":"");
     for(int i=1;i<rows;i++) {
@@ -575,67 +587,70 @@ static void instrument_console(const AttackScope *scope) {
     Knob knobs[64]; int n=studio_knobs(knobs);
     if(!n) return;
     const char *param_label=knobs[ui.panel?bound(ui.param,0,n-1):0].label;
-    if(!strcmp(section,"Envelope") && engine==DX && strncmp(param_label,"Pitch ",6) &&
-       strcmp(param_label,"Attack") && strcmp(param_label,"Decay") && strcmp(param_label,"Sustain") && strcmp(param_label,"Release"))
-        dx_envelope(song.sound[id].dx+(5-ui.op)*21,ui.op);
-    else if(engine==DX && !strcmp(section,"Envelope") && !strncmp(param_label,"Pitch ",6)) dx_envelope(song.sound[id].dx+126,-1);
-    else if(!strcmp(section,"Envelope")) amplitude_envelope(&song.patch[id]);
-    else if(!strcmp(section,"Modulation") && n && (!strncmp(param_label,"Voice LFO",9) ||
-        !strncmp(param_label,"LFO to",6) || !strcmp(param_label,"Velocity to cutoff"))) {
-        const VoiceMod *m=&song.modulation[id];
-        rect(406,198,584,98,CELL);
-        txt(417,205,0,MUTED,"VOICE LFO     %.2f Hz",.05f+.001995f*m->rate*m->rate);
-        int prev=261;
-        for(int j=0;j<272;j++) {
-            float p=fmodf(j/118.f,1.f);
-            float u=m->shape==0?sinf(p*6.283185f):m->shape==1?1.f-2.f*fabsf(2.f*p-1.f):m->shape==2?2.f*p-1.f:p<.5f?1.f:-1.f;
-            int y=262-(int)(20*u);
-            rect(420+j*2,y<prev?y:prev,2,abs(y-prev)+2,LIME);prev=y;
-        }
-    } else if(engine==SAMPLE && !strcmp(section,"Source")) {
-        const Patch *p=&song.patch[id];const SampleEdit *e=&song.sample_edit[id];
-        const Sample *sample=NULL;
-        const char *source=p->sample;
-        if(song.play[id].keymap) {
-            const SampleZone *zone=&song.play[id].zone[ui.zone];
-            if(zone->wav[ui.layer][0]) source=zone->wav[ui.layer];
-            else if(zone->wav[1-ui.layer][0]) source=zone->wav[1-ui.layer];
-        }
-        int sample_id=sample_by_name(source);
-        if(sample_id>=0 && samples[sample_id].pcm) sample=&samples[sample_id];
-        rect(406,196,584,104,CELL);
-        if(sample) {
-            txt(417,201,0,MUTED,"%s   %.2f s   %s",sample->side && e->stereo?"STEREO":"MONO",sample->count/(float)SR,
-                song.play[id].keymap?"KEY MAP":(const char *[]){"GATE","ONE-SHOT","SLICES","BEAT WARP"}[e->mode]);
-            label_fit(610,201,0,TEXT,sample_title(source),358);
-            int begin=420+p->sample_start*5.5f,end=420+song.sample_opts[id].end*5.5f;
-            for(int j=0;j<275;j++) {
-                float peak=0;
-                for(int k=0;k<8;k++) {
-                    int index=(int)((int64_t)(8*j+k)*(sample->count-1)/2199);
-                    float mid=sample->pcm[index],side=e->stereo && sample->side?sample->side[index]:0;
-                    peak=fmaxf(peak,fabsf(mid)+fabsf(side));
-                }
-                int h=bound((int)(25*peak),1,27),x=420+j*2;
-                rect(x,267-h,2,h*2,x>=begin && x<=end?MUTED:LINE);
+    int lower_env=companion_active() && (surface_page()==SURFACE_ENVELOPE || surface_page()==SURFACE_DX_ENV);
+    if(!lower_env) {
+        if(!strcmp(section,"Envelope") && engine==DX && strncmp(param_label,"Pitch ",6) &&
+           strcmp(param_label,"Attack") && strcmp(param_label,"Decay") && strcmp(param_label,"Sustain") && strcmp(param_label,"Release"))
+            dx_envelope(song.sound[id].dx+(5-ui.op)*21,ui.op);
+        else if(engine==DX && !strcmp(section,"Envelope") && !strncmp(param_label,"Pitch ",6)) dx_envelope(song.sound[id].dx+126,-1);
+        else if(!strcmp(section,"Envelope")) amplitude_envelope(&song.patch[id]);
+        else if(!strcmp(section,"Modulation") && n && (!strncmp(param_label,"Voice LFO",9) ||
+            !strncmp(param_label,"LFO to",6) || !strcmp(param_label,"Velocity to cutoff"))) {
+            const VoiceMod *m=&song.modulation[id];
+            rect(406,198,584,98,CELL);
+            txt(417,205,0,MUTED,"VOICE LFO     %.2f Hz",.05f+.001995f*m->rate*m->rate);
+            int prev=261;
+            for(int j=0;j<272;j++) {
+                float p=fmodf(j/118.f,1.f);
+                float u=m->shape==0?sinf(p*6.283185f):m->shape==1?1.f-2.f*fabsf(2.f*p-1.f):m->shape==2?2.f*p-1.f:p<.5f?1.f:-1.f;
+                int y=262-(int)(20*u);
+                rect(420+j*2,y<prev?y:prev,2,abs(y-prev)+2,LIME);prev=y;
             }
-            rect(begin,235,2,58,CORAL);rect(end,235,2,58,CORAL);
-            if(!song.play[id].keymap && (e->mode==SAMPLE_SLICES || e->mode==SAMPLE_BEATS)) {
-                int count=2<<e->slices;
-                for(int j=1;j<count;j++) {
-                    int selected=j==1+bound(ui.slice_marker,0,count-2);
-                    rect(begin+slice_boundary(e,end-begin,j),239,selected?3:1,53,selected?CORAL:LIME);
-                }
-            } else if(e->mode==SAMPLE_GATE && song.sample_opts[id].loop) {
-                int left=begin+(end-begin)*e->loop_in/100,right=begin+(end-begin)*e->loop_out/100;
-                rect(left,235,right-left,3,LIME);
+        } else if(engine==SAMPLE && !strcmp(section,"Source")) {
+            const Patch *p=&song.patch[id];const SampleEdit *e=&song.sample_edit[id];
+            const Sample *sample=NULL;
+            const char *source=p->sample;
+            if(song.play[id].keymap) {
+                const SampleZone *zone=&song.play[id].zone[ui.zone];
+                if(zone->wav[ui.layer][0]) source=zone->wav[ui.layer];
+                else if(zone->wav[1-ui.layer][0]) source=zone->wav[1-ui.layer];
             }
-        } else label(420,229,1,MUTED,"Browse WAV to choose a sample");
-    } else studio_trace(id,scope);
+            int sample_id=sample_by_name(source);
+            if(sample_id>=0 && samples[sample_id].pcm) sample=&samples[sample_id];
+            rect(406,196,584,104,CELL);
+            if(sample) {
+                txt(417,201,0,MUTED,"%s   %.2f s   %s",sample->side && e->stereo?"STEREO":"MONO",sample->count/(float)SR,
+                    song.play[id].keymap?"KEY MAP":(const char *[]){"GATE","ONE-SHOT","SLICES","BEAT WARP"}[e->mode]);
+                label_fit(610,201,0,TEXT,sample_title(source),358);
+                int begin=420+p->sample_start*5.5f,end=420+song.sample_opts[id].end*5.5f;
+                for(int j=0;j<275;j++) {
+                    float peak=0;
+                    for(int k=0;k<8;k++) {
+                        int index=(int)((int64_t)(8*j+k)*(sample->count-1)/2199);
+                        float mid=sample->pcm[index],side=e->stereo && sample->side?sample->side[index]:0;
+                        peak=fmaxf(peak,fabsf(mid)+fabsf(side));
+                    }
+                    int h=bound((int)(25*peak),1,27),x=420+j*2;
+                    rect(x,267-h,2,h*2,x>=begin && x<=end?MUTED:LINE);
+                }
+                rect(begin,235,2,58,CORAL);rect(end,235,2,58,CORAL);
+                if(!song.play[id].keymap && (e->mode==SAMPLE_SLICES || e->mode==SAMPLE_BEATS)) {
+                    int count=2<<e->slices;
+                    for(int j=1;j<count;j++) {
+                        int selected=j==1+bound(ui.slice_marker,0,count-2);
+                        rect(begin+slice_boundary(e,end-begin,j),239,selected?3:1,53,selected?CORAL:LIME);
+                    }
+                } else if(e->mode==SAMPLE_GATE && song.sample_opts[id].loop) {
+                    int left=begin+(end-begin)*e->loop_in/100,right=begin+(end-begin)*e->loop_out/100;
+                    rect(left,235,right-left,3,LIME);
+                }
+            } else label(420,229,1,MUTED,"Browse WAV to choose a sample");
+        } else studio_trace(id,scope);
+    }
     ui.param=bound(ui.param,0,n-1);
-    int first=visible(ui.param,n,4);
-    for(int i=first;i<first+4 && i<n;i++) {
-        int y=321+(i-first)*77, sel=ui.panel && i==ui.param;
+    int shown=lower_env?6:4,first=visible(ui.param,n,shown);
+    for(int i=first;i<first+shown && i<n;i++) {
+        int y=(lower_env?196:321)+(i-first)*77, sel=ui.panel && i==ui.param;
         rect(407,y,583,69,sel?CELL:PANEL);
         if(sel) rect(407,y,4,69,CORAL);
         Knob k=knobs[i];char val[160];knob_text(k,val,sizeof val);
@@ -705,9 +720,13 @@ static void rack_console(const Meter *meter) {
         return;
     }
     ui.param=bound(ui.param,0,n-1);
-    int plot=(ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS && edit_slot()->device.type==EQ_DEVICE;
-    if(plot) eqplot(485,192,edit_slot()->eq);
-    else plot=transfer_panel(meter);
+    int surface=companion_active()?surface_page():SURFACE_IDLE;
+    int plot=0;
+    if(surface!=SURFACE_EQ && surface!=SURFACE_DRIVE && surface!=SURFACE_CURVE) {
+        plot=(ui.page==PROCESS || ui.page==MASTER) && ui.rack<RACK_SLOTS && edit_slot()->device.type==EQ_DEVICE;
+        if(plot) eqplot(485,192,edit_slot()->eq);
+        else plot=transfer_panel(meter);
+    }
     int slots=plot?5:7, first=visible(ui.param,n,slots);
     for(int j=first;j<first+slots && j<n;j++) {
         Knob q=knobs[j];char val[160];

@@ -12,7 +12,7 @@
 #include <string.h>
 extern const int drumnotes[];
 const int engine_order[ENGINES]={ANALOG,LADDER,CHIP,FM,DX,WAVE,VECTOR,PRISM,ALLOY,PLUCK,SAMPLE,GRANULAR,KIT,KICK,SNARE,HAT,PCM_KEYS,JUNO,PROPHET,OB_SIX,JUNO60,JX8P,JP8000,JUPITER,D50,BASS303,MINID};
-static const char *const groups[]={"Presets","Voices","Oscillators","Envelope","Filter","Modulation","Source"};
+static const char *const groups[]={"Banks","Voices","Oscillators","Envelope","Filter","Modulation","Source"};
 int engine_selection(void) {
     if (ui.engine_cursor>=0 && ui.engine_cursor<ENGINES) return ui.engine_cursor;
     int type=song.patch[selected_patch()].type;
@@ -475,7 +475,7 @@ int bank_cursor(const int *ids,int count) {
     for(int i=0;i<count;i++) if(ids[i]==assigned) return i;
     return 0;
 }
-static void open_editor(void) {
+void instrument_editor_open(void) {
     ui.instrument_open=EDIT_ENGINE;ui.osc=ui.op=ui.drum=ui.param=ui.panel=0;ui.rack=1;
 }
 /* Only UI events read the library. The audio callback keeps its current patch
@@ -530,7 +530,7 @@ void sound_store(int replace) {
     }
     snprintf(song.user_sound[id],sizeof song.user_sound[id],"%s",ui.editname);
     song.factory_id_high[id]=song.factory_id[id]=song.preset_ref[id]=0;
-    ui.dirty=1;ui.modal=NONE;ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;
+    ui.dirty=1;ui.modal=NONE;ui.instrument_open=PICK_PRESET;ui.engine_cursor=-1;
     sound_bank_switch(1);notice("Saved to User");
 }
 void sound_delete(void) {
@@ -592,9 +592,23 @@ static void browse_instrument(int k) {
     int pos=engine_selection(),engine=engine_order[pos],id=selected_patch();
     int ids[128],count=shown_presets(engine,ids),row=bank_cursor(ids,count);
     int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
+    if(ui.instrument_open==PICK_BANK) {
+        if(dy || dx) ui.bank_source=bound(ui.bank_source+dy+dx,has_native_library(engine)?BANK_HARDWARE:BANK_RELAY,BANK_USER);
+        if(k==B) ui.instrument_open=EDIT_ENGINE;
+        if(k==X) audition_patch(ui.track,id,instrument_key(engine));
+        if(k==A) {
+            if(ui.bank_source==BANK_HARDWARE) {
+                int restore=engine==last_program_engine && !strcmp(native_patch_name(&song,id),last_program_name);
+                if(!open_instrument_library(engine,1,restore) && !open_instrument_library(engine,0,0)) notice("Library unavailable");
+            } else {
+                ui.instrument_open=PICK_PRESET;ui.preset=-1;sound_bank_switch(ui.bank_source==BANK_USER);
+            }
+        }
+        return;
+    }
     if(ui.instrument_open==PICK_PRESET) {
         if(k==R && has_native_library(engine)) {
-            if(!open_instrument_library(engine,0,0)) notice("Library unavailable");
+            if(!open_instrument_library(engine,0,engine==last_program_engine && !strcmp(native_patch_name(&song,id),last_program_name))) notice("Library unavailable");
             return;
         }
         if(k==SELECT && !ui.user_bank) {
@@ -632,7 +646,7 @@ static void browse_instrument(int k) {
                 if(!ready) {notice(error);return;}
                 stop_factory_cue();ui.cue_started=0;user_apply(&song,id);
                 if(table_engine(engine)) vector_prepare(deck_id(),id,&song.sound[id]);
-                patch_samples();ui.dirty=1;open_editor();audition_patch(ui.track,id,instrument_key(engine));
+                patch_samples();ui.dirty=1;instrument_editor_open();audition_patch(ui.track,id,instrument_key(engine));
             }
             if(k!=B) return;
         }
@@ -647,31 +661,28 @@ static void browse_instrument(int k) {
             int next=bound(pos+dy,0,ENGINES-1);
             if(next!=pos) {ui.cue_started=0;stop_factory_cue();ui.engine_cursor=next;ui.preset=-1;}
         }
-        if(dx) {ui.cue_started=0;stop_factory_cue();ui.preset=bound(row+dx,0,count-1);}
         if(k==B) {ui.cue_started=0;stop_factory_cue();inspector_action(B);}
-        if(k==A || k==MENU) {
-            ui.engine_cursor=pos;ui.preset=row;ui.bank_back=0;
-            if(k==A && has_native_library(engine) && open_instrument_library(engine,1,0)) return;
-            ui.instrument_open=PICK_PRESET;
-            sound_bank_switch(engine==song.patch[id].type && song.user_sound[id][0]);
+        if(k==A) {
+            ui.cue_started=0;stop_factory_cue();
+            if(engine!=song.patch[id].type) {
+                load_preset(&song,id,ids[row]);
+                if(table_engine(engine)) vector_prepare(deck_id(),id,&song.sound[id]);
+                patch_samples();ui.dirty=1;
+            }
+            ui.engine_cursor=-1;ui.preset=-1;instrument_editor_open();
         }
-        if(k==Y && engine==song.patch[id].type) {ui.cue_started=0;stop_factory_cue();open_editor();}
         return;
     }
     if(dy) {ui.cue_started=0;stop_factory_cue();ui.preset=bound(row+dy,0,count-1);}
     if(k==B) {
         ui.cue_started=0;stop_factory_cue();
-        if(ui.bank_back) open_editor();else {
-            int chosen=ids[row];ui.instrument_open=PICK_ENGINE;ui.role=ROLE_ALL;
-            int all=browser_presets(engine,ids);
-            for(int j=0;j<all;j++) if(ids[j]==chosen) ui.preset=j;
-        }
+        ui.instrument_open=PICK_BANK;ui.bank_source=ui.user_bank?BANK_USER:BANK_RELAY;ui.role=ROLE_ALL;
     }
     if(k==A) {
         ui.cue_started=0;stop_factory_cue();
         load_preset(&song,id,ids[row]);
         if(table_engine(engine)) vector_prepare(deck_id(),id,&song.sound[id]);
-        patch_samples();ui.dirty=1;open_editor();
+        patch_samples();ui.dirty=1;instrument_editor_open();
         audition_patch(ui.track,id,instrument_key(engine));
         notice(preset_name(ids[row]));
     }
@@ -735,10 +746,10 @@ void studio_input(int k) {
     if(instrument && ui.instrument_open!=EDIT_ENGINE) {browse_instrument(k);return;}
     if(instrument && k==MENU) {start_save(selected_patch());return;}
     if(instrument && k==Y) {
-        int id=selected_patch(),engine=song.patch[id].type;
-        if(has_native_library(engine) && !song.user_sound[id][0] && patch_preset(&song,id)<0 &&
-           open_instrument_library(engine,1,engine==last_program_engine)) return;
-        ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);return;
+        int id=selected_patch();
+        ui.instrument_open=PICK_BANK;ui.engine_cursor=-1;ui.preset=-1;
+        ui.bank_source=song.user_sound[id][0]?BANK_USER:has_native_library(song.patch[id].type)?BANK_HARDWARE:BANK_RELAY;
+        return;
     }
     int rows=studio_rows();
     if(ui.panel==3 || ui.panel==4) {
@@ -779,13 +790,7 @@ void studio_input(int k) {
         }
         if(ui.panel) ui.panel=0;
         else if(instrument) {
-            int id=selected_patch(),engine=song.patch[id].type;
-            ui.instrument_open=PICK_ENGINE;ui.bank_back=0;ui.engine_cursor=-1;ui.preset=-1;
-            if(!has_native_library(engine)) {
-                ui.instrument_open=PICK_PRESET;sound_bank_switch(song.user_sound[id][0]!=0);return;
-            }
-            if(engine==last_program_engine && !song.user_sound[id][0] &&
-               !strcmp(native_patch_name(&song,id),last_program_name)) open_instrument_library(engine,1,1);
+            ui.instrument_open=PICK_ENGINE;ui.engine_cursor=-1;ui.preset=-1;
         }
         else studio_shortcut(SESSION);
         return;
@@ -834,10 +839,7 @@ void studio_input(int k) {
             }
             ui.panel=1;ui.param=0;
             if(instrument && !ui.rack) {
-                int engine=song.patch[selected_patch()].type;
-                ui.panel=0;
-                if(has_native_library(engine) && open_instrument_library(engine,1,engine==last_program_engine)) return;
-                ui.instrument_open=PICK_PRESET;ui.bank_back=1;ui.engine_cursor=-1;ui.preset=-1;sound_bank_switch(song.user_sound[selected_patch()][0]!=0);
+                ui.panel=0;studio_input(Y);
             }
         }
         return;

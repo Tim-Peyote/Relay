@@ -518,3 +518,15 @@ Left/right  Time     SELECT+Up  Step controls|←→ 时间   SELECT+↑ 步进�
 D-pad  Time / pitch     L/R  16 steps     MENU  Step controls     B  Session|方向键 时间 / 音高   L/R 16 步   MENU 步进设置   B 返回|방향키 시간 / 음정   L/R 16 스텝   MENU 스텝 설정   B 뒤로|方向キー 時間 / 音程   L/R 16 ステップ   MENU ステップ設定   B 戻る|D-pad Čas / tón   L/R 16 kroků   MENU Nastavení   B Zpět|D-pad Temps / note   L/R 16 pas   MENU Réglages   B Retour
 D-pad  Time / pitch     SELECT+Up  Step controls     B  Session|方向键 时间 / 音高   SELECT+↑ 步进设置   B 返回|방향키 시간 / 음정   SELECT+↑ 스텝 설정   B 뒤로|方向キー 時間 / 音程   SELECT+↑ ステップ設定   B 戻る|D-pad Čas / tón   SELECT+↑ Nastavení kroku   B Zpět|D-pad Temps / note   SELECT+↑ Réglages du pas   B Retour
 A  Edit / add     X  Clear step     SELECT+Up  Step controls|A 编辑   X 清除步   SELECT+↑ 步进设置|A 편집   X 스텝 지우기   SELECT+↑ 스텝 설정|A 編集   X ステップ消去   SELECT+↑ ステップ設定|A Upravit   X Smazat krok   SELECT+↑ Nastavení|A Éditer   X Effacer le pas   SELECT+↑ Réglages
+Banks|音色库|뱅크|音色バンク|Banky|Banques
+Y  Banks|Y  音色库|Y  뱅크|Y  音色バンク|Y  Banky|Y  Banques
+Instrument banks|硬件音色库|하드웨어 뱅크|ハードウェアバンク|Banky nástroje|Banques de l’instrument
+Open instrument|打开乐器|악기 열기|楽器を開く|Otevřít nástroj|Ouvrir l’instrument
+Insert live scene|插入现场场景|라이브 씬 삽입|ライブシーンを挿入|Vložit živou scénu|Insérer la scène Live
+Move earlier|前移|앞으로 이동|前へ移動|Posunout dříve|Avancer
+Move later|后移|뒤로 이동|後ろへ移動|Posunout později|Reculer
+−1 bar|−1 小节|−1 마디|−1 小節|−1 takt|−1 mesure
++1 bar|+1 小节|+1 마디|+1 小節|+1 takt|+1 mesure
+Up/down  Engine    A  Open instrument    X  Listen    B  Back|↑↓ 乐器   A 打开   X 试听   B 返回|↑↓ 악기   A 열기   X 듣기   B 뒤로|↑↓ 楽器   A 開く   X 試聴   B 戻る|↑↓ Nástroj   A Otevřít   X Poslech   B Zpět|↑↓ Instrument   A Ouvrir   X Écouter   B Retour
+Up/down  Section    A  Open    X  Play    Y  Banks    B  Engines|↑↓ 分区   A 打开   X 演奏   Y 音色库   B 乐器|↑↓ 섹션   A 열기   X 재생   Y 뱅크   B 악기|↑↓ セクション   A 開く   X 演奏   Y バンク   B 楽器|↑↓ Sekce   A Otevřít   X Hrát   Y Banky   B Nástroje|↑↓ Section   A Ouvrir   X Jouer   Y Banques   B Instruments
+Up/down  Bank    A  Open    X  Play    B  Back|↑↓ 音色库   A 打开   X 演奏   B 返回|↑↓ 뱅크   A 열기   X 재생   B 뒤로|↑↓ バンク   A 開く   X 演奏   B 戻る|↑↓ Banka   A Otevřít   X Hrát   B Zpět|↑↓ Banque   A Ouvrir   X Jouer   B Retour

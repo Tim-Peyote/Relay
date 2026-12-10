@@ -223,6 +223,14 @@ int rack0_stop_track_clip(int), rack1_stop_track_clip(int);
 int stop_track_clip(int t) {
     return active ? rack1_stop_track_clip(t) : rack0_stop_track_clip(t);
 }
+void rack0_chain_swap(int,int), rack1_chain_swap(int,int);
+void chain_swap(int a,int b) {
+    if(active) rack1_chain_swap(a,b); else rack0_chain_swap(a,b);
+}
+void rack0_chain_resize(int,int), rack1_chain_resize(int,int);
+void chain_resize(int pos,int delta) {
+    if(active) rack1_chain_resize(pos,delta); else rack0_chain_resize(pos,delta);
+}
 void rack0_chain_splice(int,int), rack1_chain_splice(int,int);
 void chain_splice(int pos, int delta) {
     if (active) rack1_chain_splice(pos, delta); else rack0_chain_splice(pos, delta);
