@@ -1,6 +1,6 @@
 // The same controls supply labels, hit targets and actions on the lower display.
 enum DockAction { DOCK_BANK, DOCK_KEY, DOCK_SETTINGS, DOCK_PROJECT, DOCK_DEMO, DOCK_TEMPLATE, DOCK_FILE,
-                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION, DOCK_CLIP,DOCK_DECKS,DOCK_RACK_PAGE };
+                  DOCK_PAGE, DOCK_LIBRARY, DOCK_PREF, DOCK_EXIT, DOCK_TRACK, DOCK_RACK, DOCK_LENGTH, DOCK_SECTION, DOCK_CLIP,DOCK_DECKS,DOCK_RACK_PAGE,DOCK_STEP_FIELD };
 typedef struct {
     SDL_Rect rect;
     enum DockAction action;
@@ -177,6 +177,22 @@ static void make_dock(Dock *d,int h,int page) {
         return;
     }
     if(page==CONTEXT_DOCK) {context_dock(d,h);return;}
+    if(page==STEP_DETAIL) {
+        d->title="Step controls";
+        int fields=step_field_count(), height=(h-345)/((fields+1)/2);
+        for(int i=0;i<fields;i++) {
+            DockControl *c=grid_button(d,i,2,130,height,DOCK_STEP_FIELD,i,tr(step_controls[i]));
+            step_value(i,c->detail,sizeof c->detail);
+            c->selected=i==ui.step_field;
+        }
+        grid_button(d,0,4,h-205,82,DOCK_KEY,L,tr("Previous"));
+        grid_button(d,1,4,h-205,82,DOCK_KEY,R,tr("Next"));
+        grid_button(d,2,4,h-205,82,DOCK_KEY,LEFT,"-");
+        grid_button(d,3,4,h-205,82,DOCK_KEY,RIGHT,"+");
+        grid_button(d,0,2,h-110,84,DOCK_KEY,B,tr("Back"));
+        grid_button(d,1,2,h-110,84,DOCK_KEY,MENU,tr("Pattern length"));
+        return;
+    }
     if(page==PATTERN_LENGTH) {
         d->title="Pattern length / steps";
         int bank=(ui.length_draft-1)/64;
@@ -291,6 +307,7 @@ static void activate_dock(const DockControl *c,int page) {
     case DOCK_DECKS: ui.modal=PERFORM;ui.fx_tab=1;ui.xy=0;break;
     case DOCK_CLIP: ui.clipaction=c->index;input(A);break;
     case DOCK_TRACK: ui.track=c->index;ui.scene_col=0;surface_show_notes(1);break;
+    case DOCK_STEP_FIELD: ui.step_field=c->index;break;
     case DOCK_LENGTH: ui.length_draft=c->index;break;
     case DOCK_RACK_PAGE: ui.rack=c->index;break;
     case DOCK_RACK: ui.rack=c->index;input(A);break;

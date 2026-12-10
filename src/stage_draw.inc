@@ -214,7 +214,7 @@ static void roll_draw(const Meter *m) {
         txt(27, 565, 1, TEXT, "Step %02d     Velocity %d     Gate %d%%", r + 1, c->steps[r].vel,
             c->steps[r].gate);
         stagefoot("A  Toggle hit     Up/down  Velocity     X  Tracker",
-                  "Left/right  Time     MENU  Pattern     SELECT  Audition");
+                  handheld_model==RG_DS_PLUS?"Left/right  Time     SELECT+Up  Step controls":"Left/right  Time     MENU  Step controls     SELECT  Audition");
         return;
     }
     int model=song.kit[selected_patch()];
@@ -268,7 +268,7 @@ static void roll_draw(const Meter *m) {
     }
     stagefoot(ui.rolllength==2 ? "Left/right  Velocity     Y  Done" : ui.rolllength==1 ? "Left/right  Note length     Y  Velocity"
                             : "A  Add/remove     X  Tracker     Y  Length     SELECT  Audition",
-              "D-pad  Time / pitch     L/R  16 steps     MENU  Pattern     B  Session");
+              handheld_model==RG_DS_PLUS?"D-pad  Time / pitch     SELECT+Up  Step controls     B  Session":"D-pad  Time / pitch     L/R  16 steps     MENU  Step controls     B  Session");
 }
 static const char *const live_divisions[]={"1/4","1/8 dotted","1/8","1/16 dotted","1/8 triplet","1/16","1/16 triplet","1/32"};
 static void perf_setting(int mode,int x,char *value,size_t size) {
@@ -453,6 +453,14 @@ void stage_draw(const Meter *m) {
     }
     else if (ui.modal == ROLL)
         roll_draw(m);
+    else if (ui.modal == TRACKER) {
+        label(27,72,3,TEXT,"Tracker");
+        pattern(m);
+        stagefoot(ui.editing?"Left/right  Fine     Up/down  Coarse     A  Done":
+                   handheld_model==RG_DS_PLUS?"A  Edit / add     X  Clear step     SELECT+Up  Step controls":
+                   "A  Edit / add     X  Clear step     Y  Audition     MENU  Step controls",
+                   tracker_next_voice()!=tracker_voice(ui.row)?"SELECT  Next chord note     L/R  Step     B  Back":"L/R  Step     B  Back");
+    }
     else if(ui.modal==SAMPLE_TAKE || ui.modal==RESAMPLE_TAKE) {
         int resampling=ui.modal==RESAMPLE_TAKE;
         int frames=resampling?resample_frames():mic_take_frames();
@@ -487,7 +495,9 @@ void stage_draw(const Meter *m) {
     } else if (ui.modal == STEP_DETAIL) {
         label(28, 73, 3, TEXT, "Step controls");
         int t = ui.track, sc = ui.scene, r = ui.row;
-        char note[8]; note_name(song.clip[sc][t].steps[r].note, note);
+        char note[64];
+        int voice=tracker_voice(r);
+        tracker_note_text(pattern_patch(&song,t,sc,r),step_pitch(r,voice),note,sizeof note);
         txt(31, 160, 1, MUTED, "%s   /   Clip %02d   /   Step %02d    %s", track_name(&song,t), sc+1, r+1, note);
         int first=bound(ui.step_field-6,0,step_field_count()-7);
         for(int i=first;i<first+7;i++) {
@@ -497,7 +507,7 @@ void stage_draw(const Meter *m) {
             label(46,y+8,1,i == ui.step_field ? LIME : MUTED,step_controls[i]);
             label(565,y+8,1,TEXT,val);
         }
-        stagefoot("L/R  Step     D-pad  Select / adjust     X  Pattern tools", "A  Add / audition     Y  Copy     SELECT  Paste     B  Back");
+        stagefoot(handheld_model==RG_DS_PLUS?"L/R  Step     X  Pattern tools     SELECT+Up  Pattern length":"L/R  Step     X  Pattern tools     MENU  Pattern length", "A  Add / audition     Y  Copy     SELECT  Paste     B  Back");
     } else if (ui.modal == PATTERN_TOOLS) {
         label(28,73,3,TEXT,"Pattern tools");
         const Clip *clip = &song.clip[ui.scene][ui.track];

@@ -2,7 +2,9 @@
 
 **Projects → Demos** includes four factory arrangements: *Confusion*, *Control*, *Show Me Love* and *The Logical Song*. Press **START** to play. **New project** offers an empty session and your saved templates.
 
-**STEP** edits the selected track’s pattern one step at a time. Set the note, velocity, gate, chance, repeats and timing. **SEQ** arranges scenes across tracks. For example, set scene 1 to four bars and scene 2 to eight, then enable **Song chain** to play them in order.
+In the piano roll or drum grid, select a note and press **MENU** to edit that step's velocity, gate, chance, repeats and timing. **X** opens the optional **Tracker** view of the same pattern. **SELECT** cycles through a chord's notes. **B** returns to the roll after leaving edit mode. Drum kits show pad names and the sliced sampler shows slice numbers. On the DS Plus, tap **Step controls** or **Tracker** below the grid. The button shortcut for step controls on this model is **SELECT + Up**.
+
+**SEQ** arranges scenes across tracks. For example, set scene 1 to four bars and scene 2 to eight, then enable **Song chain** to play them in order.
 
 [Install the current portable preview](portable-preview.md#install-a-preview) · [Check for an update in Relay](portable-preview.md#language-and-updates)
 
@@ -23,7 +25,7 @@ Open **FX → + Add effect → Curve shaper** on a bass or pad. The **Preset** r
 ## Make a loop
 
 1. Choose **New project → Deep House**. In Session, select a clip on the FM keys track and press **X**. Use the D-pad to choose a pitch and step. Press **A** to add a note. Add more pitches in that column for a chord. On a drum track the same editor opens a drum grid.
-2. Open **MENU → Pattern length** to set 1–128 steps. Press **A** to apply. In the editor, **X** switches to the numerical tracker. **SELECT + X** undoes a clip edit.
+2. Press **MENU** twice to set 1–128 steps. Press **A** to apply. In the editor, **X** switches to the numerical tracker. **SELECT + X** undoes a clip edit.
 3. Return to Session. **START** controls the transport. **A** on a filled cell launches the clip from step one, including when you press it again. **SELECT + ↓** queues a stop for that track at the next grid boundary. The **STOP** flag shows which track is waiting. **A** in the scene column launches the row.
 4. Open **Y** in Session to change the track name, instrument or color. In Track mode clips share the track instrument. Free mode lets steps select their own patch.
 

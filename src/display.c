@@ -54,7 +54,7 @@ static void panel_size(SDL_Window *w,SDL_Renderer *renderer,int *width,int *heig
     else if(!renderer || SDL_GetRendererOutputSize(renderer,width,height)<0) { *width=1024; *height=768; }
 }
 static int touch_pattern_dialog(void) {
-    return ui.modal==PATTERN_LENGTH || ui.modal==CLIPMENU ||
+    return ui.modal==PATTERN_LENGTH || ui.modal==STEP_DETAIL || ui.modal==CLIPMENU ||
            (ui.modal==CONFIRM && (ui.confirm==1 || ui.confirm==2));
 }
 static int primary_editor(void) {
@@ -395,12 +395,12 @@ static void header(const Meter *m,const char *title) {
     for (int i = 0; i < 4; i++)
         rect(908 + i * 19, 22, 13, 6, m->running && i == (int)(beat % 16) / 4 ? CORAL : LINE);
     label(25, 62, 3, TEXT, title ? title : ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE ? engines[song.patch[selected_patch()].type] : ui.page==INSTRUMENT && ui.instrument_open==PICK_PRESET ? "Presets" : pages[ui.page]);
-    const char *shortnames[] = {"LIVE","STEP","INST","FX","SEQ","MIX","SEND","MSTR","FILE","SET"};
+    const char *shortnames[] = {"LIVE","INST","FX","SEQ","MIX","SEND","MSTR","FILE","SET"};
     int active=ui.modal==APP_SETTINGS?PREFERENCES:ui.page;
     for (int i = 0; i < PAGES; i++) {
-        int x=392+i*57+(i>=MIXER?20:0)+(i==PREFERENCES?22:0);
+        int x=395+i*63+(i>=MIXER?20:0)+(i==PREFERENCES?22:0);
         if(i==MIXER || i==PREFERENCES) rect(x-13,81,1,33,LINE);
-        label_fit(x,86,0,active==i?LIME:FAINT,tr(shortnames[i]),55);
+        label_fit(x,86,0,active==i?LIME:FAINT,tr(shortnames[i]),61);
         if (i == active)
             rect(x, 113, 39, 3, LIME);
     }
@@ -495,48 +495,67 @@ static void session(const Meter *m) {
 static void pattern(const Meter *m) {
     Clip *c = &song.clip[ui.scene][ui.track];
     Track *t = &song.track[ui.track];
-    txt(26, 147, 2, TEXT, "T%02d  %s    /    Clip %02d", ui.track + 1,
-        track_name(&song, ui.track), ui.scene + 1);
-    txt(690, 153, 0, LIME, "%s    %02d STEPS", t->free_mode ? "FREE" : "TRACK", c->length);
-    const int xs[] = {112, 254, 378, 503, 646, 742, 871};
-    const char *cols[] = {"NOTE", "VEL", "GATE", "CHANCE", "RPT", "PATCH", "TIME"};
-    label(35, 196, 0, FAINT, "ROW");
-    for (int j = 0; j < 7; j++)
-        label(xs[j], 196, 0, ui.col == j ? CORAL : MUTED, cols[j]);
-    if (!c->length) {
-        label(35, 275, 2, MUTED, "Empty clip");
-        return;
+    int row=bound(ui.row,0,c->length?c->length-1:15);
+    int current_patch=pattern_patch(&song,ui.track,ui.scene,row);
+    const char *engine=song.patch[current_patch].type==KIT ? kit_names[song.kit[current_patch]] : engines[song.patch[current_patch].type];
+    txt(26,146,1,TEXT,"%s   /   %s %02d",track_name(&song,ui.track),tr("Clip"),ui.scene+1);
+    const Patch *instrument=&song.patch[current_patch];
+    char source[150];
+    if ((instrument->type==SAMPLE || instrument->type==GRANULAR) && instrument->sample[0]) {
+        snprintf(source,sizeof source,"%s / %s",engine,sample_title(instrument->sample));
+        engine=source;
     }
-    int fs = visible(ui.row, c->length, 12);
-    for (int i = 0; i < 12 && fs + i < c->length; i++) {
-        int row = fs + i, y = 230 + 34 * i;
-        Step v = c->steps[row];
-        int current = row == ui.row;
-        rect(25, y, 974, 31, current ? 0x333b37 : row % 4 ? BG : PANEL);
-        if (m->running && m->active[ui.track] == ui.scene && m->position[ui.track] == row)
-            rect(25, y, 4, 31, LIME);
-        if (current)
-            rect(xs[ui.col] - 6, y, (ui.col == 4 ? 90 : 110), 31, ui.editing ? CORAL : 0x4d4137);
-        txt(36, y + 2, 1, FAINT, "%02d", row + 1);
-        for (int j = 0; j < 7; j++) {
-            char buf[24] = ".";
-            if (j == 0)
-                note_name(v.note, buf);
-            else if (v.note) {
-                if (j == 5) {
-                    if (v.patch)
-                        snprintf(buf, sizeof buf, "%02d", v.patch);
-                    else
-                        strcpy(buf, "--");
-                } else if (j == 6) snprintf(buf, sizeof buf, "+%d", song.timing[ui.scene][ui.track][row]);
-                else
-                    snprintf(buf, sizeof buf, "%d", (int[]){0, v.vel, v.gate, v.chance, v.repeat}[j]);
-            }
-            label(xs[j], y + 2, 1,
-                  current && j == ui.col ? (ui.editing ? INK : CORAL)
-                  : v.note               ? TEXT
-                                         : FAINT,
-                  buf);
+    label_fit(430,146,1,LIME,engine,295);
+    txt(750,148,0,MUTED,"%s   /   %d %s",t->free_mode?"FREE":"TRACK",c->length,tr("Steps"));
+    const int xs[]={93,485,640,805,995};
+    const char *cols[]={t->free_mode?"Event":tracker_event_label(current_patch),"Velocity",
+                        t->free_mode?"Length / Repeat":tracker_uses_repeat(current_patch)?"Repeat":"Length","Patch"};
+    int count=t->free_mode?4:3;
+    int col=bound(ui.col,0,count-1);
+    label(35,196,0,MUTED,"Step");
+    for (int j=0;j<count;j++) label_fit(xs[j],196,0,j==col?CORAL:MUTED,tr(cols[j]),xs[j+1]-xs[j]-12);
+    if (!c->length) {label(35,275,2,MUTED,"Empty clip");return;}
+    int rows=bound((primary_height-330)/34,4,12);
+    int first=visible(row,c->length,rows);
+    for (int i=0;i<rows && first+i<c->length;i++) {
+        int r=first+i,y=230+34*i,current=r==row;
+        Step hit=c->steps[r];
+        int patch=pattern_patch(&song,ui.track,ui.scene,r);
+        int selected=current?tracker_voice(r):0;
+        rect(25,y,974,31,current?CELL:i%2?PANEL:BG);
+        if (m->running && m->active[ui.track]==ui.scene && m->position[ui.track]==r) rect(25,y,4,31,LIME);
+        if (current) {
+            edge(xs[col]-5,y,xs[col+1]-xs[col]-5,31,ui.editing?CORAL:LINE);
+            rect(xs[col]-5,y,3,31,CORAL);
+        }
+        txt(36,y+3,1,current?TEXT:FAINT,"%02d",r+1);
+        if (!hit.note) {label(xs[0],y+3,1,FAINT,"---");continue;}
+        int voices=1;
+        for (int v=1;v<4;v++) if (step_pitch(r,v)) voices++;
+        int width=(xs[1]-xs[0]-8)/voices, x=xs[0];
+        for (int v=0;v<4;v++) {
+            int pitch=step_pitch(r,v);
+            if (!pitch) continue;
+            char name[64];
+            tracker_note_text(patch,pitch,name,sizeof name);
+            if (current && v==selected && voices>1) {
+                char focus[72];
+                snprintf(focus,sizeof focus,"[%s]",name);
+                label_fit(x,y+3,1,LIME,focus,width-8);
+            } else label_fit(x,y+3,1,TEXT,name,width-8);
+            x+=width;
+        }
+        txt(xs[1],y+3,1,TEXT,"%d",roll_note_velocity(r,selected));
+        if (tracker_uses_repeat(patch)) txt(xs[2],y+3,1,TEXT,"%dx",hit.repeat);
+        else {
+            int duration=song.lengths[ui.scene][ui.track][r][selected];
+            txt(xs[2],y+3,1,TEXT,"%d %s",duration?duration:1,tr(duration>1?"Steps":"Step"));
+        }
+        if (t->free_mode) {
+            const char *name=song.patch[patch].type==KIT?kit_names[song.kit[patch]]:engines[song.patch[patch].type];
+            char text[64];
+            snprintf(text,sizeof text,"%02d %s",patch+1,name);
+            label_fit(xs[3],y+3,0,hit.patch?TEXT:MUTED,text,xs[4]-xs[3]-8);
         }
     }
 }
@@ -865,23 +884,16 @@ void draw(const Meter *m) {
     header(m,NULL);
     if (ui.page == SESSION)
         session(m);
-    else if (ui.page == PATTERN)
-        pattern(m);
     else if(ui.page==MIXER) mixer_console(m);
     else if(ui.page==INSTRUMENT) instrument_console(&m->scope);
     else if(ui.page==PROCESS || ui.page==SENDS || ui.page==MASTER) rack_console(m);
     else inspector(m);
     rect(24, primary_height-82, 976, 1, LINE);
     const char *hint = ui.page == SESSION ? "A  Launch     X  Pattern     Y  Track / clip"
-                       : ui.page == PATTERN
-                           ? (ui.editing ? "Left/right  Fine     Up/down  Coarse     A  Done"
-                                         : "A  Edit / add     X  Clear step     Y  Audition")
                        : ui.page == PROJECT ? "Up/down  Select     Left/right  Adjust     A  Open"
                        : ui.page == CHAIN   ? "X/Y  Chain position     D-pad  Select / adjust"
                        : ui.page == SENDS   ? "Up/down  Parameter     Left/right  Adjust"
                                             : "X/Y  Track     Up/down  Parameter     Left/right  Adjust";
-    if (ui.page == PATTERN && !ui.editing)
-        hint = "A  Edit / add     X  Clear     Y  Audition     MENU  Pattern";
     if(ui.page==INSTRUMENT) {
         if(ui.instrument_open==PICK_ENGINE)
             hint=engine_order[engine_selection()]==song.patch[selected_patch()].type?

@@ -46,8 +46,7 @@ int project_solo_clip(const Project *p,int track) {
         if((p->clip_state[scene][track]&2) && p->clip[scene][track].length) return scene;
     return -1;
 }
-int track_accent(const Project *p, int track, int scene, int step) {
-    if (p->track_color[track]) return p->track_color[track];
+int pattern_patch(const Project *p, int track, int scene, int step) {
     int patch = p->track[track].patch;
     if (p->track[track].free_mode && scene >= 0 && scene < SCENES) {
         const Clip *c = &p->clip[scene][track];
@@ -55,7 +54,11 @@ int track_accent(const Project *p, int track, int scene, int step) {
         if (step >= 0 && step < c->length && c->steps[step].patch)
             patch = c->steps[step].patch - 1;
     }
-    return p->instrument_color[patch];
+    return patch;
+}
+int track_accent(const Project *p, int track, int scene, int step) {
+    if (p->track_color[track]) return p->track_color[track];
+    return p->instrument_color[pattern_patch(p,track,scene,step)];
 }
 const char *const divisions[] = {"1/16", "1/8 trip", "1/8", "1/8 dot", "1/4", "1/4 dot", "1/2"};
 const float beats[] = {.25f, 1.f / 3, .5f, .75f, 1, 1.5f, 2};

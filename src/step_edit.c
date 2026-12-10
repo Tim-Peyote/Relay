@@ -1,4 +1,6 @@
 #include "interface.h"
+#include "settings.h"
+#include "touch_roll.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -10,13 +12,78 @@ typedef struct {
     Step hit;
     uint8_t notes[3], velocities[3], lengths[4], timing;
 } Event;
-int step_field_count(void) {
-    const Clip *clip=&song.clip[ui.scene][ui.track];
-    int patch=song.track[ui.track].patch;
-    if(song.track[ui.track].free_mode) {
-        int override=clip->steps[ui.row].patch;
-        patch=override?override-1:clip->patch;
+int step_pitch(int row, int voice) {
+    return voice ? song.chord[ui.scene][ui.track][row][voice-1] : song.clip[ui.scene][ui.track].steps[row].note;
+}
+int tracker_voice(int row) {
+    if (row==ui.row && ui.rollnote)
+        for (int v=1; v<4; v++) if (step_pitch(row,v)==ui.rollnote) return v;
+    return 0;
+}
+int tracker_next_voice(void) {
+    int selected=tracker_voice(ui.row);
+    for (int offset=1; offset<4; offset++) {
+        int next=(selected+offset)%4;
+        if (step_pitch(ui.row,next)) return next;
     }
+    return selected;
+}
+static int sliced(int patch) {
+    if (song.patch[patch].type!=SAMPLE || song.sample_edit[patch].mode!=SAMPLE_SLICES) return 0;
+    return !sampler_has_zones(patch);
+}
+const char *tracker_event_label(int patch) {
+    if (song.patch[patch].type==KIT) return "Pad";
+    if (sliced(patch)) return "Slice";
+    return "Note";
+}
+int tracker_uses_repeat(int patch) {
+    int type=song.patch[patch].type;
+    return type==KIT || (type>=KICK && type<=HAT) ||
+           (type==SAMPLE && (sliced(patch) || (song.sample_edit[patch].mode==SAMPLE_SHOT && !sampler_has_zones(patch))));
+}
+/* A zero note requests the instrument's initial trigger. Keep unassigned
+   legacy notes intact until the musician explicitly changes their pitch. */
+int tracker_note(int patch, int note, int delta, int coarse) {
+    int type=song.patch[patch].type;
+    if (coarse) delta*=type==KIT || sliced(patch) ? 4 : 12;
+    if (type==KIT) {
+        int kit=song.kit[patch];
+        int row=note?kit_note_row(kit,note):0;
+        if (!note && kit==USER_KIT) {
+            for (int pad=0;pad<SAMPLE_ZONES;pad++) {
+                const SampleZone *zone=&song.play[patch].zone[pad];
+                if (zone->wav[0][0] || zone->wav[1][0]) {row=pad;break;}
+            }
+        }
+        return kit_row_note(kit,bound(row+delta,0,kit_rows(kit)-1));
+    }
+    int root=song.sample_opts[patch].root;
+    if (sliced(patch))
+        return bound((note?note:bound(root,1,120))+delta,bound(root,1,120),bound(root+(2<<song.sample_edit[patch].slices)-1,1,120));
+    int initial=type==SAMPLE || type==GRANULAR ? root : instrument_key(type);
+    return bound((note?note:initial)+delta,1,120);
+}
+void tracker_note_text(int patch, int note, char *out, int size) {
+    if (!note) {snprintf(out,size,"---");return;}
+    if (song.patch[patch].type==KIT) {
+        int kit=song.kit[patch],row=kit_note_row(kit,note);
+        if (kit_row_note(kit,row)==note) {
+            snprintf(out,size,"%s",tr(kit_row_name(kit,row)));
+            return;
+        }
+    }
+    if (sliced(patch)) {
+        int index=note-song.sample_opts[patch].root;
+        if (index>=0 && index<(2<<song.sample_edit[patch].slices))
+            snprintf(out,size,tr("Slice %02d"),index+1);
+        else snprintf(out,size,tr("Unmapped %d"),note);
+        return;
+    }
+    note_name(note,out);
+}
+int step_field_count(void) {
+    int patch=pattern_patch(&song,ui.track,ui.scene,ui.row);
     return ladder_model(song.patch[patch].type) && song.articulation[patch].acid_wave?STEP_FIELDS:ACID_ACCENT;
 }
 static Event clipboard;
@@ -50,7 +117,8 @@ void step_value(int f, char *buf, int cap) {
         else if (e.hit.patch) snprintf(buf, cap, "Patch %02d", e.hit.patch);
         else snprintf(buf, cap, "Follow clip");
     } else {
-        int val[] = {e.hit.vel, e.hit.gate, e.hit.chance, e.hit.repeat};
+        int vel=roll_note_velocity(ui.row,tracker_voice(ui.row));
+        int val[] = {vel, e.hit.gate, e.hit.chance, e.hit.repeat};
         snprintf(buf, cap, "%d%s", val[f], f == GATE || f == CHANCE ? "%" : f == RATCHET ? "x" : "");
     }
 }
@@ -66,6 +134,11 @@ static void edit_value(Clip *clip, int delta) {
         ui.row = dest;
     } else {
         if (!e.hit.note) { notice("Add or paste a note first"); return; }
+        if (f==VELOCITY) {
+            int voice=tracker_voice(r),old=roll_note_velocity(r,voice),next=bound(old+delta,1,127);
+            if (next!=old) {remember_edit();set_voice_velocity(r,voice,next);}
+            return;
+        }
         if(f==ACID_ACCENT || f==ACID_SLIDE) {
             uint8_t *value=f==ACID_ACCENT?&e.hit.vel:&e.hit.gate;
             int on=f==ACID_ACCENT?*value>=104:*value==100;
@@ -130,6 +203,7 @@ void step_input(int k) {
     Clip *clip = &song.clip[ui.scene][ui.track];
     int last = clip->length ? clip->length-1 : 15;
     ui.row = bound(ui.row,0,last);
+    if (k==MENU && ui.modal==STEP_DETAIL) {ui.modal=PATTERN_LENGTH;return;}
     if (k == B || k == MENU) { ui.modal = ui.length_return; return; }
     if (k == START) { transport(); return; }
     int delta = k == LEFT ? -1 : k == RIGHT ? 1 : 0;
@@ -149,8 +223,8 @@ void step_input(int k) {
         if (!clip->steps[ui.row].note) {
             remember_edit();
             ensure_pattern();
-            int n = ui.length_return == ROLL ? ui.rollnote : 60;
-            clip->steps[ui.row] = (Step){n,96,90,100,1,0};
+            int n = ui.length_return == ROLL ? ui.rollnote : tracker_note(selected_patch(),0,0,0);
+            clip->steps[ui.row] = (Step){n,96,90,100,1,clip->steps[ui.row].patch};
             ui.dirty = 1;
         }
         preview(ui.track, ui.scene, ui.row);

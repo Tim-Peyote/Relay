@@ -105,7 +105,8 @@ int surface_check(void) {
     }
     key_event(SDL_KEYUP,SDLK_e);
     master_x=50;master_y=0;
-    key_event(SDL_KEYDOWN,SDLK_e);key_event(SDL_KEYUP,SDLK_e);CHECK(ui.page==PATTERN);
+    key_event(SDL_KEYDOWN,SDLK_e);key_event(SDL_KEYUP,SDLK_e);CHECK(ui.page==INSTRUMENT && ui.modal==NONE);
+    input(L);CHECK(ui.page==SESSION && ui.modal==NONE);
     studio_shortcut(SESSION);
     key_event(SDL_KEYDOWN,SDLK_TAB);key_event(SDL_KEYDOWN,SDLK_e);
     key_event(SDL_KEYUP,SDLK_e);key_event(SDL_KEYUP,SDLK_TAB);

@@ -791,6 +791,9 @@ static int key_zone(int prog,int note) {
     }
     return best;
 }
+int sampler_has_zones(int patch) {
+    return song.play[patch].keymap && key_zone(patch,60)>=0;
+}
 static void glide_to(Voice *v,int note,int held,int vel) {
     float previous=v->gliding?v->hz*v->glide_ratio:v->hz;
     v->key=note;v->hz=pitch[note];v->increment=v->hz/SR;

@@ -266,6 +266,8 @@ void meters(Meter *m) {
     if(state==3) m->running|=running[1-active]();
 }
 int rack0_midi_patch(int),rack1_midi_patch(int);
+int rack0_sampler_has_zones(int),rack1_sampler_has_zones(int);
+int sampler_has_zones(int patch) {return active?rack1_sampler_has_zones(patch):rack0_sampler_has_zones(patch); }
 void rack0_midi_expression(int,int,int,int),rack1_midi_expression(int,int,int,int);
 void midi_expression(int track,int kind,int note,int value) {
     if(active) rack1_midi_expression(track,kind,note,value);

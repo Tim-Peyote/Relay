@@ -15,6 +15,7 @@
 #define play_pad FN(play_pad)
 #define midi_note FN(midi_note)
 #define midi_patch FN(midi_patch)
+#define sampler_has_zones FN(sampler_has_zones)
 #define midi_keys_control FN(midi_keys_control)
 #define midi_expression FN(midi_expression)
 #define record_midi_event FN(record_midi_event)

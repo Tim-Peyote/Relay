@@ -5,12 +5,13 @@
 #include <stdlib.h>
 #include "interface.h"
 #include "live_surface.h"
+#include "touch_roll.h"
 #include "library.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 Ui ui = {.scene_col = 1, .octave = 4, .padlast = -1, .loadedslot = -1, .fadebars = 4, .rollnote = 60};
-const char *const pages[] = {"Session","Pattern","Instruments","Track FX","Chain","Mixer","Sends","Master","Project","Settings"};
+const char *const pages[] = {"Session","Instruments","Track FX","Chain","Mixer","Sends","Master","Project","Settings"};
 const char *const clipactions[CLIP_ACTIONS] = {
     [CLIP_RESET_MIX] = "Reset all M/S", [CLIP_STOP] = "Stop playing clip",
     [CLIP_MUTE]="Mute clip", [CLIP_SOLO]="Solo clip", [CLIP_LIVE]="Performance pads / FX", [CLIP_DECKS]="Two decks / transition",
@@ -95,10 +96,6 @@ enum {
     PLUS,
     ACT
 };
-static const char *const column_names[] = {"Note", "Velocity", "Gate", "Chance", "Repeat", "Patch", "Timing"};
-const char *column_name(int c) {
-    return column_names[c];
-}
 void note_name(int n, char *buf) {
     if (!n) {
         strcpy(buf, "---");
@@ -114,11 +111,8 @@ static Clip *clip(void) {
 int selected_patch(void) {
     Clip *c = clip();
     if (ui.page == INSTRUMENT && ui.patch_focus == CLIP_PATCH) return c->patch;
-    if (!song.track[ui.track].free_mode || (ui.page == INSTRUMENT && ui.patch_focus == CLIP_TRACK_PATCH))
-        return song.track[ui.track].patch;
-    if (c->length && c->steps[bound(ui.row, 0, c->length - 1)].patch)
-        return c->steps[bound(ui.row, 0, c->length - 1)].patch - 1;
-    return c->patch;
+    if (ui.page==INSTRUMENT && ui.patch_focus==CLIP_TRACK_PATCH) return song.track[ui.track].patch;
+    return pattern_patch(&song,ui.track,ui.scene,bound(ui.row,0,c->length?c->length-1:0));
 }
 static int pad_patch(void) {return song.track[ui.track].free_mode ? clip()->patch : song.track[ui.track].patch;}
 int pad_model(void) {return song.kit[pad_patch()];}
@@ -736,16 +730,21 @@ void open_length(void) {
     ui.row = bound(ui.row, 0, ui.length_draft - 1);
     ui.modal = PATTERN_LENGTH;
 }
-static void open_pattern(void) {
-    ui.page = PATTERN;
-    ui.row = bound(ui.row, 0, clip()->length ? clip()->length - 1 : 15);
-    ui.modal = NONE;
-    ui.editing = 0;
-    ui.scene_col = 0;
+void open_step_controls(void) {
+    open_length();
+    ui.modal=STEP_DETAIL;
+    ui.step_field=0;
+}
+void open_tracker(void) {
+    ui.tracker_return=ui.modal;
+    ui.modal=TRACKER;
+    ui.col=ui.rolllength==2 ? TRACKER_VELOCITY : ui.rolllength==1 && !tracker_uses_repeat(selected_patch()) ? TRACKER_LENGTH : TRACKER_EVENT;
+    ui.editing=0;
 }
 static void switchpage(int page) {
     page=(page+PAGES)%PAGES;
     if(page==PREFERENCES) {settings_open();return;}
+    ui.col=TRACKER_EVENT;
     ui.page=page;
     ui.sends_from_track=0; ui.instrument_open=PICK_ENGINE; ui.engine_cursor=ui.preset=-1;
     ui.rack = ui.panel = ui.param = 0;
@@ -938,7 +937,7 @@ static void clipmenu(int k) {
     if (a == CLIP_DECKS) {ui.modal=PERFORM;ui.fx_tab=1;ui.xy=0;return;}
     if (a == CLIP_LIVE) { ui.modal=PERFORM; ui.fx_tab=ui.xy=0; return; }
     if (a == CLIP_OPEN) {
-        open_pattern();
+        ui.scene_col=0;
         open_roll();
     } else if (a == CLIP_LENGTH) {
         open_length();
@@ -989,34 +988,32 @@ static void clipmenu(int k) {
 }
 static void pattern_input(int k) {
     Clip *c = clip();
-    if (!c->length) {
-        if (k == A) {
-            remember_edit(); ensure_pattern(); open_pattern();
-            c->steps[ui.row] = (Step){60,96,90,100,1,0};
+    ui.row = bound(ui.row,0,c->length ? c->length-1 : 15);
+    Step *st=&c->steps[ui.row];
+    int last_col=song.track[ui.track].free_mode ? TRACKER_PATCH : TRACKER_LENGTH;
+    ui.col=bound(ui.col,0,last_col);
+    if (k==B) {
+        if (ui.editing) ui.editing=0;
+        else {
+            if (st->note) ui.rollnote=step_pitch(ui.row,tracker_voice(ui.row));
+            ui.modal=ui.tracker_return;
+            ui.rolllength=0;
         }
-        else if (k == B)
-            switchpage(SESSION);
         return;
     }
-    ui.row = bound(ui.row, 0, c->length - 1);
-    Step *st = &c->steps[ui.row];
-    if (k == B) {
-        if (ui.editing)
-            ui.editing = 0;
-        else
-            switchpage(SESSION);
-        return;
-    }
-    if (k == A) {
-        if (!ui.editing)
-            remember_edit();
+    if (k==A) {
+        if (!ui.editing) remember_edit();
         if (!st->note) {
-            *st = (Step){60, 96, 70, 100, 1, 0};
+            ensure_pattern();
+            int pitch=tracker_note(selected_patch(),ui.rollnote,0,0);
+            *st=(Step){pitch,96,90,100,1,st->patch};
+            ui.rollnote=pitch;
             changed();
         }
-        ui.editing ^= 1;
+        ui.editing^=1;
         return;
     }
+    if (!c->length) return;
     if (k == X) {
         remember_edit();
         memset(song.chord[ui.scene][ui.track][ui.row], 0, 3);
@@ -1039,17 +1036,41 @@ static void pattern_input(int k) {
         if (k == UP || k == DOWN)
             ui.row = bound(ui.row + dir, 0, c->length - 1);
         else
-            ui.col = bound(ui.col + dir, 0, 6);
+            ui.col = bound(ui.col + dir, 0, last_col);
         return;
     }
-    uint8_t *v[] = {&st->note, &st->vel, &st->gate, &st->chance, &st->repeat, &st->patch, &song.timing[ui.scene][ui.track][ui.row]};
-    int lo[] = {1, 1, 1, 0, 1, 0, 0}, hi[] = {120, 127, 100, 100, 4, PATCHES, 23},
-        coarse[] = {12, 8, 10, 10, 1, 4, 6};
-    int delta = k == UP ? coarse[ui.col] : k == DOWN ? -coarse[ui.col] : dir;
-    *v[ui.col] = bound(*v[ui.col] + delta, lo[ui.col], hi[ui.col]);
+    int patch=selected_patch(), voice=tracker_voice(ui.row);
+    int note=step_pitch(ui.row,voice);
+    if (!note) return;
+    int coarse=k==UP || k==DOWN;
+    int delta=(k==RIGHT || k==UP) ? 1 : -1;
+    if (ui.col==TRACKER_EVENT) {
+        int next=tracker_note(patch,note,delta,coarse);
+        if (next==note) return;
+        for (int v=0;v<4;v++) if (step_pitch(ui.row,v)==next) {notice("Note already present");return;}
+        if (voice) song.chord[ui.scene][ui.track][ui.row][voice-1]=next;
+        else st->note=next;
+        ui.rollnote=next;
+        preview(ui.track,ui.scene,ui.row);
+    } else if (ui.col==TRACKER_VELOCITY) {
+        int old=roll_note_velocity(ui.row,voice),next=bound(old+delta*(coarse?8:1),1,127);
+        if (next==old) return;
+        set_voice_velocity(ui.row,voice,next);
+    } else if (ui.col==TRACKER_LENGTH && !tracker_uses_repeat(patch)) {
+        uint8_t *length=&song.lengths[ui.scene][ui.track][ui.row][voice];
+        int old=*length?*length:1,next=bound(old+delta*(coarse?4:1),1,STEPS);
+        if (old==next) return;
+        *length=next;
+    } else if (ui.col==TRACKER_PATCH) {
+        int next=bound(st->patch+delta*(coarse?4:1),0,PATCHES);
+        if (next==st->patch) return;
+        st->patch=next;
+    } else {
+        int next=bound(st->repeat+delta,1,4);
+        if (next==st->repeat) return;
+        st->repeat=next;
+    }
     changed();
-    if (ui.col == 0)
-        preview(ui.track, ui.scene, ui.row);
 }
 void inspector_action(int k) {
     Field f[FIELD_CAPACITY];
@@ -1276,8 +1297,12 @@ void input(int k) {
         }
         return;
     }
-    if (k == MENU && (ui.modal == ROLL || (ui.modal == NONE && ui.page == PATTERN))) {
-        open_length();
+    if (k==MENU && (ui.modal==ROLL || ui.modal==TRACKER)) {open_step_controls();return;}
+    if (ui.modal==TRACKER) {
+        if (k==START) transport();
+        else if (k==SELECT) ui.rollnote=step_pitch(ui.row,tracker_next_voice());
+        else if (k==L || k==R) ui.row=bound(ui.row+(k==R?1:-1),0,clip()->length?clip()->length-1:15);
+        else pattern_input(k);
         return;
     }
     if (k == MENU && ui.modal == PERFORM) {
@@ -1371,10 +1396,6 @@ void input(int k) {
     if (ui.page == MIXER || ui.page == MASTER || ui.page == PROCESS || ui.page == SENDS || ui.page == INSTRUMENT) {
         studio_input(k); return;
     }
-    if (ui.page == PATTERN) {
-        pattern_input(k);
-        return;
-    }
     if (ui.page != SESSION) {
         inspector_action(k);
         return;
@@ -1402,7 +1423,7 @@ void input(int k) {
             launch(ui.track, ui.scene);
     }
     if (k == X) {
-        open_pattern();
+        ui.scene_col=0;
         open_roll();
     }
     if (k == B)

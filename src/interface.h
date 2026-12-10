@@ -2,10 +2,10 @@
 #define RELAY_INTERFACE_H
 #include "relay.h"
 #include <SDL.h>
-#define RELAY_BUILD "021-alpha.46"
-enum { SESSION, PATTERN, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
+#define RELAY_BUILD "021-alpha.47"
+enum { SESSION, INSTRUMENT, PROCESS, CHAIN, MIXER, SENDS, MASTER, PROJECT, PREFERENCES, PAGES };
 enum { LEFT, RIGHT, UP, DOWN, A, B, X, Y, L, R, START, SELECT, MENU, QUICK_MIX, QUICK_SEND, QUICK_ENGINE, QUICK_LIVE, PREV_TRACK, NEXT_TRACK, OPEN_SETTINGS, RESET_MIX_SWITCHES };
-enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS, UPDATE_TRANSFER, BANK_PROGRAMS, DELETE_DRAFT };
+enum { NONE, HELP, CLIPMENU, CONFIRM, PADS, HOME, FILES, ROLL, PERFORM, RENAME, DELETE_TEMPLATE, PATTERN_LENGTH, DELETE_PROJECT, EXIT_APP, STEP_DETAIL, PATTERN_TOOLS, REPLACE_SOUND, REMOVE_SOUND, SAMPLE_TAKE, RESAMPLE_TAKE, UPDATE_PROMPT, APP_SETTINGS, UPDATE_TRANSFER, BANK_PROGRAMS, DELETE_DRAFT, TRACKER };
 enum { CLIP_OPEN, CLIP_STOP, CLIP_MUTE, CLIP_SOLO, CLIP_COPY, CLIP_PASTE, CLIP_CLEAR, CLIP_LENGTH, CLIP_RESET_MIX,
        CLIP_LIVE, CLIP_DECKS, CLIP_SAMPLE, TRACK_NAME, PATCH_COLOR, CLIP_TRACK_PATCH, CLIP_MODE, CLIP_PATCH,
        TRACK_COLOR, CLIP_PADS, CLIP_ACTIONS };
@@ -17,7 +17,7 @@ typedef struct {
         confirm, dirty, quit, padrec, octave, padlast, loadedslot, homecat, homepos, rollnote,
         rolllength, fx_tab, fadebars, manualfade, op, fxbank, kit_page, patch_focus, namechar, rename_kind,
         exit_return, browser_return, single_bank, cue_library, length_return, length_draft, step_field, tool_field, tool_amount;
-    int library_only, preference;
+    int library_only, preference, tracker_return;
     int rack, panel, param, mix_lane, drum, osc, preset, xy, device_choice, instrument_open, engine_cursor, bank_back, band, sends_from_track, user_bank, user_row, role;
     uint8_t zone, layer, capture_source, master_bus,curve_point,slice_marker,punch;
     char editname[21];
@@ -92,9 +92,19 @@ int home_count(void);
 void home_pick(int category, int position, int open_selection);
 void request_exit(void);
 void open_roll(void);
+void open_tracker(void);
+void open_step_controls(void);
 void open_length(void);
 void ensure_pattern(void);
 void step_input(int key);
+int step_pitch(int row, int voice);
+int tracker_voice(int row);
+int tracker_next_voice(void);
+int tracker_note(int patch, int note, int delta, int coarse);
+int tracker_uses_repeat(int patch);
+const char *tracker_event_label(int patch);
+enum { TRACKER_EVENT, TRACKER_VELOCITY, TRACKER_LENGTH, TRACKER_PATCH };
+void tracker_note_text(int patch, int note, char *out, int size);
 extern const char *const step_controls[];
 int step_field_count(void);
 void step_value(int field, char *buf, int cap);

@@ -55,10 +55,14 @@ static void draw_touch_roll(const Meter *m,int h) {
     if(m->running && m->active[t]==s && pos>=0 && pos<g.columns)
         rect(grid.x+pos*grid.w/g.columns,grid.y,3,grid.h,CORAL);
     int voice=roll_voice(ui.row,ui.rollnote);char name[12];note_name(ui.rollnote,name);
+    char caption[150];
     if(voice>=0 && ui.row<g.length)
-        txt(28,h-140,1,TEXT,"Step %02d   %s   Length %d   Velocity %d",ui.row+1,name,
-            bound(song.lengths[s][t][ui.row][voice],1,STEPS),roll_display_velocity(ui.row,voice));
-    else label(28,h-140,1,MUTED,g.kit?"Tap to toggle a hit. Hold to select.":"Tap to toggle. Hold to select. Drag to move or resize.");
+        snprintf(caption,sizeof caption,tr("Step %02d   %s   Length %d   Velocity %d"),ui.row+1,name,
+                 bound(song.lengths[s][t][ui.row][voice],1,STEPS),roll_display_velocity(ui.row,voice));
+    else snprintf(caption,sizeof caption,"%s",tr(g.kit?"Tap to toggle a hit. Hold to select.":"Tap to toggle. Hold to select. Drag to move or resize."));
+    label_fit(28,h-140,0,MUTED,caption,g.details.x-40);
+    box(g.details,CELL);label_fit(g.details.x+9,g.details.y+13,1,TEXT,tr("Step controls"),g.details.w-16);
+    box(g.tracker,CELL);label_fit(g.tracker.x+9,g.tracker.y+13,1,TEXT,tr(ui.modal==TRACKER?"Back":"Tracker"),g.tracker.w-16);
     label(28,h-77,1,MUTED,"Velocity");
     control_slider(g.velocity,voice>=0?roll_display_velocity(ui.row,voice):0,127,voice>=0?CORAL:LINE);
 }
@@ -155,7 +159,7 @@ static void draw_surface(const Meter *m,int h,int page) {
         return;
     }
     label(26,18,3,TEXT,"Performance");
-    if(companion_active() && (ui.modal==ROLL || (ui.modal==NONE && ((ui.page==SESSION && !ui.scene_col) || ui.page==PATTERN)))) {
+    if(companion_active() && (ui.modal==ROLL || ui.modal==TRACKER || (ui.modal==NONE && ui.page==SESSION && !ui.scene_col))) {
         box((SDL_Rect){481,17,217,66},CELL);label(501,31,2,TEXT,"Notes");
     } else txt(389,41,1,MUTED,"%.0f BPM   %s",m->bpm,m->running?"PLAY":"STOP");
     box(l.mode,CELL);label(l.mode.x+24,l.mode.y+18,2,LIME,ui.punch?"Punch":"Toggle");
@@ -436,6 +440,23 @@ int surface_render_check(int width,int height,int dual) {
         activate_dock(&length.controls[65],PATTERN_LENGTH);make_dock(&length,768,PATTERN_LENGTH);
         activate_dock(&length.controls[32],PATTERN_LENGTH);activate_dock(&length.controls[67],PATTERN_LENGTH);
         if(song.clip[0][ui.track].length!=97)ok=layout_mismatch(__LINE__);
+        ui.row=0;ui.rollnote=63;ui.modal=ROLL;
+        RollGrid actions=roll_grid(768);
+        finger.x=(actions.details.x+50)/1023.f;finger.y=.5f+.5f*(actions.details.y+20)/767.f;
+        finger.type=SDL_FINGERDOWN;handle_surface_event(&finger);
+        finger.type=SDL_FINGERUP;handle_surface_event(&finger);
+        int root_velocity=song.clip[ui.scene][ui.track].steps[0].vel;
+        int previous_velocity=roll_note_velocity(0,tracker_voice(0));
+        if(ui.modal!=STEP_DETAIL || !tap_clip_control(STEP_DETAIL,DOCK_KEY,RIGHT) ||
+           roll_note_velocity(0,tracker_voice(0))!=previous_velocity+1 ||
+           song.clip[ui.scene][ui.track].steps[0].vel!=root_velocity ||
+           !tap_clip_control(STEP_DETAIL,DOCK_KEY,B) || ui.modal!=ROLL) ok=layout_mismatch(__LINE__);
+        finger.x=(actions.tracker.x+50)/1023.f;finger.y=.5f+.5f*(actions.tracker.y+20)/767.f;
+        finger.type=SDL_FINGERDOWN;handle_surface_event(&finger);
+        finger.type=SDL_FINGERUP;handle_surface_event(&finger);
+        if(ui.modal!=TRACKER) ok=layout_mismatch(__LINE__);
+        draw(&meter);draw_touch_window(&meter);
+        if(tracker_voice(0)!=1 || !capture_layout(top,"dual-adaptive-step")) ok=layout_mismatch(__LINE__);
     }
 done:
     surface_cancel();release_graphics();

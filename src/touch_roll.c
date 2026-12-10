@@ -18,7 +18,8 @@ static struct {
 
 RollGrid roll_grid(int h) {
     RollGrid g={.grid={158,202,842,h-358},.velocity={158,h-90,842,61},
-        .zoom={481,17,217,66},.live={746,17,254,66}};
+        .zoom={481,17,217,66},.live={746,17,254,66},
+        .details={640,h-150,184,52},.tracker={832,h-150,168,52}};
     for(int i=0;i<6;i++) g.commands[i]=(SDL_Rect){24+i*164,110,156,62};
     Clip *c=&song.clip[ui.scene][ui.track];
     g.length=c->length?c->length:16;g.columns=columns;
@@ -130,6 +131,12 @@ int roll_touch_event(const SDL_TouchFingerEvent *f,int x,int y,int h) {
     if(f->type!=SDL_FINGERDOWN) return 0;
     RollGrid g=roll_grid(h);
     if(x>=24 && x<460 && y>=16 && y<103) {open_length();return 1;}
+    if(inside(g.details,x,y)) {open_step_controls();return 1;}
+    if(inside(g.tracker,x,y)) {
+        if(ui.modal==TRACKER) {ui.editing=0;input(B);}
+        else open_tracker();
+        return 1;
+    }
     if(inside(g.zoom,x,y)) {columns=columns==8?16:8;return 1;}
     if(inside(g.live,x,y)) {
         surface_show_notes(0);

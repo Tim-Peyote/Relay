@@ -190,7 +190,7 @@ int controls_event(SDL_Event e) {
         } else if(!brick_controls && selectdown && k==UP && !ui.library_only && !cue_loading()) {
             selectused=1;held=-1;k=MENU;
         } else if(selectdown && ui.library_only && k!=START) {selectused=1;k=-1;} else if(selectdown && cue_loading()) {selectused=1;k=-1;} else if (selectdown && ui.modal != NONE && ui.modal != HOME &&
-                   ui.modal != PERFORM && ui.modal != ROLL &&
+                   ui.modal != PERFORM && ui.modal != ROLL && ui.modal != TRACKER &&
                    !(k == X && (ui.modal == STEP_DETAIL || ui.modal == PATTERN_TOOLS || ui.modal == PATTERN_LENGTH))) {
             selectused = 1;
             k = -1;

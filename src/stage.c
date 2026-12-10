@@ -502,12 +502,7 @@ static void roll_input(int k) {
         transport();
         return;
     }
-    if (k == X) {
-        ui.modal = NONE;
-        ui.page = PATTERN;
-        ui.editing = 0;
-        return;
-    }
+    if (k==X) {open_tracker();return;}
     if (k == Y) {
         if (index >= 0) {
             ui.rolllength = (ui.rolllength + 1) % 3;
@@ -621,10 +616,7 @@ int roll_note_velocity(int r,int voice) {
     int v=voice?song.chord_velocity[ui.scene][ui.track][r][voice-1]:0;
     return v?v:song.clip[ui.scene][ui.track].steps[r].vel;
 }
-void roll_set_velocity(int r,int pitch,int value) {
-    int voice=roll_voice(r,pitch);
-    if(voice<0 || roll_note_velocity(r,voice)==value) return;
-    remember_edit();
+void set_voice_velocity(int r,int voice,int value) {
     Step *step=&song.clip[ui.scene][ui.track].steps[r];
     uint8_t *vel=song.chord_velocity[ui.scene][ui.track][r];
     if(voice) vel[voice-1]=bound(value,1,127);
@@ -633,6 +625,12 @@ void roll_set_velocity(int r,int pitch,int value) {
         step->vel=bound(value,1,127);
     }
     ui.dirty=1;
+}
+void roll_set_velocity(int r,int pitch,int value) {
+    int voice=roll_voice(r,pitch);
+    if(voice<0 || roll_note_velocity(r,voice)==value) return;
+    remember_edit();
+    set_voice_velocity(r,voice,value);
 }
 void roll_set_note(int r,int pitch,int duration,int erase) {
     Clip *c=&song.clip[ui.scene][ui.track];

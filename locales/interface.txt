@@ -497,3 +497,24 @@ Reset all M/S|清除全部 M/S|전체 M/S 해제|全 M/S 解除|Zrušit vše M/S
 Full mix restored|已恢复完整混音|전체 믹스 복원됨|全ミックス復帰|Celý mix obnoven|Mix complet rétabli
 SELECT+Left  Mute   SELECT+Right  Solo   Hold SELECT  Reset M/S|SELECT+← 静音   SELECT+→ 独奏   长按 SELECT 清除 M/S|SELECT+← 뮤트   SELECT+→ 솔로   SELECT 길게 M/S 해제|SELECT+← ミュート   SELECT+→ ソロ   SELECT 長押し M/S 解除|SELECT+← Ztlumit   SELECT+→ Sólo   Podrž SELECT pro zrušení M/S|SELECT+← Muet   SELECT+→ Solo   Maintenir SELECT pour effacer M/S
 Hold SELECT  Reset all M/S|长按 SELECT 清除全部 M/S|SELECT 길게 전체 M/S 해제|SELECT 長押しで全 M/S 解除|Podrž SELECT pro zrušení všech M/S|Maintenir SELECT pour effacer tous les M/S
+Steps|步|스텝|ステップ|kr.|pas
+Note|音符|음표|ノート|Nota|Note
+Pad|打击垫|패드|パッド|Pad|Pad
+Slice|切片|슬라이스|スライス|Řez|Tranche
+Slice %02d|切片 %02d|슬라이스 %02d|スライス %02d|Řez %02d|Tranche %02d
+Unmapped %d|未映射 %d|미지정 %d|割当なし %d|Bez mapy %d|Hors zone %d
+Repeat|重复|반복|リピート|Opakování|Répétition
+Length / Repeat|长度 / 重复|길이 / 반복|長さ / リピート|Délka / opak.|Durée / Répét.
+Patch|音色|패치|音色|Zvuk|Son
+Event|事件|이벤트|イベント|Událost|Événement
+A  Edit / add     X  Clear step     Y  Audition     MENU  Step controls|A 编辑   X 清除步   Y 试听   MENU 步进设置|A 편집   X 스텝 지우기   Y 듣기   MENU 스텝 설정|A 編集   X ステップ消去   Y 試聴   MENU ステップ設定|A Upravit   X Smazat krok   Y Poslech   MENU Nastavení|A Éditer   X Effacer le pas   Y Écouter   MENU Réglages
+SELECT  Next chord note     L/R  Pages     START  Transport|SELECT 下个音符   L/R 页面   START 播放|SELECT 다음 음표   L/R 페이지   START 재생|SELECT 次のノート   L/R ページ   START 再生|SELECT Další nota   L/R Stránky   START Přehrát|SELECT Note suivante   L/R Pages   START Lecture
+L/R  Step     B  Back|L/R 步   B 返回|L/R 스텝   B 뒤로|L/R ステップ   B 戻る|L/R Krok   B Zpět|L/R Pas   B Retour
+SELECT  Next chord note     L/R  Step     B  Back|SELECT 下个音符   L/R 步   B 返回|SELECT 다음 음표   L/R 스텝   B 뒤로|SELECT 次のノート   L/R ステップ   B 戻る|SELECT Další nota   L/R Krok   B Zpět|SELECT Note suivante   L/R Pas   B Retour
+L/R  Step     X  Pattern tools     MENU  Pattern length|L/R 步   X 工具   MENU 长度|L/R 스텝   X 도구   MENU 길이|L/R ステップ   X ツール   MENU 長さ|L/R Krok   X Nástroje   MENU Délka|L/R Pas   X Outils   MENU Longueur
+L/R  Step     X  Pattern tools     SELECT+Up  Pattern length|L/R 步   X 工具   SELECT+↑ 长度|L/R 스텝   X 도구   SELECT+↑ 길이|L/R ステップ   X ツール   SELECT+↑ 長さ|L/R Krok   X Nástroje   SELECT+↑ Délka|L/R Pas   X Outils   SELECT+↑ Longueur
+Left/right  Time     MENU  Step controls     SELECT  Audition|←→ 时间   MENU 步进设置   SELECT 试听|←→ 시간   MENU 스텝 설정   SELECT 듣기|←→ 時間   MENU ステップ設定   SELECT 試聴|←→ Čas   MENU Nastavení kroku   SELECT Poslech|←→ Temps   MENU Réglages du pas   SELECT Écouter
+Left/right  Time     SELECT+Up  Step controls|←→ 时间   SELECT+↑ 步进设置|←→ 시간   SELECT+↑ 스텝 설정|←→ 時間   SELECT+↑ ステップ設定|←→ Čas   SELECT+↑ Nastavení kroku|←→ Temps   SELECT+↑ Réglages du pas
+D-pad  Time / pitch     L/R  16 steps     MENU  Step controls     B  Session|方向键 时间 / 音高   L/R 16 步   MENU 步进设置   B 返回|방향키 시간 / 음정   L/R 16 스텝   MENU 스텝 설정   B 뒤로|方向キー 時間 / 音程   L/R 16 ステップ   MENU ステップ設定   B 戻る|D-pad Čas / tón   L/R 16 kroků   MENU Nastavení   B Zpět|D-pad Temps / note   L/R 16 pas   MENU Réglages   B Retour
+D-pad  Time / pitch     SELECT+Up  Step controls     B  Session|方向键 时间 / 音高   SELECT+↑ 步进设置   B 返回|방향키 시간 / 음정   SELECT+↑ 스텝 설정   B 뒤로|方向キー 時間 / 音程   SELECT+↑ ステップ設定   B 戻る|D-pad Čas / tón   SELECT+↑ Nastavení kroku   B Zpět|D-pad Temps / note   SELECT+↑ Réglages du pas   B Retour
+A  Edit / add     X  Clear step     SELECT+Up  Step controls|A 编辑   X 清除步   SELECT+↑ 步进设置|A 편집   X 스텝 지우기   SELECT+↑ 스텝 설정|A 編集   X ステップ消去   SELECT+↑ ステップ設定|A Upravit   X Smazat krok   SELECT+↑ Nastavení|A Éditer   X Effacer le pas   SELECT+↑ Réglages

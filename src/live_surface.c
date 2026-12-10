@@ -53,7 +53,7 @@ int surface_page(void) {
         if ((ui.page == INSTRUMENT && ui.instrument_open == EDIT_ENGINE && ui.rack > 0) ||
             ui.page == PROCESS || ui.page == SENDS || ui.page == MASTER) return SURFACE_PARAMETER;
     }
-    if(companion_active() && ui.modal==NONE && ui.page==PATTERN) return show_notes?SURFACE_ROLL:SURFACE_LIVE;
+    if(companion_active() && ui.modal==TRACKER) return show_notes?SURFACE_ROLL:SURFACE_LIVE;
     if(companion_active() && ((ui.modal==NONE && !(ui.page==SESSION && !ui.scene_col && !show_notes)) ||
        (ui.modal==HOME && ui.cue_library))) return SURFACE_CONTEXT;
     if (ui.modal == NONE || ui.modal == PERFORM || (ui.modal == HOME && ui.cue_library))
@@ -157,7 +157,7 @@ static int control_at(int page, const SurfaceLayout *l, int x, int y) {
         if (contains(l->xy, x, y)) return LIVE_XY;
         if (contains(l->fader, x, y) && deck_state()) return LIVE_FADER;
         if (contains(l->mode, x, y)) return LIVE_MODE;
-        if(companion_active() && (ui.modal==ROLL || (ui.modal==NONE && ((ui.page==SESSION && !ui.scene_col) || ui.page==PATTERN))) &&
+        if(companion_active() && (ui.modal==ROLL || ui.modal==TRACKER || (ui.modal==NONE && ui.page==SESSION && !ui.scene_col)) &&
            contains((SDL_Rect){481,17,217,66},x,y)) return SHOW_NOTES;
     } else if (page == SURFACE_EQ) {
         if (companion_active() && contains(l->mode,x,y)) return EQ_PIN;
