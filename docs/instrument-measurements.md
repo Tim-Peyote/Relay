@@ -2,6 +2,10 @@
 
 Relay 021 alpha 36 played 2,081 programs in 28 installed banks on a TRIMUI Brick Pro. Every program produced finite audio on MIDI notes 48 and 72 at velocity 100. Individual reference tests below use the audio written by the console's sequencer and mixer. These digital recordings end before the headphone amplifier and speaker.
 
+## Demo playback on the handheld
+
+All five complete sessions were rendered at 48 kHz on a TRIMUI Brick Pro and again with the released AArch64 application in a Linux VM. The two renders of each session have the same number of stereo frames. *Confusion* is bit-identical throughout. Of the 124,179,744 channel samples in the other four tracks, 1,936 differ by a single 16-bit quantization step. The [demo preview](../preview/demo-sessions.m4a) uses the Brick's digital recordings, with a short fade at each excerpt boundary.
+
 ## Hardware recordings
 
 Published performances provide an independent reference for the oscillator spectrum. The comparison uses segments where one sounding pitch accounts for most of the signal power. Keyboard velocity, filter movement, effects, and recording chains can differ. The measurements cover individual sounds and registers. Agreement for an entire bank requires additional reference recordings.

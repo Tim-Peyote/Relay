@@ -12,7 +12,7 @@ A live sequencer for Linux handhelds. Build a set from clips and drum patterns, 
 - **Sound.** 27 engines and 359 Relay presets. Warp two imported tables in Prism WT or combine analog, harmonic, FM and wavetable layers in Alloy. Play seven-saw stacks on JP-8000, house organ on Korg M1, six-operator FM, SID and multisampled drum machines. The JP-8000 library includes 384 additional Roland programs. Load your own instrument banks and samples. [Supported instruments and bank formats](docs/portable-preview.md#hardware-program-banks).
 - **Perform.** Punch in live FX, blend two projects and record the stereo master. Each track has an insert rack and four sends.
 
-Open **Projects → Demos** and press **START** to play. The five editable sessions are *Confusion*, *Control*, *Flower in a Hurricane*, *Show Me Love* and *The Logical Song*. [Hear ten seconds from each session](preview/demo-sessions.m4a).
+Open **Projects → Demos** and press **START** to play. The five editable sessions are *Confusion*, *Control*, *Flower in a Hurricane*, *Show Me Love* and *The Logical Song*. [Hear ten seconds from each session rendered on a TRIMUI Brick Pro](preview/demo-sessions.m4a).
 
 | FM patch editor | Sampler |
 | --- | --- |
