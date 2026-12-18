@@ -784,12 +784,16 @@ static int drum_references(void) {
             int length;const int16_t *ref=kit_voice(kit,drumnotes[h],velocity,50,&length);
             if(!ref || length<512) return 0;
             midi_note(0,drumnotes[h],velocity);
+            /* Compare at the same point in the signal path. Compute the
+               10 Hz output pole independently in double precision. */
+            double dc=0,alpha=1-exp(-2*3.141592653589793*10/SR);
             double aa=0,bb=0,ab=0;
             for(int pos=0;pos<length-1;pos+=512) {
                 int n=bound(length-1-pos,1,512);
                 render(block,n);
                 for(int j=0;j<n;j++) {
-                    float a=ref[pos+j]/32768.f,b=block[j*2];aa+=a*a;bb+=b*b;ab+=a*b;
+                    double a=ref[pos+j]/32768.-dc,b=block[j*2];dc+=alpha*a;
+                    aa+=a*a;bb+=b*b;ab+=a*b;
                 }
             }
             double score=ab/sqrt(aa*bb);
@@ -1284,7 +1288,12 @@ int demo_check(int full) {
         if(reprise_bar+4>total) reprise_bar=total>4?total-4:0;
         int listen_start=full?0:lround(bar*reprise_bar);
         int listen_end=full?end:lround(bar*(reprise_bar+4));
-        uint32_t sections=0;double peak=0,energy[32]={0},bass_reduction=1,master_reduction=1;
+        uint32_t sections=0;double peak=0,energy[32]={0},key_reduction=1,master_reduction=1;
+        int keyed_count=0,master_count=0;
+        for(int j=0;j<RACK_SLOTS;j++) {
+            master_count+=song.rack[TRACKS][j].device.type==COMP;
+            for(int t=0;t<TRACKS;t++) keyed_count+=song.rack[t][j].device.type==COMP && song.rack_dynamics[t][j].key;
+        }
         /* Measure A and B at the actual post-effect mixer taps over the
            first and second halves of the chorus. Compare each to that mix. */
         int split=lround(bar*(before+2)),tap=-1,frames[2]={0};
@@ -1308,8 +1317,13 @@ int demo_check(int full) {
             Meter m;meters(&m);
             if(m.order_pos<0 || m.order_pos>=song.order_length) {ok=0;break;}
             sections|=UINT32_C(1)<<m.order_pos;
-            master_reduction=fmin(master_reduction,m.rack_reduction[TRACKS][1]);
-            if(m.order_pos==4) bass_reduction=fmin(bass_reduction,m.rack_reduction[2][0]);
+            for(int j=0;j<RACK_SLOTS;j++) {
+                if(song.rack[TRACKS][j].device.type==COMP)
+                    master_reduction=fmin(master_reduction,m.rack_reduction[TRACKS][j]);
+                if(keyed_count) for(int t=0;t<TRACKS;t++)
+                    if(song.rack[t][j].device.type==COMP && song.rack_dynamics[t][j].key)
+                        key_reduction=fmin(key_reduction,m.rack_reduction[t][j]);
+            }
             for(int j=0;j<2*n;j++) {
                 double x=block[j];if(!isfinite(x)) {ok=0;break;}
                 energy[m.order_pos]+=x*x;peak=fmax(peak,fabs(x));
@@ -1330,8 +1344,8 @@ int demo_check(int full) {
             if(!isfinite(ratio)) ok=0;
         }
         for(int i=0;i<song.order_length;i++) if(energy[i]<.0001*bar*song.bars[i]) ok=0;
-        printf("KEY %s / bass detector / %.2f dB\n",song.name,20*log10(fmax(1e-8,bass_reduction)));
-        printf("MASTER %s / bus compressor %.2f dB\n",song.name,20*log10(fmax(1e-8,master_reduction)));
+        if(keyed_count) printf("KEY %s / keyed compressors / %.2f dB\n",song.name,20*log10(fmax(1e-8,key_reduction)));
+        if(master_count) printf("MASTER %s / bus compressor %.2f dB\n",song.name,20*log10(fmax(1e-8,master_reduction)));
         uint32_t expected=UINT32_MAX>>(32-song.order_length);
         if(sections!=expected || peak>.999 || peak<.08) ok=0;
         printf("DEMO %s / %d BPM / %d bars / scenes %02x / peak %.2f dBFS / %s\n",

@@ -25,11 +25,9 @@ static void callback(void *unused, Uint8 *stream, int bytes) {
     (void)unused;
     Uint64 start = SDL_GetPerformanceCounter();
     int n = bytes / (2 * sizeof(float));
-    if(profile_output) {
-        if(last_start && start-last_start > (double)frequency*n/SR*1.5) gap_blocks++;
-        last_start=start;
-        profiled_frames+=n;
-    }
+    if(last_start && start-last_start > (double)frequency*n/SR*1.5) gap_blocks++;
+    last_start=start;
+    profiled_frames+=n;
     render((float *)stream, n);
     capture_block((float *)stream, n);
     mix_factory_cue((float *)stream,n);
@@ -43,8 +41,8 @@ static void callback(void *unused, Uint8 *stream, int bytes) {
 }
 static void stats(void) {
     if (cycles)
-        fprintf(stderr, "Audio blocks %u; mean %.2f ms; worst %.2f ms; over budget %u\n", cycles,
-                total / cycles, worst, late);
+        fprintf(stderr, "Audio blocks %u; mean %.2f ms; worst %.2f ms; over budget %u; intervals over 1.5 periods %llu\n", cycles,
+                total / cycles, worst, late, gap_blocks);
 }
 int integration_test(void);
 #define REQUIRE(c)                                                                                      \
@@ -594,7 +592,7 @@ int main(int argc, char **argv) {
             draw_touch_window(&m);
             if(!boot_ready) {boot_ready=1;settings_boot_ready();}
             int audition=ui.page==INSTRUMENT && ui.cue_started && now-ui.cue_started<1536;
-            next = now + (m.running || audition || (ui.modal==UPDATE_TRANSFER && transfer_active()) ? 42 : 150);
+            next = now + (m.running || audition || (ui.modal==UPDATE_TRANSFER && transfer_active()) ? 42 : (ui.library_only && ui.modal==HOME ? 250 : 150));
             redraw = 0;
         }
         if(profile_output && SDL_GetTicks()-profile_start >= (unsigned)profile_seconds*1000u) ui.quit=1;

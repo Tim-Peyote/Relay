@@ -730,9 +730,14 @@ void studio_input(int k) {
     int dx=(k==RIGHT)-(k==LEFT),dy=(k==DOWN)-(k==UP);
     if(ui.page==MIXER) {
         if(dx) ui.track=bound(ui.track+dx,0,TRACKS-1);
+        if(ui.mix_lane>=2 && !song.returns[ui.mix_lane-2].type) ui.mix_lane=0;
         if(k==A) {
             do {ui.mix_lane=(ui.mix_lane+1)%(SEND_COUNT+2);}
             while(ui.mix_lane>=2 && !song.returns[ui.mix_lane-2].type);
+            if(ui.mix_lane>=2) {
+                surface_cancel();
+                ui.mix_bank=(ui.mix_lane-2)/4;
+            }
         }
         if(dy) {
             uint8_t *v=ui.mix_lane==0?&track->level:ui.mix_lane==1?&track->pan:send_amount(ui.track,ui.mix_lane-2);

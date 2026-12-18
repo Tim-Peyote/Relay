@@ -121,13 +121,24 @@ static void draw_surface(const Meter *m,int h,int page) {
     }
     if(page==SURFACE_CURVE || page==SURFACE_DRIVE) {effect_graph(&l,page);return;}
     if(page==SURFACE_MIXER){
-        label_raw(28,24,3,TEXT,track_name(&song,ui.track));
-        txt(780,38,1,MUTED,"T%02d / MIX",ui.track+1);
+        label_fit(28,28,2,TEXT,track_name(&song,ui.track),415);
+        for(int i=0;i<3;i++) {
+            SDL_Rect r=l.banks[i];int on=ui.mix_bank==i;
+            box(r,on?CELL:PANEL);
+            if(on) rect(r.x,r.y+r.h-4,r.w,4,LIME);
+            txt(r.x+43,r.y+20,2,on?LIME:MUTED,"%c - %c",'A'+4*i,'D'+4*i);
+        }
         for(int i=0;i<6;i++){
-            SDL_Rect strip=l.strips[i];int v=i==0?song.track[ui.track].level:i==1?song.track[ui.track].pan:*send_amount(ui.track,i-2);
-            if(i<2) label(30,strip.y+8,2,TEXT,mix_parameter(i));
-            else txt(30,strip.y+8,1,TEXT,"%c  %.15s",'A'+i-2,tr(device_label(song.returns[i-2].type,i-2)));
-            if(i==1) txt(30,strip.y+43,0,MUTED,"%+d",v-50);else txt(30,strip.y+43,0,MUTED,"%d%%",v);
+            int b=4*ui.mix_bank+i-2;
+            SDL_Rect strip=l.strips[i];int v=i==0?song.track[ui.track].level:i==1?song.track[ui.track].pan:*send_amount(ui.track,b);
+            int enabled=i<2 || song.returns[b].type;
+            if(i<2) label_fit(30,strip.y+8,2,TEXT,tr(mix_parameter(i)),250);
+            else {
+                txt(30,strip.y+8,1,enabled?LIME:FAINT,"%c",'A'+b);
+                label_fit(64,strip.y+8,1,enabled?TEXT:FAINT,tr(device_label(song.returns[b].type,b)),218);
+            }
+            if(!enabled) {rect(strip.x,strip.y+strip.h/2,strip.w,2,LINE);continue;}
+            if(i==1) txt(30,strip.y+43,0,MUTED,"%+d",(v-50)*2);else txt(30,strip.y+43,0,MUTED,"%d%%",v);
             control_slider(strip,v,100,i<2?CORAL:LIME);
         }
         box(l.mute,song.track[ui.track].mute?CORAL:PANEL);box(l.solo,song.track[ui.track].solo?LIME:PANEL);
@@ -426,6 +437,17 @@ int surface_render_check(int width,int height,int dual) {
         song.clip_state[SCENES-1][2]=1;
         if(!surface_touch(SDL_FINGERDOWN,7,28,l.reset_mix.x+20,l.reset_mix.y+10,&l,surface_page()) ||
            song.track[4].solo || song.clip_state[SCENES-1][2])ok=layout_mismatch(__LINE__);
+        /* A grip from the previous bank must not move the new send. */
+        int old_type=song.returns[11].type,old_l=*send_amount(4,11),old_d=*send_amount(4,3);
+        song.returns[11].type=CHORUS;*send_amount(4,11)=0;
+        SDL_Rect last=l.strips[5];
+        if(!surface_touch(SDL_FINGERDOWN,7,40,l.banks[2].x+20,40,&l,surface_page()) || ui.mix_bank!=2 ||
+           !surface_touch(SDL_FINGERDOWN,7,41,last.x,last.y+7,&l,surface_page()) ||
+           !surface_touch(SDL_FINGERMOTION,7,41,last.x+last.w-1,last.y+7,&l,surface_page()) ||
+           *send_amount(4,11)!=100 || *send_amount(4,3)!=old_d ||
+           !surface_touch(SDL_FINGERDOWN,7,42,l.banks[1].x+20,40,&l,surface_page()) ||
+           surface_touch(SDL_FINGERMOTION,7,41,last.x,last.y+7,&l,surface_page())) ok=layout_mismatch(__LINE__);
+        ui.mix_bank=0;song.returns[11].type=old_type;*send_amount(4,11)=old_l;
         studio_shortcut(INSTRUMENT);ui.instrument_open=EDIT_ENGINE;ui.rack=3;ui.panel=0;ui.param=0;
         int id=selected_patch();song.patch[id].type=ANALOG;
         char group[80];for(ui.rack=1;ui.rack<studio_rows();ui.rack++)if(!strcmp(studio_row(ui.rack,group,sizeof group),"Envelope"))break;

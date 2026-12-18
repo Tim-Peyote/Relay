@@ -1,12 +1,14 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.43)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.49)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
 | [![Relay Session above its touch piano roll](../preview/touch-piano-roll.png)](../preview/touch-piano-roll.png) | [![Relay Performance on a square display with Reverse slip held](../preview/square-performance.png)](../preview/square-performance.png) |
 
 These frames come from the preview's SDL renderer at the target resolutions. [Hardware test status](devices.md)
+
+On Linux firmware without ALSA Sequencer, Relay also checks for raw MIDI ports every two seconds. Connect a class-compliant interface in USB host mode. This requires the firmware to expose a raw MIDI device. The fallback uses the first available input and output.
 
 ## Play live
 
@@ -19,6 +21,8 @@ These frames come from the preview's SDL renderer at the target resolutions. [Ha
 | Perform by touch | Touch a pad, drag X/Y to shape the effect, or drag the fader from its handle. Punch and Toggle are available. The fader engages where you pick it up. |
 
 In Session, hold **SELECT** and press **Left** to mute the selected clip or **Right** to solo it. Press the same shortcut again to restore its previous state. A soloed clip loops while the arrangement advances. In Mixer, **X** mutes the selected track and **Y** solos it. Solo follows your selection when you solo a different track. Muting the soloed track ends its solo.
+
+Press **A** in Mixer to cycle through level, pan and the sends that have an effect. On 640 × 480 and square displays the mixer shows two rows of six channels. Square screens also show all twelve send levels for the selected channel.
 
 To restore the full mix, hold **SELECT** on its own for a moment and release it in Session or Mixer. This clears clip and track mutes and solos while playback continues. The clip menu and the DS Plus mixer also have a **Reset all M/S** button.
 
@@ -51,7 +55,7 @@ In **INST → Drum Kit → Kit model**, choose **User WAV** for a blank nine-pad
 
 On the five hardware kits, **Voice path** selects recorded hits or machine processing. In Machine mode the 606 and 808 combine pitched resonators, metal oscillators and recorded attacks. The 909 combines synthesized shells with recorded cymbals. The 707 and Linn play PCM through different output and quantization stages. Individual WAV assignments take priority. These are Relay models.
 
-**FX** edits the selected track. **MSTR** edits the stereo mix. Each rack offers 12 serial inserts. Select an empty slot and press **A** to add a device. In its editor **Y** moves it to the next position with its settings. On the DS Plus the rack list pages on the touch screen. **Drive → Circuit** selects soft clip, diode pair or valve preamp. **Compressor → Circuit** selects clean VCA, fast FET or optical compression. Optical release slows after sustained peaks. Multi-head echo uses three taps and a filtered feedback path. The plate has an extra diffusion stage and chorus has two moving taps.
+**FX** edits the selected track. **MSTR** edits the stereo mix. Each rack offers 16 serial inserts. Select **+ Add effect** and press **A** to add a device. In its editor **Y** moves it to the next position with its settings. On the DS Plus the rack list pages on the touch screen. **Drive → Circuit** selects soft clip, diode pair or valve preamp. **Compressor → Circuit** selects clean VCA, fast FET or optical compression. Optical release slows after sustained peaks. Multi-head echo uses three taps and a filtered feedback path. The plate has an extra diffusion stage and chorus has two moving taps.
 
 ## Hear the synths
 
@@ -129,7 +133,7 @@ In **SEQ**, **X/Y** select a position. **Insert live scene** inserts the scene s
 
 ## Mix and edit a synth on the lower display
 
-Open Mixer and select a track. The lower display follows the channel with level, pan, quick sends A–D, mute and solo. Tap **Track sends** for every configured return. Pick a fader up at its current position. Moving to another channel releases the old gesture. The instrument envelope editor has three handles for attack, decay/sustain and release. SID Trio and Ladder Mono show the oscillator bank beside the parameter controls. [Mixer on both panels](../preview/touch-mixer.png)
+Open Mixer and select a track. The lower display follows the channel with level, pan, mute and solo. Tap **A–D**, **E–H** or **I–L** to reach any of the twelve sends. An empty return stays dim until you add an effect. Tap **Track sends** to edit the routing. Pick a fader up at its current position. Moving to another channel releases the old gesture. The instrument envelope editor has three handles for attack, decay/sustain and release. SID Trio and Ladder Mono show the oscillator bank beside the parameter controls. [Mixer on both panels](../preview/touch-mixer.png)
 
 Factory instruments have independent output trims in **Instrument → Envelope → Output trim**. The half-dB control is saved with the project and with user presets. Earlier projects and user sounds keep their saved drum settings. A session with a remodeled drum saves as RELAY021 and a custom preset with that voice saves as RELAYPS7. Both open in alpha 10 and later. Other sessions continue to use RELAY019 or RELAY020 according to their factory IDs.
 
@@ -154,7 +158,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.43/Relay-021-alpha43-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.49/Relay-021-alpha49-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

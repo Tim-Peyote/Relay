@@ -187,6 +187,19 @@ float mic_frame(void) {
     SDL_AtomicSet(&mr, r + 1);
     return val;
 }
+#include <errno.h>
+#include <fcntl.h>
+#include <glob.h>
+#include <poll.h>
+#include <unistd.h>
+static int raw_in=-1,raw_out=-1;
+static SDL_atomic_t raw_writable;
+static snd_midi_event_t *decoder;
+static void raw_poll(void);
+static void raw_close(void);
+static int raw_flush(void);
+static uint8_t pending[128*3];
+static size_t pending_at,pending_end;
 static snd_seq_t *seq;
 static int port;
 static uint32_t scan_at;
@@ -221,12 +234,12 @@ int midi_start_output(void) {
     out_wake=NULL;seq_lock=NULL;
     return 0;
 }
-int midi_ready(void) { return seq != NULL; }
+int midi_ready(void) { return seq != NULL || raw_in>=0 || SDL_AtomicGet(&raw_writable); }
 void midi_emit(int t, int n, int v) {
-    if (!seq)
-        return;
+    if (!seq && !SDL_AtomicGet(&raw_writable)) return;
     /* Both render threads can emit at the same instant during a crossfade. */
     SDL_AtomicLock(&queue_lock);
+    if(!seq && !SDL_AtomicGet(&raw_writable)) {SDL_AtomicUnlock(&queue_lock);return;}
     int wake=mqhead==mqtail;
     if (mqhead - mqtail >= 1024) panic = 1;
     else queue[mqhead++ & 1023] = (MidiOut){t, n, v};
@@ -235,6 +248,7 @@ void midi_emit(int t, int n, int v) {
 }
 static char port_name[2][48];
 const char *midi_connection(int output) {
+    if(!seq && scan_hardware) return (output?raw_out:raw_in)>=0?"USB MIDI":"No device";
     return !seq?"Unavailable":port_name[output][0]?port_name[output]:"No device";
 }
 static void discover(void) {
@@ -281,8 +295,10 @@ static void discover(void) {
     }
 }
 int midi_init(int hardware) {
-    scan_hardware=hardware;
-    if (snd_seq_open(&seq, "default", SND_SEQ_OPEN_DUPLEX, SND_SEQ_NONBLOCK) < 0) {
+    scan_hardware=hardware;scan_at=SDL_GetTicks();
+    if ((hardware && access("/dev/snd/seq",F_OK)!=0) ||
+        snd_seq_open(&seq, "default", SND_SEQ_OPEN_DUPLEX, SND_SEQ_NONBLOCK) < 0) {
+        if(hardware) fprintf(stderr,"MIDI: no sequencer, watching raw MIDI ports\n");
         seq = NULL;
         return -1;
     }
@@ -353,9 +369,37 @@ void midi_clock(int type) {
         pulses = 0;
     }
 }
+static void receive_event(snd_seq_event_t *e) {
+    if(ui.library_only) return;
+    SDL_LockAudioDevice(device);
+    deck_sync();
+    if (e->type == SND_SEQ_EVENT_NOTEON || e->type == SND_SEQ_EVENT_NOTEOFF) {
+        int t = e->data.note.channel;
+        if (t < TRACKS) {
+            int v = e->type == SND_SEQ_EVENT_NOTEON ? e->data.note.velocity : 0;
+            midi_note(t, e->data.note.note, v);
+            int armed = ui.padrec && ui.modal == PADS && t == ui.track;
+            if (record_midi_event(t, armed ? ui.scene : -1, e->data.note.note, v)) ui.dirty = 1;
+        }
+    } else if(e->type==SND_SEQ_EVENT_PITCHBEND || e->type==SND_SEQ_EVENT_CHANPRESS) {
+        midi_expression(e->data.control.channel,e->type==SND_SEQ_EVENT_PITCHBEND?MIDI_BEND:MIDI_PRESSURE,0,e->data.control.value);
+    } else if(e->type==SND_SEQ_EVENT_KEYPRESS) {
+        midi_expression(e->data.note.channel,MIDI_KEY_PRESSURE,e->data.note.note,e->data.note.velocity);
+    } else if (e->type == SND_SEQ_EVENT_CONTROLLER && e->data.control.channel < TRACKS)
+        midi_cc(e->data.control.channel, e->data.control.param,
+                bound(e->data.control.value, 0, 127));
+    else if (e->type == SND_SEQ_EVENT_PGMCHANGE && e->data.control.channel < TRACKS) {
+        song.track[e->data.control.channel].patch = bound(e->data.control.value, 0, PATCHES - 1);
+        ui.dirty = 1;
+    } else
+        midi_clock(e->type);
+    SDL_UnlockAudioDevice(device);
+}
 void midi_poll(void) {
-    if (!seq)
+    if (!seq) {
+        if(scan_hardware) raw_poll();
         return;
+    }
     uint32_t now = SDL_GetTicks();
     if (scan_hardware && (int32_t)(now - scan_at) >= 0) {
         discover();
@@ -374,30 +418,7 @@ void midi_poll(void) {
            (e->type==SND_SEQ_EVENT_PORT_START || e->type==SND_SEQ_EVENT_PORT_EXIT || e->type==SND_SEQ_EVENT_PORT_CHANGE)) {
             discover();continue;
         }
-        if(ui.library_only) continue;
-        SDL_LockAudioDevice(device);
-        deck_sync();
-        if (e->type == SND_SEQ_EVENT_NOTEON || e->type == SND_SEQ_EVENT_NOTEOFF) {
-            int t = e->data.note.channel;
-            if (t < TRACKS) {
-                int v = e->type == SND_SEQ_EVENT_NOTEON ? e->data.note.velocity : 0;
-                midi_note(t, e->data.note.note, v);
-                int armed = ui.padrec && ui.modal == PADS && t == ui.track;
-                if (record_midi_event(t, armed ? ui.scene : -1, e->data.note.note, v)) ui.dirty = 1;
-            }
-        } else if(e->type==SND_SEQ_EVENT_PITCHBEND || e->type==SND_SEQ_EVENT_CHANPRESS) {
-            midi_expression(e->data.control.channel,e->type==SND_SEQ_EVENT_PITCHBEND?MIDI_BEND:MIDI_PRESSURE,0,e->data.control.value);
-        } else if(e->type==SND_SEQ_EVENT_KEYPRESS) {
-            midi_expression(e->data.note.channel,MIDI_KEY_PRESSURE,e->data.note.note,e->data.note.velocity);
-        } else if (e->type == SND_SEQ_EVENT_CONTROLLER && e->data.control.channel < TRACKS)
-            midi_cc(e->data.control.channel, e->data.control.param,
-                    bound(e->data.control.value, 0, 127));
-        else if (e->type == SND_SEQ_EVENT_PGMCHANGE && e->data.control.channel < TRACKS) {
-            song.track[e->data.control.channel].patch = bound(e->data.control.value, 0, PATCHES - 1);
-            ui.dirty = 1;
-        } else
-            midi_clock(e->type);
-        SDL_UnlockAudioDevice(device);
+        receive_event(e);
     }
     if(!out_thread) send_output();
 }
@@ -412,6 +433,15 @@ static int send_output(void) {
     panic = 0;
     SDL_AtomicUnlock(&queue_lock);
     if(!n && !all) return 0;
+    if(!seq) {
+        for(int i=0;i<(all?32:n);i++) {
+            pending[pending_end++]=all?0xb0|(i/2):0x90|local[i].ch;
+            pending[pending_end++]=all?(i%2?120:123):local[i].n;
+            pending[pending_end++]=all?0:local[i].v;
+        }
+        raw_flush();
+        return n;
+    }
     if(seq_lock) SDL_LockMutex(seq_lock);
     for (int i = 0; i < n + (all ? 2*TRACKS : 0); i++) {
         snd_seq_event_t ev;
@@ -430,7 +460,87 @@ static int send_output(void) {
     if(seq_lock) SDL_UnlockMutex(seq_lock);
     return n;
 }
+/* Minimal firmware may ship raw USB MIDI nodes without /dev/snd/seq.
+   Only the UI thread touches descriptors. Never open or write in render(). */
+static void raw_close(void) {
+    SDL_AtomicSet(&raw_writable,0);
+    if(raw_in>=0) close(raw_in);
+    if(raw_out>=0) close(raw_out);
+    raw_in=raw_out=-1;
+    if(decoder) snd_midi_event_free(decoder);
+    decoder=NULL;
+    pending_at=pending_end=0;
+    SDL_AtomicLock(&queue_lock);
+    mqtail=mqhead;panic=0;
+    SDL_AtomicUnlock(&queue_lock);
+}
+static void raw_lost(void) {
+    int had_input=raw_in>=0;
+    raw_close();
+    if(had_input) {
+        SDL_LockAudioDevice(device);
+        for(int t=0;t<TRACKS;t++) {midi_cc(t,121,0);midi_cc(t,123,0);}
+        SDL_UnlockAudioDevice(device);
+    }
+    scan_at=SDL_GetTicks()+500;
+}
+static int raw_flush(void) {
+    if(pending_at==pending_end) return 1;
+    ssize_t n=write(raw_out,pending+pending_at,pending_end-pending_at);
+    if(n<0) {
+        if(errno!=EAGAIN && errno!=EINTR) raw_lost();
+        return 0;
+    }
+    pending_at+=(size_t)n;
+    if(pending_at!=pending_end) return 0;
+    pending_at=pending_end=0;
+    return 1;
+}
+static void raw_poll(void) {
+    uint32_t now=SDL_GetTicks();
+    if((raw_in<0 || raw_out<0) && (int32_t)(now-scan_at)>=0) {
+        int before_in=raw_in,before_out=raw_out;
+        scan_at=now+2000;
+        glob_t nodes={0};
+        if(!glob("/dev/snd/midiC[0-9]*D[0-9]*",0,NULL,&nodes)) {
+            for(size_t i=0;i<nodes.gl_pathc;i++) {
+                int flags=O_NONBLOCK|O_CLOEXEC;
+                if(raw_in<0) raw_in=open(nodes.gl_pathv[i],O_RDONLY|flags);
+                if(raw_out<0) raw_out=open(nodes.gl_pathv[i],O_WRONLY|flags);
+                if(raw_in>=0 && raw_out>=0) break;
+            }
+        }
+        globfree(&nodes);
+        if(raw_in>=0 && !decoder && snd_midi_event_new(256,&decoder)<0) {
+            close(raw_in);raw_in=-1;
+        }
+        SDL_AtomicSet(&raw_writable,raw_out>=0);
+        if(before_in!=raw_in || before_out!=raw_out)
+            fprintf(stderr,"MIDI: raw input %s, output %s\n",raw_in>=0?"ready":"off",raw_out>=0?"ready":"off");
+    }
+    if(raw_in<0 && raw_out<0) return;
+    struct pollfd fds[2]={{raw_in,POLLIN,0},{raw_out,POLLOUT,0}};
+    if(poll(fds,2,0)<0) return;
+    if((fds[0].revents|fds[1].revents)&(POLLERR|POLLHUP|POLLNVAL)) {raw_lost();return;}
+    if(fds[0].revents&POLLIN) {
+        uint8_t bytes[256];
+        ssize_t n=read(raw_in,bytes,sizeof bytes);
+        if(!n || (n<0 && errno!=EINTR && errno!=EAGAIN)) {raw_lost();return;}
+        for(ssize_t i=0;i<n;i++) {
+            snd_seq_event_t e={0};
+            if(snd_midi_event_encode_byte(decoder,bytes[i],&e)>0) receive_event(&e);
+        }
+    }
+    if((fds[1].revents&POLLOUT) && raw_flush()) send_output();
+}
 void midi_close(void) {
+    if(!seq) {
+        if(raw_out>=0 && raw_flush()) {
+            SDL_AtomicLock(&queue_lock);panic=1;SDL_AtomicUnlock(&queue_lock);
+            send_output();
+        }
+        raw_close();scan_hardware=0;
+    }
     if (seq) {
         if(out_thread) {
             SDL_AtomicSet(&out_stop,1);SDL_SemPost(out_wake);

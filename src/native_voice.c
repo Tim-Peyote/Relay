@@ -30,7 +30,9 @@ static float osc(float p,float d,float width,int mask) {
     if(mask&1) x+=2*p-1-edge(p,d);
     if(mask&2) {
         float e=p-width;if(e<0)e++;
-        x+=(p<width?1.f:-1.f)+edge(p,d)-edge(e,d);
+        /* A variable-width pulse has mean 2w-1. Remove it before the
+           resonant filter so PWM and note envelopes cannot modulate DC. */
+        x+=(p<width?1.f:-1.f)+edge(p,d)-edge(e,d)-(2*width-1);
     }
     if(mask&4) x+=1-4*fabsf(p-.5f);
     return x;

@@ -44,7 +44,7 @@ In **INST**, choose an engine and open its editor. **Factory** and **User** belo
 
 | Task | Brick Pro controls |
 | --- | --- |
-| Balance a channel | **F1** opens Mixer. **← / →** select a channel, **A** cycles through Level, Pan and Send A–D, **↑ / ↓** change the value. **X** mutes and **Y** solos. |
+| Balance a channel | **F1** opens Mixer. **← / →** select a channel, **A** cycles through Level, Pan and configured sends A–L, **↑ / ↓** change the value. **X** mutes and **Y** solos. |
 | Add an insert | Open **Track FX** or **Master**, select a slot with **A**, open **Device** and confirm the effect. Select a parameter with **↑ / ↓** and adjust with **← / →**. **B** returns to the rack. |
 | Share a reverb | In **Sends**, load Reverb on a return. Use **X / Y** to choose a source track, **Send from track** for the amount and **Return level** for the bus. **F2** jumps to the selected track's send levels. |
 | Play master FX | In Session, **SELECT + R** opens Performance. **↑** filter, **→** beat repeat, **↓** tape brake, **←** reverse slip, **X** echo throw, **Y** grain scatter. **SELECT** switches Toggle/Punch. In Punch mode release the button to lift the effect. |

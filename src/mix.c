@@ -345,6 +345,8 @@ static void prepare_row(int t,int channel) {
     num_slots[t]=0;
     for(int i=0;i<RACK_SLOTS;i++) {
         const FxSlot *slot=&song.rack[channel][i];
+        /* Process removal once to invalidate the outgoing delay history. */
+        if(!slot->device.type && !units[t][i].prev) continue;
         if(slot->device.type) active_slots[t][num_slots[t]++]=i;
         if(slot->device.type==EQ_DEVICE && units[t][i].prev!=EQ_DEVICE) memset(eq[t][i],0,sizeof eq[t][i]);
         prepare_unit(&units[t][i],slot->device,slot->tone,slot->character,slot->release,song.rack_time[channel][i],song.rack_dynamics[channel][i],song.rack_utility[channel][i],&song.rack_creative[channel][i],t==TRACKS+1 || t>=RIGHT_TRACK,song.rack_model[channel][i]);
@@ -415,6 +417,7 @@ void prepare_mix(void) {
             for(int j=0;j<4;j++) {room[j].pos=room[j].filled=0;room[j].lp=0;}
         return_processor[b]=ret;
         if(ret.type && ret.type!=FXCOUNT) active_returns[num_returns++]=b;
+        if(!ret.type && !aux_units[b][0].prev) continue;
         for(int ch=0;ch<2;ch++) prepare_unit(&aux_units[b][ch],ret,tone,character,song.return_release[b],song.bus_time[b],song.bus_dynamics[b],song.bus_utility[b],&song.bus_creative[b],ch,song.bus_model[b]);
     }
     delayframes = (int)(SR * 60.f / rack_tempo() * beats[song.division]);
@@ -528,6 +531,9 @@ static float insert(Unit *u, Insert v, float x,float detector) {
     case ECHO: y=echo_sample(u,x);break;
     case FLANGE:
     case CHORUS: {
+        /* Longest chorus tap is 1128 samples plus interpolation. Keep the
+           working set small on handhelds even with many stereo inserts. */
+        enum { MOD_RING=2048 };
         unsigned h = u->head;
         unsigned ix=u->lfo_phase>>22;
         float frac=(u->lfo_phase & 0x3fffffu)*(1.f/4194304);
@@ -535,18 +541,18 @@ static float insert(Unit *u, Insert v, float x,float detector) {
         u->lfo_phase+=u->lfo_inc;
         float lag=v.type==FLANGE?105+90*a*motion:620+260*a*motion;
         unsigned delay=(unsigned)lag;
-        float first=u->count>=delay?u->mem[(h-delay)&(IRING-1)]:0;
-        float second=u->count>delay?u->mem[(h-delay-1)&(IRING-1)]:0;
+        float first=u->count>=delay?u->mem[(h-delay)&(MOD_RING-1)]:0;
+        float second=u->count>delay?u->mem[(h-delay-1)&(MOD_RING-1)]:0;
         y=first+(lag-delay)*(second-first);
         if(v.type==CHORUS) {
             float other=941.f+187.f*a*flutter[(ix+341)&1023];
             int d=(int)other;
-            float b=history(u,0,IRING-1,d),c=history(u,0,IRING-1,d+1);
+            float b=history(u,0,MOD_RING-1,d),c=history(u,0,MOD_RING-1,d+1);
             y=.69f*y+.31f*(b+(other-d)*(c-b));
         }
         u->mem[h] = x + y * (v.type == FLANGE ? .46f+.0044f*u->character : .003f*u->character);
-        u->head = (h + 1) & (IRING - 1);
-        if (u->count < IRING)
+        u->head = (h + 1) & (MOD_RING - 1);
+        if (u->count < MOD_RING)
             u->count++;
         break;
     }
@@ -909,6 +915,10 @@ void mix_sources(float *lanes,float *sides,unsigned active,int stride,float *ste
     }
     for(int t=0;t<TRACKS;t++) {
         float *audio=lanes+t*stride;
+        if(!num_slots[t] && levels[t]==0.f && gain[t]==0.f) {
+            if(tap==1+t) memset(take,0,2*frames*sizeof(float));
+            continue;
+        }
         float lr[2*MIX_FRAMES];
         /* Preserve the mono history of preceding inserts. Expand at the
            first stereo effect, or at the source for a real stereo voice. */

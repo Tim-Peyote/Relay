@@ -859,7 +859,7 @@ void draw(const Meter *m) {
     if(joined_panels) panel_viewport(0);
     int compact=compact_live_view();
     int focused=primary_editor();
-    int adaptive_session=!brick_controls && ui.modal==NONE && ui.page==SESSION;
+    int adaptive_session=!brick_controls && ui.modal==NONE && (ui.page==SESSION || ui.page==MIXER);
     int height=compact || focused || adaptive_session ? live_height(primary_window):768;
     if(height!=primary_height) {
         SDL_RenderSetLogicalSize(ren,1024,height);

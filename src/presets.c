@@ -488,7 +488,14 @@ int preset_trim(int id) {
     };
     int first=preset_count()-(int)sizeof layer_trim;
     if(id>=first && id<preset_count()) return layer_trim[id-first];
-    if(id>=NATIVE_FIRST) return 52;
+    /* Per-program half-dB trims at velocity 105. Leave room for chords
+       and the JP stack while keeping the unipolar offset out of the mix. */
+    static const uint8_t native_trim[]={
+        60,60, 67,60, 58,60, 57,51, 61,61, 54,59,
+        42,41, 67,59, 57,52, 65,59, 49,53
+    };
+    _Static_assert(sizeof native_trim+sizeof layer_trim==sizeof native_keys/sizeof *native_keys,"calibrate hardware presets");
+    if(id>=NATIVE_FIRST && id<first) return native_trim[id-NATIVE_FIRST];
     if(id>=CLUB_FIRST) return id==CLUB_FIRST?43:53;
     if(id<ORIGINAL_COUNT) return factory_trim[id];
     int row=id-ORIGINAL_COUNT;

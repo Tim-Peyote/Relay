@@ -17,6 +17,7 @@ SurfaceLayout surface_layout(int h) {
     l.slider = (SDL_Rect){48, h - 148, 928, 82};
     l.prev = (SDL_Rect){48, 167, 130, 88};
     l.next = (SDL_Rect){846, 167, 130, 88};
+    for(int i=0;i<3;i++) l.banks[i]=(SDL_Rect){466+i*180,16,170,76};
     for(int i=0;i<6;i++) l.strips[i]=(SDL_Rect){291,116+i*(h-250)/6,665,(h-250)/6-10};
     l.mute=(SDL_Rect){32,h-115,205,83};l.solo=(SDL_Rect){249,h-115,205,83};
     l.reset_mix=(SDL_Rect){466,h-115,246,83};l.all_sends=(SDL_Rect){724,h-115,267,83};
@@ -182,11 +183,15 @@ void envelope_points(SDL_Rect r,const Patch *p,SDL_Point pt[5]) {
 static uint8_t *mix_value(int track,int ctl){
     if(ctl==MIX_LEVEL)return &song.track[track].level;
     if(ctl==MIX_PAN)return &song.track[track].pan;
-    return send_amount(track,ctl-MIX_SEND_A);
+    return send_amount(track,ui.mix_bank*4+ctl-MIX_SEND_A);
 }
 static int control_at(int page, const SurfaceLayout *l, int x, int y) {
     if(page==SURFACE_MIXER){
-        for(int i=0;i<6;i++) if(contains(l->strips[i],x,y))return MIX_LEVEL+i;
+        for(int i=0;i<3;i++) if(contains(l->banks[i],x,y))return MIX_BANK_A+i;
+        for(int i=0;i<6;i++) if(contains(l->strips[i],x,y)) {
+            if(i>=2 && !song.returns[ui.mix_bank*4+i-2].type) return 0;
+            return MIX_LEVEL+i;
+        }
         if(contains(l->mute,x,y))return MIX_MUTE;
         if(contains(l->solo,x,y))return MIX_SOLO;
         if(contains(l->reset_mix,x,y))return MIX_RESET;
@@ -353,6 +358,12 @@ int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
         if(surface_is_pinned()) pinned_eq.band=nearest;
         if(ui.modal==NONE && (ui.page==MASTER || ui.page==PROCESS) &&
            (ui.page==MASTER?TRACKS:ui.track)==eq.channel && ui.rack==eq.slot) {ui.band=nearest;ui.param=2;}
+    }
+    if(ctl>=MIX_BANK_A && ctl<=MIX_BANK_I) {
+        surface_cancel();
+        ui.mix_bank=ctl-MIX_BANK_A;
+        if(ui.mix_lane>=2 && (ui.mix_lane-2)/4!=ui.mix_bank) ui.mix_lane=0;
+        return 1;
     }
     if(ctl==MIX_RESET){reset_mix_switches();return 1;}
     if(ctl==MIX_ALL_SENDS){studio_shortcut(PROCESS);ui.rack=RACK_SLOTS;ui.panel=1;return 1;}

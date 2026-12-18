@@ -95,6 +95,7 @@ static void *worker_arg;
 static int worker_quit;
 static float buffer_b[1024];
 static PeakMeter output_peaks[2];
+static float output_dc[2];
 static float output_reduction=1.f;
 static int render_next(void *unused) {
     (void)unused;
@@ -190,6 +191,7 @@ void reset_transport(void) {
     cut_left=0;
     if(warm_thread) warm_cancelled=1;
     memset(output_peaks,0,sizeof output_peaks);
+    output_dc[0]=output_dc[1]=0;
     clock_paused = 0;
     following = 0;
     state = 0;
@@ -489,6 +491,12 @@ void render(float *dst, int frames) {
         PeakCoeffs start=output_settings();
         process(dst, n);
         PeakCoeffs end=fading?output_settings():start;
+        /* Remove accumulated offset once, after the deck blend. A 10 Hz pole
+           at 48 kHz keeps DC out of the performance chain and limiter. */
+        for(int i=0;i<2*n;i+=2) {
+            dst[i]-=output_dc[0];dst[i+1]-=output_dc[1];
+            output_dc[0]+=.00130814f*dst[i];output_dc[1]+=.00130814f*dst[i+1];
+        }
         output_reduction=master_fx(dst,n,tempo[active](),start,end);
         float left=0,right=0;
         for(int i=0;i<n;i++) {

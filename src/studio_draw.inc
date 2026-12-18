@@ -12,8 +12,8 @@ static void peak_readout(int x,int y,float amplitude) {
     else txt(x,y,0,amplitude>=.89125f?CORAL:TEXT,"%.1f dBFS",20.f*log10f(amplitude));
 }
 static void mixer_console(const Meter *m) {
-    txt(28,150,2,TEXT,"%s",track_name(&song,ui.track));
-    txt(348,143,1,MUTED,"T%02d   /   %s",ui.track+1,mix_parameter(ui.mix_lane));
+    label_fit(28,150,2,TEXT,track_name(&song,ui.track),306);
+    txt(348,143,1,MUTED,"T%02d   /   %s",ui.track+1,tr(mix_parameter(ui.mix_lane)));
     label(348,174,0,MUTED,"Peak");
     peak_readout(411,174,m->channels[ui.track].held);
     label(645,139,0,TEXT,"Master");
@@ -28,14 +28,46 @@ static void mixer_console(const Meter *m) {
         int mark=meter_extent(m->output[ch].held,width);
         if(mark) rect(x+mark-1,y-2,2,9,TEXT);
     }
-    for(int t=0;t<TRACKS;t++) {
+    int width,height;
+    panel_size(primary_window,ren,&width,&height);
+    if(width<=720 && !companion_active()) {
+        /* Two rows keep all twelve tracks visible on a 3.5-inch display. */
+        int pitch=primary_height>768?281:218;
+        for(int t=0;t<TRACKS;t++) {
+            Track *a=&song.track[t];int x=26+(t%6)*163,y=206+t/6*pitch;
+            int selected=t==ui.track;
+            Color ink=selected?CORAL:MUTED;
+            rect(x,y,156,pitch-8,selected?CELL:PANEL);
+            if(selected) rect(x,y,156,4,CORAL);
+            txt(x+10,y+12,1,ink,"%02d",t+1);
+            label_fit(x+50,y+14,0,TEXT,track_name(&song,t),100);
+            int bar=pitch-102;
+            rect(x+15,y+55,10,bar,LINE);
+            int level=meter_extent(m->channels[t].level,bar);
+            rect(x+15,y+55+bar-level,10,level,LIME);
+            if(level>bar*9/10) rect(x+15,y+55+bar-level,10,level-bar*9/10,CORAL);
+            int mark=meter_extent(m->channels[t].held,bar);
+            if(mark) rect(x+12,y+55+bar-mark,16,2,TEXT);
+            rect(x+53,y+55,3,bar,LINE);
+            rect(x+37,y+55+(bar-8)*(100-a->level)/100,35,8,selected?CORAL:TEXT);
+            txt(x+82,y+50,2,TEXT,"%d",a->level);
+            rect(x+82,y+99,60,2,LINE);rect(x+111,y+94,2,12,FAINT);
+            rect(x+82+a->pan*56/100,y+93,4,14,ink);
+            txt(x+82,y+114,0,ink,"%+d",2*(a->pan-50));
+            if(ui.mix_lane>=2) txt(x+80,y+143,0,LIME,"%c %d",'A'+ui.mix_lane-2,*send_amount(t,ui.mix_lane-2));
+            rect(x+8,y+pitch-42,66,29,a->mute?CORAL:LINE);
+            rect(x+81,y+pitch-42,66,29,a->solo?LIME:LINE);
+            label(x+34,y+pitch-39,0,a->mute?INK:TEXT,"M");
+            label(x+109,y+pitch-39,0,a->solo?INK:TEXT,"S");
+        }
+    } else for(int t=0;t<TRACKS;t++) {
         Track *a=&song.track[t];int x=25+t*81, selected=t==ui.track;
         Color ink=selected?CORAL:MUTED;
         rect(x,205,76,430,selected?CELL:PANEL);
         if(selected) rect(x,205,76,3,CORAL);
         txt(x+8,222,1,ink,"%02d",t+1);
-        if(song.lane_name[t][0]) txt(x+5,259,0,TEXT,"%.5s",song.lane_name[t]);
-        else label(x+7,259,0,FAINT,"Track");
+        if(song.lane_name[t][0]) label_fit(x+5,259,0,TEXT,song.lane_name[t],66);
+        else label_fit(x+7,259,0,FAINT,tr("Track"),65);
         rect(x+13,306,4,168,LINE);
         int level=meter_extent(m->channels[t].level,168);
         rect(x+11,474-level,8,level,LIME);
@@ -54,8 +86,20 @@ static void mixer_console(const Meter *m) {
         if(ui.mix_lane>=2) txt(x+18,608,0,ink,"%d%%",*send_amount(t,ui.mix_lane-2));
     }
     Track *a=&song.track[ui.track];
-    txt(28,650,0,MUTED,"Level %d    Pan %s %d    A %d    B %d    C %d    D %d",
-        a->level,a->pan<50?"L":a->pan>50?"R":"C",abs(a->pan-50)*2,a->aux[0],a->aux[1],song.send_cd[ui.track][0],song.send_cd[ui.track][1]);
+    int square=primary_height>768;
+    int y=square?780:650;
+    if(!square) txt(28,y,1,TEXT,"%s %d   %s %+d",tr("Level"),a->level,tr("Pan"),2*(a->pan-50));
+    for(int i=0;i<(square?SEND_COUNT:4);i++) {
+        int b=square?i:ui.mix_bank*4+i,x=(square?28:390)+(i%4)*(square?245:153),row=y+50*(i/4);
+        int enabled=song.returns[b].type,v=*send_amount(ui.track,b);
+        Color color=!enabled?FAINT:b+2==ui.mix_lane?CORAL:LIME;
+        txt(x,row,1,color,"%c",'A'+b);
+        if(!enabled) continue;
+        if(square) label_fit(x+24,row+2,0,TEXT,tr(device_label(enabled,b)),136);
+        txt(x+(square?168:32),row,1,TEXT,"%d%%",v);
+        int w=square?223:131;
+        rect(x,row+32,w,3,LINE);rect(x,row+32,w*v/100,3,color);
+    }
 }
 static void hit_preview(int x,int y,int w,int h,int kit,int note,int decay,Color color) {
     int size=0;const int16_t *pcm=kit_voice(kit,note,105,decay,&size);
@@ -495,7 +539,7 @@ static void engine_picker(void) {
         int loaded=personal?!strcmp(user_name(i),song.user_sound[id]):bank?patch_preset(&song,id)==ids[i]:song.patch[id].type==engine_order[i];
         rect(26,y,342,50,focus?CELL:PANEL);
         if(focus) rect(26,y,5,50,CORAL);
-        label_raw(43,y+8,personal && strlen(user_name(i))>16?1:2,focus?TEXT:MUTED,personal?user_name(i):bank?preset_name(ids[i]):engines[engine_order[i]]);
+        label_fit(43,y+8,personal && strlen(user_name(i))>16?1:2,focus?TEXT:MUTED,personal?user_name(i):bank?preset_name(ids[i]):engines[engine_order[i]],310);
         if(bank && !personal && preset_pinned(ids[i])) {
             rect(325,y+18,9,11,CORAL);rect(328,y+29,3,7,CORAL);
         }
@@ -570,7 +614,7 @@ static void instrument_console(const AttackScope *scope) {
         int y=289+(i-1)*54,sel=ui.rack==i;
         rect(26,y,343,49,sel?CELL:PANEL);
         if(sel) rect(26,y,5,49,ui.panel?FAINT:CORAL);
-        label(45,y+7,2,sel?TEXT:MUTED,studio_row(i,name,sizeof name));
+        label_fit(45,y+7,2,sel?TEXT:MUTED,tr(studio_row(i,name,sizeof name)),313);
     }
     rect(385,150,1,507,LINE);
     const char *section=studio_row(ui.rack,name,sizeof name);
@@ -674,14 +718,14 @@ static void rack_console(const Meter *meter) {
     int rows=studio_rows(), selected=studio_selected_row();
     ui.rack=studio_row_slot(selected);
     char name[70];
-    txt(28,153,1,MUTED,"%s",ui.page==MASTER?"Master bus":ui.page==SENDS?"Return tracks":track_name(&song,ui.track));
+    txt(28,153,1,MUTED,"%s",ui.page==MASTER?tr("Master bus"):ui.page==SENDS?tr("Return tracks"):track_name(&song,ui.track));
     int spacing=rows>7?52:65;
     int top=visible(selected,rows,8);
     for(int i=top;i<rows && i<top+8;i++) {
         int y=198+(i-top)*spacing,sel=i==selected;
         rect(26,y,344,spacing-6,sel?CELL:PANEL);
         if(sel) rect(26,y,4,spacing-6,ui.panel?FAINT:CORAL);
-        label(43,y+11,1,sel?TEXT:MUTED,studio_row(studio_row_slot(i),name,sizeof name));
+        label_fit(43,y+11,1,sel?TEXT:MUTED,tr(studio_row(studio_row_slot(i),name,sizeof name)),315);
     }
     rect(385,150,1,503,LINE);
     label(406,148,2,TEXT,studio_row(ui.rack,name,sizeof name));
