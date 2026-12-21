@@ -54,6 +54,10 @@ static void prepare_jp(NativeVoice *v,const uint8_t *d,float hz,int key,int star
     }
     v->chorus=d[62]?1+(d[61]&1):0;v->chorus_level=unit(d[62]);
     v->bass_gain=exp2f(((int)d[59]-64)/64.f)-1;v->treble_gain=exp2f(((int)d[60]-64)/64.f)-1;
+    /* OSC1 noise has its own resonant filter before the common VCF. */
+    v->noise_g=tanf(3.14159265f*55.f*exp2f(8.f*unit(d[31]))/SR);
+    v->noise_k=1.6f-1.42f*unit(d[32]);
+    v->noise_norm=1.f/(1.f+v->noise_g*(v->noise_g+v->noise_k));
     v->stack_mix=unit(d[32]);v->feedback=unit(d[31]);v->osc_kind[0]=d[30];v->osc_kind[1]=d[33];
     /* Center level falls linearly; the six outside voices rise faster in the
        first half of the JP mix control (Szabo, Super Saw measurements). */
@@ -75,7 +79,7 @@ static void prepare_jp(NativeVoice *v,const uint8_t *d,float hz,int key,int star
     envelope(v->pitch_coeff,d[28],d[29],0,5);
     envelope(v->filter_adsr,d[47],d[48],d[49],d[50]);envelope(v->amp_adsr,d[54],d[55],d[56],d[57]);
 }
-static float jp_source(NativeVoice *v,float p,float inc,float second,float noise) {
+static float jp_source(NativeVoice *v,float p,float inc,float second,float noise,float lfo) {
     switch(v->osc_kind[0]) {
     case 0: {
         float spread=0;
@@ -96,10 +100,18 @@ static float jp_source(NativeVoice *v,float p,float inc,float second,float noise
         v->stack_low+=2*dv;
         return high;
     }
-    case 1: {float t=p+v->feedback*.22f*sinf(12.56637f*p);return 1-4*fabsf(t-floorf(t)-.5f);}
-    case 2: v->memory+=(.014f+.80f*v->feedback)*(noise-v->memory);return v->memory;
+    case 1: {
+        float depth=clip(v->feedback+.5f*v->stack_mix*lfo,0,1);
+        float t=p+depth*.22f*sinf(12.56637f*p);return 1-4*fabsf(t-floorf(t)-.5f);
+    }
+    case 2: {
+        float bp=(v->noise_bp+v->noise_g*(noise-v->noise_lp))*v->noise_norm;
+        float lp=v->noise_lp+v->noise_g*bp;
+        v->noise_bp=2*bp-v->noise_bp;v->noise_lp=2*lp-v->noise_lp;
+        return lp;
+    }
     case 3: {float x=sinf(6.2831853f*p+v->memory*v->feedback*4+second*v->stack_mix);v->memory=x;return x;}
-    case 4: return osc(p,inc,v->width[0],2);
+    case 4: return osc(p,inc,clip(v->width[0]+.46f*v->stack_mix*lfo,.025f,.975f),2);
     case 5: return osc(p,inc,.5f,1);
     default:return osc(p,inc,.5f,4);
     }
@@ -150,7 +162,7 @@ static float jupiter_oscillators(NativeVoice *v,float bend,float lfo,float conto
         v->jupiter_mod=exp2f(clip(mod,-6,6));
     }
     float d1=clip(v->pitch[0]*bend*((v->mod_mode&2)?v->jupiter_mod:1),.00001f,.45f);
-    float d2=clip(v->pitch[1]*bend*((v->mod_mode&1)?v->jupiter_mod:1),.00001f,.45f);
+    float d2=clip(v->pitch[1]*bend*(1-1.6f*v->drift)*((v->mod_mode&1)?v->jupiter_mod:1),.00001f,.45f);
     float width=clip(.5f-.47f*v->pwm*(v->filter_mode==1?contour:v->filter_mode==3?lfo:1),.025f,.975f);
     float p1=v->phase[0],p2=v->phase[1];
     float b=v->osc_kind[1]==0?sinf(6.2831853f*p2):v->osc_kind[1]==3?
@@ -245,7 +257,7 @@ static float la_frame(NativeVoice *v,float bend,int gate) {
                        the fundamental cancels and the partial sounds an octave up. */
                     float shifted=phase-width;if(shifted<0) shifted+=1;
                     wave=.72f*(osc(phase,inc,.5f,1)+osc(shifted,inc,.5f,1));
-                } else wave=osc(phase,inc,width,2)-(2*width-1);
+                } else wave=osc(phase,inc,width,2);
             }
             v->partial[i].phase=tick(v->partial[i].phase,inc);
             if(!v->partial[i].wave) {

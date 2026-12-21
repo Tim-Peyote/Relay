@@ -121,8 +121,17 @@ float native_pcm_read(const NativePCM *w,double *cursor,float ratio) {
         if(!w->loop_end) return 0;
         pos=w->loop_start+fmod(pos-w->loop_start,end-w->loop_start);
     }
-    unsigned a=(unsigned)pos,b=a+1;
-    if(b==end) b=w->loop_end?w->loop_start:a;
+    unsigned a=(unsigned)pos;
     *cursor=pos+ratio;
-    return (w->samples[a]+(w->samples[b]-w->samples[a])*(float)(pos-a))/32768.f;
+    float t=(float)(pos-a),x=w->samples[a];
+    if(!t) return x/32768.f;
+    /* Four-point Hermite interpolation for transposed partials. The two
+       lookahead taps stay inside the loop even on its last sample. */
+    unsigned b=a+1<end?a+1:w->loop_end?w->loop_start:a;
+    unsigned c=b+1<end?b+1:w->loop_end?w->loop_start:b;
+    unsigned z=a?a-1:0;
+    if(w->loop_end && a==w->loop_start) z=end-1;
+    float y=w->samples[b],d=y-x;
+    float m0=.5f*(y-w->samples[z]),m1=.5f*(w->samples[c]-x);
+    return (x+t*(m0+t*(3*d-2*m0-m1+t*(m0+m1-2*d))))/32768.f;
 }

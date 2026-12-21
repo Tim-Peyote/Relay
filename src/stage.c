@@ -832,9 +832,13 @@ void stage_input(int k) {
         if(k==A && asset<0 && (resampling?resample_frames():mic_take_frames())>1) {notice("Save failed. A retries, B cancels");return;}
         ui.modal=NONE;deck_sync();
         if(k==A && asset>=0) {
-            if(&song==capture_project && song.patch[capture_patch].type==SAMPLE) {
+            if(&song==capture_project && (song.patch[capture_patch].type==SAMPLE ||
+                                       song.patch[capture_patch].type==GRANULAR)) {
                 snprintf(song.patch[capture_patch].sample,sizeof song.patch[capture_patch].sample,"%s",samples[asset].name);
-                if(resampling) {
+                if(song.patch[capture_patch].type==GRANULAR) {
+                    song.sample_edit[capture_patch].stereo=samples[asset].side!=NULL;
+                    song.articulation[capture_patch].grain_position=0;
+                } else if(resampling) {
                     song.sample_edit[capture_patch]=SAMPLE_EDIT_DEFAULT;
                     song.play[capture_patch].keymap=0;song.sample_opts[capture_patch].root=60;
                     song.sample_opts[capture_patch].reverse=song.sample_opts[capture_patch].loop=0;

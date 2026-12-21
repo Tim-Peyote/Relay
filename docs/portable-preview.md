@@ -1,6 +1,6 @@
 # Portable preview
 
-Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.49)
+Launch clips from the upper screen of an RG DS Plus while editing notes or shaping the mix below. On a single-screen handheld, the D-pad and face buttons can play all six master effects and take a second project into the mix. [Download the preview](https://github.com/Tim-Peyote/Relay/releases/tag/portable-021-alpha.50)
 
 | Session and touch piano roll | Live controls on a square display |
 | --- | --- |
@@ -56,6 +56,25 @@ In **INST → Drum Kit → Kit model**, choose **User WAV** for a blank nine-pad
 On the five hardware kits, **Voice path** selects recorded hits or machine processing. In Machine mode the 606 and 808 combine pitched resonators, metal oscillators and recorded attacks. The 909 combines synthesized shells with recorded cymbals. The 707 and Linn play PCM through different output and quantization stages. Individual WAV assignments take priority. These are Relay models.
 
 **FX** edits the selected track. **MSTR** edits the stereo mix. Each rack offers 16 serial inserts. Select **+ Add effect** and press **A** to add a device. In its editor **Y** moves it to the next position with its settings. On the DS Plus the rack list pages on the touch screen. **Drive → Circuit** selects soft clip, diode pair or valve preamp. **Compressor → Circuit** selects clean VCA, fast FET or optical compression. Optical release slows after sustained peaks. Multi-head echo uses three taps and a filtered feedback path. The plate has an extra diffusion stage and chorus has two moving taps.
+
+## Play a sample as grains
+
+1. Open **INST → Granular → Source**. Choose a WAV with Left/Right or **Browse WAV**. Press **X** to hear the source at its root note.
+2. To make a new take, use **Sample microphone** or choose **Record from** and **Resample audio**. The source can be the stereo master, a track or a return. **START** toggles transport during resampling. **A** saves a new WAV and assigns it to the patch. **B** cancels and leaves the previous source in place.
+3. In **Grains**, set the position and size, vary the scan speed independently from pitch, or freeze the scan and scatter grains around the playhead. Drift adds a different pitch offset to each new grain. The overlap control selects two, four or six simultaneous grains per voice.
+4. Save the project to recall these edits. Keep the recorded WAV in the samples folder.
+
+On DS Plus, touch the lower waveform to move through the trimmed region. The thin markers show the active grains. Drag the three sliders while holding a note. Tap **Freeze** to hold the scan position. Use **WAV**, **Mic** or **Resample** to change the source.
+
+| MIDI CC | Granular control on the track's channel |
+| --- | --- |
+| 16 | Position within the region |
+| 17 | Grain size |
+| 18 | Scan speed, 0 to 200% |
+| 19 | Scatter |
+| 80 | Freeze at 64 or above, resume below 64 |
+
+[![Granular source controls and touch waveform on DS Plus](../preview/granular.png)](../preview/granular.png)
 
 ## Hear the synths
 
@@ -158,7 +177,7 @@ The Brick, BananaOS Apps and Linux AArch64 packages carry the same Relay executa
 | Package | Where it runs |
 | --- | --- |
 | TRIMUI Brick Pro ZIP | Extract `Relay/` to `/mnt/UDISK/Apps/` on internal storage. Open **Apps → Relay**. To update build 020, quit Relay and merge the program files listed above into your existing Relay folder. |
-| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.49/Relay-021-alpha49-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
+| RG DS Plus · BananaOS Apps | Merge the contents of the [Apps package](https://github.com/Tim-Peyote/Relay/releases/download/portable-021-alpha.50/Relay-021-alpha50-BananaOS-Apps.tar.gz) into the data partition or its `banana` network share. The program lives in `store/apps/Relay`, its launcher in `store/tiles/Relay.sh`. Open **Apps → Relay**. |
 | Linux AArch64 or ARM hard-float archive | Choose the architecture of the firmware userland. Extract into a writable directory and run `./Relay/launch.sh`. These test builds need SDL2, ALSA and glibc. Menu integration and sound routing depend on the firmware. |
 
 Run `./relay --device-info` from the program directory to print the chosen model, SDL displays, touch count and controller capabilities. For a firmware port with unusual wiring, the launcher can supply `RELAY_PROFILE`, `RELAY_SD_ROOT`, `RELAY_CONTROLLER_DB`, `RELAY_MAIN_DISPLAY` and `RELAY_TOUCH_DISPLAY`. The two display variables take SDL indices. The normal launcher uses automatic detection. [Device profiles](../src/handheld.c)

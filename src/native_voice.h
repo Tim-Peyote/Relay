@@ -21,6 +21,8 @@ typedef struct {
     int mask[2],source[2],offset[2],period[2],length[2],delay[2];
     int type,amp_stage,filter_stage,chorus,flags,ring_pos;
     float stack_center,stack_sides,stack_low,stack_hp;
+    float noise_lp,noise_bp,noise_g,noise_k,noise_norm;
+    float drift,drift_target,filter_target,filter_step;
     float stack_phase[7], stack_spread[7], stack_mix, feedback, memory;
     float pitch_env, pitch_coeff[4], osc_lfo[2], osc_env[2], ring, amp_lfo;
     float jx_mix_env,jx_mix_coeff[4],jx_mix_depth;

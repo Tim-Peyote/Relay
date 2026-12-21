@@ -209,7 +209,7 @@ const char *record_stop(void) {
     return SDL_AtomicGet(&failure) ? "Recording interrupted" : take;
 }
 
-/* Publish a complete mono WAV under a fresh library key, then load it via
+/* Publish a complete WAV under a fresh library key, then load it via
    the same reader as an imported take. Keep the capture buffer available after a failed load. */
 static int store_take(const int16_t *pcm,int n,int channels,const char *prefix) {
     if(n<2 || nsamples>=BANK || (mkdir("samples",0755) && errno!=EEXIST)) return -1;
@@ -227,7 +227,11 @@ static int store_take(const int16_t *pcm,int n,int channels,const char *prefix) 
     for(int i=1;ok && i<=9999;i++) {
         char name[40],path[64];snprintf(name,sizeof name,"%s-%04d.wav",prefix,i);
         snprintf(path,sizeof path,"samples/%s",name);
-        if(link(temp,path)) {if(errno==EEXIST) continue;break;}
+        /* FAT and exFAT cannot hard-link a take. Reserve its name exclusively,
+           then atomically replace our empty placeholder in the same directory. */
+        int reserve=open(path,O_WRONLY|O_CREAT|O_EXCL,0644);
+        if(reserve<0) {if(errno==EEXIST) continue;break;}
+        if(close(reserve) || rename(temp,path)) {unlink(path);break;}
         id=load_sample_asset(path,name);
         if(id<0) unlink(path);
         break;

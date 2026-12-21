@@ -1,3 +1,4 @@
+#include "library.h"
 #include "touch_roll.h"
 #include "live_surface.h"
 #include "studio.h"
@@ -22,6 +23,10 @@ SurfaceLayout surface_layout(int h) {
     l.mute=(SDL_Rect){32,h-115,205,83};l.solo=(SDL_Rect){249,h-115,205,83};
     l.reset_mix=(SDL_Rect){466,h-115,246,83};l.all_sends=(SDL_Rect){724,h-115,267,83};
     l.envelope=(SDL_Rect){70,302,884,h-440};
+    l.grain_wave=(SDL_Rect){32,108,960,h-503};
+    for(int i=0;i<3;i++) l.grain_sliders[i]=(SDL_Rect){300,h-378+i*82,680,68};
+    for(int i=0;i<5;i++) l.grain_buttons[i]=(SDL_Rect){30+194*i,h-116,185,88};
+    for(int i=0;i<2;i++) l.take[i]=(SDL_Rect){36+i*486,h/2-85,465,170};
     return l;
 }
 static int show_notes=1;
@@ -62,9 +67,12 @@ int surface_page(void) {
     if (ui.library_only) return SURFACE_IDLE;
     if (ui.modal==NONE && surface_is_pinned()) return SURFACE_EQ;
     int dual=companion_active();
+    if(dual && (ui.modal==SAMPLE_TAKE || ui.modal==RESAMPLE_TAKE)) return SURFACE_CAPTURE;
     if(dual && ui.modal==NONE && ui.page==MIXER) return SURFACE_MIXER;
     if(dual && ui.modal==NONE && ui.panel<=1) {
         if(ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE && ui.rack>0) {
+            if(song.patch[selected_patch()].type==GRANULAR && (instrument_section()==6 || instrument_section()==2))
+                return SURFACE_GRAIN;
             if(instrument_section()==3) {
                 if(song.patch[selected_patch()].type==DX && surface_dx_envelope()) return SURFACE_DX_ENV;
                 Knob k[64];int n=studio_knobs(k);
@@ -156,6 +164,8 @@ void surface_validate(void) {
         if(valid && (c->page==SURFACE_DRIVE || c->page==SURFACE_CURVE)) {
             valid=c->ui_page==ui.page && c->track==ui.track && c->rack==ui.rack && c->fx_type==surface_fx().device->type;
         }
+        if(valid && c->page==SURFACE_GRAIN)
+            valid=c->track==ui.track && c->rack==ui.rack && c->selected_patch==selected_patch();
         if(valid && c->page==SURFACE_DX_ENV) valid=c->track==ui.track && c->selected_patch==selected_patch() && c->binding==surface_dx_envelope();
         if(valid && c->page==SURFACE_EQ) {
             SurfaceEq eq=surface_eq();
@@ -186,6 +196,17 @@ static uint8_t *mix_value(int track,int ctl){
     return send_amount(track,ui.mix_bank*4+ctl-MIX_SEND_A);
 }
 static int control_at(int page, const SurfaceLayout *l, int x, int y) {
+    if(page==SURFACE_CAPTURE) {
+        for(int i=0;i<2;i++) if(contains(l->take[i],x,y))return TAKE_KEEP+i;
+        return 0;
+    }
+    if(page==SURFACE_GRAIN) {
+        if(contains(l->mode,x,y)) return OPEN_BANKS;
+        if(contains(l->grain_wave,x,y))return GRAIN_SEEK;
+        for(int i=0;i<3;i++) if(contains(l->grain_sliders[i],x,y))return GRAIN_SIZE+i;
+        for(int i=0;i<5;i++) if(contains(l->grain_buttons[i],x,y))return GRAIN_WAV+i;
+        return 0;
+    }
     if(page==SURFACE_MIXER){
         for(int i=0;i<3;i++) if(contains(l->banks[i],x,y))return MIX_BANK_A+i;
         for(int i=0;i<6;i++) if(contains(l->strips[i],x,y)) {
@@ -228,6 +249,18 @@ static int control_at(int page, const SurfaceLayout *l, int x, int y) {
     return 0;
 }
 static void move(Contact *c, const SurfaceLayout *l, int x, int y) {
+    if(c->control>=GRAIN_SEEK && c->control<=GRAIN_SCATTER) {
+        int id=c->selected_patch;
+        int seek=c->control==GRAIN_SEEK;
+        SDL_Rect r=seek?l->grain_wave:l->grain_sliders[c->control-GRAIN_SIZE];
+        uint8_t *values[]={&song.articulation[id].grain_position,&song.patch[id].tone,
+                           &song.sound[id].lfo_rate,&song.patch[id].shape};
+        int v=position(x,r.x,r.w,100);
+        if(seek && song.sample_opts[id].reverse) v=100-v;
+        uint8_t *target=values[c->control-GRAIN_SEEK];
+        if(*target!=v) {*target=v;mark_preset_edit(&song,id);ui.dirty=1;}
+        return;
+    }
     if(c->control>=MIX_LEVEL && c->control<=MIX_SEND_D){
         SDL_Rect r=l->strips[c->control-MIX_LEVEL];
         int raw=position(x,r.x,r.w,100);
@@ -317,6 +350,22 @@ int surface_touch(Uint32 type, SDL_TouchID device_id, SDL_FingerID finger,
     if (!ctl) return 0;
     for (size_t i = 0; i < SDL_arraysize(contacts); i++)
         if (contacts[i].control == ctl) return 0;
+    if(ctl==TAKE_KEEP || ctl==TAKE_CANCEL) {
+        surface_cancel();stage_input(ctl==TAKE_KEEP?A:B);return 1;
+    }
+    if(ctl>=GRAIN_WAV && ctl<=GRAIN_PLAY) {
+        int id=selected_patch();
+        if(ctl==GRAIN_FREEZE) {
+            song.articulation[id].grain_freeze^=1;mark_preset_edit(&song,id);ui.dirty=1;
+        } else if(ctl==GRAIN_PLAY) studio_input(X);
+        else {
+            surface_cancel();
+            if(ctl==GRAIN_WAV) open_files(BROWSE_SAMPLE);
+            if(ctl==GRAIN_MIC) sample_capture();
+            if(ctl==GRAIN_RECORD) sample_resample();
+        }
+        return 1;
+    }
     if(ctl==OPEN_BANKS) {surface_cancel();studio_input(Y);return 1;}
     if (ctl==SHOW_NOTES) {surface_show_notes(1);return 1;}
     if (ctl == LIVE_MODE) {

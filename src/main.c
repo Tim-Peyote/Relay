@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "interface.h"
+#include "studio.h"
 #include "factory_cues.h"
 #include "time_fx.h"
 #include "library.h"
@@ -216,6 +217,46 @@ static int checks(void) {
     printf("12 tracks with Hall, Spring, Tape, Ping-pong and master Plate: mean %.2f ms, max %.2f ms, late %u/350\n",
            sum/350,max_time,over);
     REQUIRE(integration_test());
+    /* Exercise the same source actions and take confirmation as the handheld. */
+    blank(&song);reset_transport();memset(&ui,0,sizeof ui);
+    studio_shortcut(INSTRUMENT);ui.instrument_open=EDIT_ENGINE;ui.rack=1;ui.panel=1;
+    int id=selected_patch();
+    load_preset(&song,id,preset_by_name("Grain freeze"));
+    Knob knobs[64];int n=studio_knobs(knobs),record=-1,has_mic=0,has_file=0;
+    for(int i=0;i<n;i++) {
+        if(!strcmp(knobs[i].label,"Resample audio")) record=i;
+        if(!strcmp(knobs[i].label,"Sample microphone")) has_mic=1;
+        if(!strcmp(knobs[i].label,"Browse WAV")) has_file=1;
+    }
+    REQUIRE(record>=0 && has_mic && has_file);
+    ui.param=record;studio_input(A);
+    REQUIRE(ui.modal==RESAMPLE_TAKE);
+    for(int i=0;i<512;i++) buf[2*i]=buf[2*i+1]=.5f*sinf(i*(6.2831853f*3/512));
+    for(int i=0;i<24;i++) capture_block(buf,512);
+    stage_input(A);
+    REQUIRE(ui.modal==NONE && song.patch[id].type==GRANULAR);
+    REQUIRE(!strcmp(song.patch[id].sample,"Resample-0001.wav"));
+    studio_input(A);REQUIRE(ui.modal==RESAMPLE_TAKE);capture_block(buf,512);stage_input(B);
+    REQUIRE(!strcmp(song.patch[id].sample,"Resample-0001.wav"));
+    midi_note(0,60,106);
+    midi_cc(0,16,96);midi_cc(0,17,68);midi_cc(0,18,92);midi_cc(0,19,21);midi_cc(0,80,127);
+    REQUIRE(song.articulation[id].grain_position==75 && song.patch[id].tone==53 &&
+            song.sound[id].lfo_rate==72 && song.patch[id].shape==16 && song.articulation[id].grain_freeze);
+    float loud=0;
+    for(int i=0;i<32;i++) {
+        render(buf,512);
+        for(int j=0;j<1024;j++) {REQUIRE(isfinite(buf[j]));loud=fmaxf(loud,fabsf(buf[j]));}
+    }
+    meters(&m);REQUIRE(loud>.001f && m.cloud[0].count>0);
+    float head=m.cloud[0].head;
+    render(buf,512);meters(&m);REQUIRE(head==m.cloud[0].head);
+    midi_cc(0,80,0);render(buf,512);meters(&m);REQUIRE(head!=m.cloud[0].head);
+    midi_note(0,60,0);
+    REQUIRE(save_slot(0,&song));
+    song.articulation[id].grain_position=0;
+    REQUIRE(read_slot(0,&song) && song.articulation[id].grain_position==75 &&
+            !strcmp(song.patch[id].sample,"Resample-0001.wav"));
+    puts("PASS granular capture, discard, MIDI, freeze, audio and project recall");
     decks_close();
     return 0;
 }
@@ -495,6 +536,8 @@ int main(int argc, char **argv) {
         if (!realpath("factory",factory) || !mkdtemp(dir) || chdir(dir) || symlink(factory,"factory"))
             return 2;
         int result = checks();
+        unlink("samples/Resample-0001.wav");
+        rmdir("samples");
         unlink("projects/session-01.rly");
         unlink("factory");
         rmdir("projects");
@@ -591,7 +634,8 @@ int main(int argc, char **argv) {
             draw(&m);
             draw_touch_window(&m);
             if(!boot_ready) {boot_ready=1;settings_boot_ready();}
-            int audition=ui.page==INSTRUMENT && ui.cue_started && now-ui.cue_started<1536;
+            int audition=ui.page==INSTRUMENT && (m.cloud[ui.track].count ||
+                         (ui.cue_started && now-ui.cue_started<1536));
             next = now + (m.running || audition || (ui.modal==UPDATE_TRANSFER && transfer_active()) ? 42 : (ui.library_only && ui.modal==HOME ? 250 : 150));
             redraw = 0;
         }

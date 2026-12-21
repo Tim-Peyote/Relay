@@ -86,40 +86,41 @@ int load_sample_asset(const char *file, const char *name) {
         SDL_FreeWAV(wav);
         return -1;
     }
-    cvt.len = bytes;
-    cvt.buf = SDL_malloc((size_t)bytes * cvt.len_mult);
-    if (!cvt.buf) {
-        SDL_FreeWAV(wav);
-        return -1;
+    /* The recorder already produces 48 kHz signed PCM. Decode that common
+       path straight into the final planes, without a second full float WAV. */
+    int direct=spec.freq==SR && spec.channels==channels && spec.format==AUDIO_S16SYS;
+    int floats=direct?bytes/2:bytes/4;
+    Uint8 *converted=NULL;
+    if(!direct && res>0) {
+        cvt.len=bytes;cvt.buf=SDL_malloc((size_t)bytes*cvt.len_mult);
+        if(!cvt.buf) {SDL_FreeWAV(wav);return -1;}
+        memcpy(cvt.buf,wav,bytes);SDL_FreeWAV(wav);wav=NULL;
+        if(SDL_ConvertAudio(&cvt)<0) {SDL_free(cvt.buf);return -1;}
+        converted=cvt.buf;floats=cvt.len_cvt/4;
     }
-    memcpy(cvt.buf, wav, bytes);
-    SDL_FreeWAV(wav);
-    if (SDL_ConvertAudio(&cvt) < 0 || cvt.len_cvt < 8*channels) {
-        SDL_free(cvt.buf);
-        return -1;
+    if(floats<2*channels || floats%channels || (!factory_asset(name) && !room_for(floats))) {
+        SDL_free(converted);SDL_FreeWAV(wav);return -1;
     }
-    const float *converted=(const float *)cvt.buf;
-    for(int i=0;i<cvt.len_cvt/(int)sizeof(float);i++) {
-        if(!isfinite(converted[i])) {SDL_free(cvt.buf);return -1;}
-    }
-    if(!factory_asset(name) && !room_for(cvt.len_cvt/4)) {SDL_free(cvt.buf);return -1;}
-    Sample decoded={0};
+    Sample decoded={.count=floats/channels};
     Sample *s=&decoded;
-    s->count=cvt.len_cvt/(4*channels);
-    if(channels==2) {
-        s->pcm=SDL_malloc((size_t)s->count*2*sizeof(float));
-        if(!s->pcm) {SDL_free(cvt.buf);*s=(Sample){0};return -1;}
-        s->side=s->pcm+s->count;
-        const float *lr=(const float *)cvt.buf;
-        for(int i=0;i<s->count;i++) {
-            s->pcm[i]=(lr[2*i]+lr[2*i+1])*.5f;
-            s->side[i]=(lr[2*i]-lr[2*i+1])*.5f;
-        }
-        SDL_free(cvt.buf);
-    } else {
-        void *small=SDL_realloc(cvt.buf,cvt.len_cvt);
-        s->pcm=small?small:(float *)cvt.buf;
+    const float *lr=(const float *)(converted?converted:wav);
+    const int16_t *pcm=(const int16_t *)wav;
+    if(converted && channels==1) {
+        s->pcm=SDL_realloc(converted,(size_t)floats*sizeof(float));
+        if(!s->pcm) s->pcm=(float *)converted;
+        lr=s->pcm;converted=NULL;
+    } else s->pcm=SDL_malloc((size_t)floats*sizeof(float));
+    if(!s->pcm) {SDL_FreeWAV(wav);SDL_free(converted);return -1;}
+    if(channels==2) s->side=s->pcm+s->count;
+    for(int i=0;i<s->count;i++) {
+        int j=i*channels;
+        float l=direct?pcm[j]/32768.f:lr[j];
+        float r=channels==1?l:direct?pcm[j+1]/32768.f:lr[j+1];
+        if(!isfinite(l) || !isfinite(r)) {SDL_free(s->pcm);SDL_free(converted);SDL_FreeWAV(wav);return -1;}
+        s->pcm[i]=channels==1?l:.5f*l+.5f*r;
+        if(s->side) s->side[i]=.5f*l-.5f*r;
     }
+    SDL_free(converted);SDL_FreeWAV(wav);
     if(id<0) id=index_sample(file,name);
     if(id<0) {SDL_free(s->pcm);return -1;}
     if(!prepare_sample_levels(s)) {SDL_free(s->pcm);return -1;}

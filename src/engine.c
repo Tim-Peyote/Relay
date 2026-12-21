@@ -45,7 +45,8 @@ typedef struct {
     float kit_drive, kit_accent, kit_band, kit_side_band, kit_strike;
     float filter_rate;int filter_lo,filter_hi;SampleFilter playback_filter;
     float sample_base_rate, impact, fm_touch, fm_bandwidth, wave_motion, wave_target;
-    float grain_gain[3], grain_width;
+    float grain_gain[3], grain_width, grain_pitch[6], window_scale;
+    int grain_position, grain_reverse;
     int grain_pairs, grain_render_pairs, grain_input_stereo;
     int arp_step;
     float arp_ratio[3], arp_clock, arp_speed, accent_env, accent_charge, accent_rise, accent_fall, acid_feedback_dc;
@@ -498,6 +499,25 @@ static float analog_wave(float phase,float increment,float width,float blend) {
     /* Both waves fall at phase zero so the fundamental survives the morph. */
     return saw+(-pulse-saw)*blend;
 }
+static void grain_transport(Voice *v,int id,int onset) {
+    const Articulation *a=&song.articulation[id];
+    int reverse=song.sample_opts[id].reverse;
+    int total=samples[v->sample].count;
+    int lo=bound((int)((int64_t)total*song.patch[id].sample_start/100),0,total-2);
+    int hi=bound((int)((int64_t)total*song.sample_opts[id].end/100),lo+2,total);
+    if(!onset && reverse!=v->grain_reverse) {
+        v->rate=-v->rate;v->sample_base_rate=-v->sample_base_rate;v->unbent_rate=-v->unbent_rate;
+    }
+    if(onset || lo!=v->start_sample || hi!=v->end_sample || a->grain_position!=v->grain_position) {
+        /* Seek the emitter only. Grains already in flight finish their windows. */
+        int pos=reverse?100-a->grain_position:a->grain_position;
+        v->head=lo+(hi-lo-1)*(.01*pos);
+    }
+    v->grain_position=a->grain_position;v->grain_reverse=reverse;
+    v->start_sample=lo;v->end_sample=hi;v->loop_sample=song.sample_opts[id].loop;
+    v->grain_scan=a->grain_freeze?0:song.sound[id].lfo_rate*(reverse?-.02f:.02f);
+    v->window_scale=(float)TABLE/v->grain_size;
+}
 static void prepare_voice(Voice *v, int onset) {
     int id = v->program;
     const Patch *p = &song.patch[id];
@@ -607,13 +627,13 @@ static void prepare_voice(Voice *v, int onset) {
             for(int j=0;j<2*v->grain_render_pairs;j++) v->grain_phase[j]=v->grain_phase[j]*size/v->grain_size;
             v->grain_size=size;
         }
-        v->grain_scan=song.sound[id].lfo_rate*.02f*(v->rate<0?-1:1);
+        grain_transport(v,id,0);
         v->grain_input_stereo=song.sample_edit[id].stereo && samples[v->sample].side;
         v->grain_pairs=song.articulation[id].grain_pairs;
         for(int pair=v->grain_render_pairs;pair<v->grain_pairs;pair++) {
             for(int j=2*pair;j<2*pair+2;j++) {
                 v->grain_phase[j]=(v->grain_phase[0]+size*(pair+(j%2)*3)/6)%size;
-                v->grain_read[j]=v->head;
+                v->grain_read[j]=v->head;v->grain_pitch[j]=1;
             }
         }
         if(v->grain_render_pairs<v->grain_pairs) v->grain_render_pairs=v->grain_pairs;
@@ -1053,12 +1073,12 @@ static Voice *note_on(int t, int prog, Step step, int held) {
             v->grain_pairs=v->grain_render_pairs=song.articulation[prog].grain_pairs;
             v->grain_input_stereo=v->stereo_sample;
             v->grain_width=song.articulation[prog].grain_width*.01f;
+            grain_transport(v,prog,1);
             for(int j=0;j<2*v->grain_pairs;j++) {
                 v->grain_phase[j]=v->grain_size*(j/2+(j%2)*3)/6;
                 v->grain_read[j]=v->head;
-                v->grain_gain[j/2]=1;
+                v->grain_gain[j/2]=1;v->grain_pitch[j]=1;
             }
-            v->grain_scan = song.sound[prog].lfo_rate * .02f * (reverse ? -1 : 1);
         }
     }
     if (v->type >= KICK && v->type <= HAT) {
@@ -1536,7 +1556,7 @@ static float voice_sample(Voice *v) {
                 pos-=span*floor((pos-v->start_sample)/span);
             if(pos>=v->start_sample && pos<v->end_sample) {
                 int ix=(int)pos, next=ix+1<v->end_sample?ix+1:v->loop_sample?v->start_sample:ix;
-                float window=.5f-.5f*waves[0][(v->grain_phase[j]*TABLE/v->grain_size+TABLE/4)&(TABLE-1)];
+                float window=.5f-.5f*waves[0][((int)(v->grain_phase[j]*v->window_scale)+TABLE/4)&(TABLE-1)];
                 float fraction=(float)(pos-ix);
                 float mid=grain_filter.band<0?pcm_at(src,ix,next,fraction,v->start_sample,v->end_sample):
                     filtered_pcm(asset,grain_filter,0,pos,v->start_sample,v->end_sample,v->loop_sample);
@@ -1549,10 +1569,19 @@ static float voice_sample(Voice *v) {
                 side+=window*(diff+pan*mid);
 
             }
-            v->grain_read[j] = pos + v->rate;
+            v->grain_read[j] = pos + v->rate*v->grain_pitch[j];
             if (++v->grain_phase[j] >= v->grain_size) {
                 v->grain_phase[j] = 0;
-                v->grain_read[j] = v->head + bipolar(&v->seed) * v->shape * fminf(span*.45f, SR*.18f);
+                float drift=song.articulation[v->program].grain_drift;
+                v->grain_pitch[j]=drift?exp2f(bipolar(&v->seed)*drift/1200.f):1;
+                double from=v->head+v->grain_scan+bipolar(&v->seed)*v->shape*fminf(span*.45f, SR*.18f);
+                if(!v->loop_sample) {
+                    /* Keep the useful part of the window inside a one-shot. */
+                    double room=fmin(span-1,fabs(v->rate)*v->grain_size);
+                    from=fmax(v->start_sample+(v->grain_reverse?room:0),
+                              fmin(v->end_sample-1-(v->grain_reverse?0:room),from));
+                }
+                v->grain_read[j]=from;
             }
         }
         x/=weight;side/=weight;
@@ -1961,6 +1990,19 @@ void meters(Meter *m) {
         m->active[t] = sounding_scene(t);
         m->queued[t] = lane[t].queued;
         m->position[t] = sounding_row(t);
+        int youngest=0x7fffffff;
+        for(int i=0;i<POLY;i++) {
+            Voice *v=&voices[t][i];
+            if(!v->live || v->type!=GRANULAR || v->age>=youngest) continue;
+            youngest=v->age;
+            float norm=1.f/(v->end_sample-v->start_sample);
+            m->cloud[t].program=v->program;m->cloud[t].count=2*v->grain_render_pairs;
+            m->cloud[t].head=(v->head-v->start_sample)*norm;
+            for(int j=0;j<m->cloud[t].count;j++) {
+                m->cloud[t].read[j]=(v->grain_read[j]-v->start_sample)*norm;
+                m->cloud[t].window[j]=.5f-.5f*waves[0][((int)(v->grain_phase[j]*v->window_scale)+TABLE/4)&(TABLE-1)];
+            }
+        }
     }
 }
 

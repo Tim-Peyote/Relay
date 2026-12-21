@@ -96,8 +96,13 @@ static inline int instrument_key(int type) {
     return type==KICK || type==KIT ? 36 : type==SNARE ? 50 : type==HAT ? 76 : 60;
 }
 typedef struct {
-    uint8_t grain_pairs, grain_width, pick_position, impact, wave_motion;
-    uint8_t acid_wave, acid_accent, arp_rate, arp_third, arp_fifth, sid_pulse[3], loop_snap;
+    /* Engine-specific aliases keep existing project and preset byte layouts. */
+    uint8_t grain_pairs, grain_width;
+    union {uint8_t pick_position, grain_position;};
+    uint8_t impact;
+    union {uint8_t wave_motion, grain_drift;};
+    uint8_t acid_wave, acid_accent, arp_rate, arp_third, arp_fifth, sid_pulse[3];
+    union {uint8_t loop_snap, grain_freeze;};
 } Articulation;
 #define ARTICULATION_DEFAULT ((Articulation){.grain_pairs=1,.impact=50,.acid_accent=65,.arp_third=3,.arp_fifth=7})
 typedef struct { uint8_t rate, shape, cutoff, amplitude, velocity; } VoiceMod;
@@ -241,6 +246,7 @@ float peak_fall(int frames);
 void track_peak(PeakMeter *meter,float peak,int frames,float fall);
 typedef struct {
     AttackScope scope;
+    struct {int program,count;float head,read[6],window[6];} cloud[TRACKS];
     int order_pos, active[TRACKS], queued[TRACKS], position[TRACKS], running;
     uint64_t tick;
     PeakMeter channels[TRACKS], output[2];

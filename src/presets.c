@@ -459,7 +459,7 @@ static const uint8_t factory_trim[]={
     57,59,58,52,60,56,57,61,55,60,52,61,69,62,55,61,
     62,54,55,68,60,70,60,65,73,65,54,67,59,57,63,58,
     60,65,59,66,67,67,59,56,59,68,62,88,66,65,60,76,
-    61,73,64,59,65,61,63,69,58,62,60,65,76,57,49,58,
+    61,73,69,59,65,61,63,69,58,62,60,70,76,57,49,58,
     53,47,69,54,65,56,54,52,48,63,47,54,48,52,56,55,
     46,56,49,55,67,67,71,56,64,59,76,79,48,62,73,66,
     66,74,62,86,66,42,65,30,60,70,59,44,58,62,64,
@@ -491,7 +491,7 @@ int preset_trim(int id) {
     /* Per-program half-dB trims at velocity 105. Leave room for chords
        and the JP stack while keeping the unipolar offset out of the mix. */
     static const uint8_t native_trim[]={
-        60,60, 67,60, 58,60, 57,51, 61,61, 54,59,
+        60,60, 55,59, 58,60, 57,51, 48,66, 54,59,
         42,41, 67,59, 57,52, 65,59, 49,53
     };
     _Static_assert(sizeof native_trim+sizeof layer_trim==sizeof native_keys/sizeof *native_keys,"calibrate hardware presets");
@@ -789,6 +789,12 @@ void load_preset(Project *p,int id,int i) {
     if(q->engine==GRANULAR) {
         art->grain_pairs=q->role==ROLE_PAD?3:q->role==ROLE_TEXTURE?2:1;
         art->grain_width=q->role==ROLE_PAD?58:q->role==ROLE_TEXTURE?77:21;
+        art->grain_drift=q->role==ROLE_PAD?7:q->role==ROLE_TEXTURE?14:2;
+        if(strstr(q->name,"Freeze") || strstr(q->name,"freeze") || strstr(q->name,"Frozen") || !strcmp(q->name,"Still water")) {
+            art->grain_position=!strcmp(q->name,"Orchestra Freeze")?1:!strcmp(q->name,"Still water")?4:
+                                !strcmp(q->name,"Frozen vowel")?2:19;
+            art->grain_freeze=1;
+        }
     }
     if(q->engine==WAVE && (q->role==ROLE_PAD || q->role==ROLE_TEXTURE))
         art->wave_motion=q->role==ROLE_PAD?58:36;

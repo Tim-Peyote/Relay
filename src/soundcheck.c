@@ -7,6 +7,7 @@
 #include "factory_cues.h"
 #include "user_presets.h"
 #include <unistd.h>
+#include <time.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1242,13 +1243,23 @@ static int template_auditions(void) {
    the handheld. Record four bars from each final section for the release reel. */
 typedef struct {
     unsigned bins[256], blocks, late;
-    double ms_per_tick, worst;
+    double ms_per_tick, worst, worst_cpu;
+    unsigned cpu_blocks,cpu_late;
 } RenderTimes;
 static void timed_render(RenderTimes *times,int frames) {
+    /* Offline QA only. Separate time spent rendering from time the OS
+       descheduled this thread. Keep counting all missed wall deadlines. */
+    struct timespec start,stop;
+    int cpu=clock_gettime(CLOCK_THREAD_CPUTIME_ID,&start)==0;
     Uint64 begin=SDL_GetPerformanceCounter();
     render(block,frames);
     if(frames!=512) return;
     double ms=(SDL_GetPerformanceCounter()-begin)*times->ms_per_tick;
+    if(cpu && !clock_gettime(CLOCK_THREAD_CPUTIME_ID,&stop)) {
+        double used=(stop.tv_sec-start.tv_sec)*1000.+(stop.tv_nsec-start.tv_nsec)*1e-6;
+        times->worst_cpu=fmax(times->worst_cpu,used);
+        times->cpu_blocks++;times->cpu_late+=used>512000./SR;
+    }
     times->bins[bound((int)ceil(ms*8),0,255)]++;
     times->blocks++;times->worst=fmax(times->worst,ms);
     if(ms>512000./SR) times->late++;
@@ -1261,6 +1272,8 @@ static void report_render_times(const RenderTimes *times) {
     }
     printf("DSP %s: p99 %.3f ms, worst %.3f ms, over deadline %u/%u at 512 frames\n",
            song.name,bin/8.,times->worst,times->late,times->blocks);
+    if(times->cpu_blocks) printf("Render thread %s: worst CPU %.3f ms, over budget %u/%u\n",
+                               song.name,times->worst_cpu,times->cpu_late,times->cpu_blocks);
 }
 int demo_check(int full) {
     blank(&song);engine_init();

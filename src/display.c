@@ -1,3 +1,4 @@
+#include "studio.h"
 #include "drive_curve.h"
 #include "native_instruments.h"
 #include "settings.h"
@@ -64,6 +65,9 @@ static int primary_editor(void) {
     panel_size(primary_window,ren,&w,&h);
     int context=surface_page();
     if((ui.modal==ROLL || touch_pattern_dialog()) && SDL_GetNumTouchDevices()>0) return 1;
+    /* Keep the source browser and waveform visible together on small screens. */
+    if(ui.page==INSTRUMENT && ui.instrument_open==EDIT_ENGINE && song.patch[selected_patch()].type==GRANULAR &&
+       (instrument_section()==6 || instrument_section()==2)) return 0;
     return w<=720 && (context==SURFACE_PARAMETER || context==SURFACE_EQ);
 }
 int surface_available(void) { return companion_active() || (!brick_controls && ui.modal==PERFORM) || primary_editor(); }
@@ -890,7 +894,7 @@ void draw(const Meter *m) {
     if (ui.page == SESSION)
         session(m);
     else if(ui.page==MIXER) mixer_console(m);
-    else if(ui.page==INSTRUMENT) instrument_console(&m->scope);
+    else if(ui.page==INSTRUMENT) instrument_console(m);
     else if(ui.page==PROCESS || ui.page==SENDS || ui.page==MASTER) rack_console(m);
     else inspector(m);
     rect(24, primary_height-82, 976, 1, LINE);

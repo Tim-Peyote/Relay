@@ -22,6 +22,10 @@ int render_patch_cue(int16_t *take) {
     int note=bass?43:instrument_key(engine);
     reset_transport();
     reset_master_history();
+    /* 31-tap Blackman half-band before 48 -> 24 kHz. Keep the 15-sample
+       group delay constant across blocks. Only odd offsets are nonzero. */
+    static const float taps[7]={0.312636221f, -0.090107758f, 0.040107790f, -0.017917197f, 0.007100923f, -0.002230306f, 0.000410327f};
+    float mono[30+512]={0};
     int peak=0;double loudest=0;
     for(int offset=0;offset<2*CUE_FRAMES;offset+=512) {
         if(engine==KIT && offset%12288==0) audition_patch(0,0,hits[offset/12288]);
@@ -32,14 +36,18 @@ int render_patch_cue(int16_t *take) {
         else if(engine!=KIT && offset==49152) midi_note(0,note,0);
         float out[1024];int16_t *pcm=take+offset/2;double energy=0;
         render(out,512);
+        for(int j=0;j<512;j++) mono[30+j]=.5f*(out[2*j]+out[2*j+1]);
         for(int j=0;j<256;j++) {
-            float x=.25f*(out[j*4]+out[j*4+1]+out[j*4+2]+out[j*4+3]);
+            const float *mid=mono+2*j+15;
+            float x=.5f*mid[0];
+            for(int k=0;k<7;k++) x+=taps[k]*(mid[-2*k-1]+mid[2*k+1]);
             if(!isfinite(x)) return 0;
             float fade=fminf(1,(CUE_FRAMES-(offset/2+j))/160.f);
             pcm[j]=(int16_t)lrintf(fmaxf(-1,fminf(1,x))*32767*fade);
             energy+=(double)pcm[j]*pcm[j];
             if(abs(pcm[j])>peak) peak=abs(pcm[j]);
         }
+        memcpy(mono,mono+512,30*sizeof *mono);
         loudest=fmax(loudest,energy/256);
     }
     if(peak<1) return 0;
@@ -116,7 +124,10 @@ static float cue_sample(int *id,int *pos) {
     int j=*pos/2;
     const int16_t *pcm=*id>=preset_count()?user_cues[*id-preset_count()]:bank+*id*CUE_FRAMES;
     float x=pcm[j];
-    if((*pos&1) && j+1<CUE_FRAMES) x=.5f*(x+pcm[j+1]);
+    if((*pos&1) && j+1<CUE_FRAMES) {
+        float sum=x+pcm[j+1];
+        x=j && j+2<CUE_FRAMES ? (9*sum-pcm[j-1]-pcm[j+2])*.0625f : .5f*sum;
+    }
     if(++*pos==2*CUE_FRAMES) *id=-1;
     return x/32768.f;
 }

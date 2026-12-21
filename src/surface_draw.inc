@@ -120,6 +120,39 @@ static void draw_surface(const Meter *m,int h,int page) {
         box(l.mode,CELL);label(l.mode.x+24,l.mode.y+18,2,LIME,"Banks");
     }
     if(page==SURFACE_CURVE || page==SURFACE_DRIVE) {effect_graph(&l,page);return;}
+    if(page==SURFACE_CAPTURE) {
+        label(38,80,3,TEXT,"Recording");
+        for(int i=0;i<2;i++) {
+            SDL_Rect r=l.take[i];box(r,i?PANEL:LIME);
+            label_fit(r.x+24,r.y+59,2,i?TEXT:INK,tr(i?"Discard":"Save and load"),r.w-48);
+        }
+        return;
+    }
+    if(page==SURFACE_GRAIN) {
+        int id=selected_patch();Patch *p=&song.patch[id];
+        label_fit(32,16,2,TEXT,sample_title(p->sample),690);
+        char src[80];
+        txt(32,65,0,MUTED,"%s  /  %d - %d%%    %s  /  %s",p->sample[0]?"WAV":"--",p->sample_start,
+            song.sample_opts[id].end,tr("Record from"),tr(resample_label(src,sizeof src,ui.capture_source)));
+        box(l.mode,CELL);label(l.mode.x+24,l.mode.y+18,2,LIME,"Banks");
+        grain_waveform(m,id,l.grain_wave);
+        int v[]={p->tone,song.sound[id].lfo_rate,p->shape};
+        const char *names[]={"Grain size","Scan speed","Grain scatter"};
+        for(int i=0;i<3;i++) {
+            SDL_Rect r=l.grain_sliders[i];
+            label_fit(33,r.y+4,1,TEXT,tr(names[i]),246);
+            if(!i) txt(33,r.y+35,0,MUTED,"%.1f ms",1000.f*(480+78*v[i])/SR);
+            else txt(33,r.y+35,0,MUTED,"%d%%",v[i]*(i==1?2:1));
+            control_slider(r,v[i],100,i==1?LIME:CORAL);
+        }
+        const char *buttons[]={"WAV","Mic","Resample","Freeze","Play"};
+        for(int i=0;i<5;i++) {
+            int on=i==3 && song.articulation[id].grain_freeze;
+            SDL_Rect r=l.grain_buttons[i];box(r,on?CORAL:PANEL);
+            label_fit(r.x+16,r.y+27,1,on?INK:TEXT,tr(buttons[i]),r.w-25);
+        }
+        return;
+    }
     if(page==SURFACE_MIXER){
         label_fit(28,28,2,TEXT,track_name(&song,ui.track),415);
         for(int i=0;i<3;i++) {
@@ -448,6 +481,20 @@ int surface_render_check(int width,int height,int dual) {
            !surface_touch(SDL_FINGERDOWN,7,42,l.banks[1].x+20,40,&l,surface_page()) ||
            surface_touch(SDL_FINGERMOTION,7,41,last.x,last.y+7,&l,surface_page())) ok=layout_mismatch(__LINE__);
         ui.mix_bank=0;song.returns[11].type=old_type;*send_amount(4,11)=old_l;
+        studio_shortcut(INSTRUMENT);ui.instrument_open=EDIT_ENGINE;ui.rack=1;ui.panel=1;ui.param=0;
+        int g=selected_patch();song.patch[g].type=GRANULAR;song.sample_opts[g].reverse=0;
+        SDL_Rect wave=l.grain_wave,freeze=l.grain_buttons[3],size=l.grain_sliders[0];
+        int frozen=song.articulation[g].grain_freeze;
+        if(surface_page()!=SURFACE_GRAIN ||
+           !surface_touch(SDL_FINGERDOWN,7,48,wave.x+1,wave.y+12,&l,surface_page()) ||
+           song.articulation[g].grain_position>1 ||
+           !surface_touch(SDL_FINGERMOTION,7,48,wave.x+wave.w-1,wave.y+12,&l,surface_page()) ||
+           song.articulation[g].grain_position<99 ||
+           !surface_touch(SDL_FINGERDOWN,7,49,freeze.x+14,freeze.y+10,&l,surface_page()) ||
+           frozen==song.articulation[g].grain_freeze ||
+           !surface_touch(SDL_FINGERDOWN,7,50,size.x+size.w/2,size.y+20,&l,surface_page()) ||
+           abs(song.patch[g].tone-50)>1) ok=layout_mismatch(__LINE__);
+        surface_cancel();
         studio_shortcut(INSTRUMENT);ui.instrument_open=EDIT_ENGINE;ui.rack=3;ui.panel=0;ui.param=0;
         int id=selected_patch();song.patch[id].type=ANALOG;
         char group[80];for(ui.rack=1;ui.rack<studio_rows();ui.rack++)if(!strcmp(studio_row(ui.rack,group,sizeof group),"Envelope"))break;

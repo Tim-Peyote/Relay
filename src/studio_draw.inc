@@ -584,7 +584,48 @@ static void dx_envelope(const uint8_t *op,int number) {
         x=stop;y=end;
     }
 }
-static void instrument_console(const AttackScope *scope) {
+/* Shared by the small single-screen editor and the full-width DS surface.
+   Read only the active region, bounded work even for a minute-long file. */
+static void grain_waveform(const Meter *m,int id,SDL_Rect r) {
+    Patch *p=&song.patch[id];
+    int asset=sample_by_name(p->sample);
+    rect(r.x,r.y,r.w,r.h,CELL);
+    if(asset<0 || !samples[asset].pcm || samples[asset].count<2) {
+        label_fit(r.x+14,r.y+r.h/2-14,1,MUTED,tr("Choose a WAV in Source"),r.w-28);return;
+    }
+    const Sample *s=&samples[asset];
+    int lo=(int)((int64_t)s->count*p->sample_start/100);
+    int end=(int)((int64_t)s->count*song.sample_opts[id].end/100);
+    int n=bound(end-lo,1,s->count-lo);
+    int mid=r.y+r.h/2;
+    for(int j=1;j<8;j++)rect(r.x+j*r.w/8,r.y,1,r.h,LINE);
+    for(int x=0;x<r.w;x+=3) {
+        float peak=0;
+        for(int k=0;k<6;k++) {
+            int i=lo+(int)((int64_t)(2*x+k)*(n-1)/(2*r.w+4));
+            float a=fabsf(s->pcm[i])+(s->side && song.sample_edit[id].stereo?fabsf(s->side[i]):0);
+            peak=fmaxf(peak,a);
+        }
+        int h=bound((int)(peak*(r.h/2-2)),1,r.h/2-2);
+        rect(r.x+x,mid-h,2,h*2,MUTED);
+    }
+    const int t=ui.track;
+    int running=m->cloud[t].count && m->cloud[t].program==id;
+    float pos=song.articulation[id].grain_position*.01f;
+    if(song.sample_opts[id].reverse) pos=1-pos;
+    if(running) {
+        pos=m->cloud[t].head;
+        for(int j=0;j<m->cloud[t].count;j++) {
+            int x=r.x+bound((int)(m->cloud[t].read[j]*(r.w-4)),0,r.w-4);
+            int h=3+(int)(m->cloud[t].window[j]*(r.h/2-4));
+            rect(x,mid-h,4,h*2,LIME);
+        }
+    }
+    int x=r.x+bound((int)(pos*(r.w-3)),0,r.w-3);
+    rect(x,r.y,3,r.h,CORAL);
+}
+static void instrument_console(const Meter *meter) {
+    const AttackScope *scope=&meter->scope;
     if(ui.instrument_open==PICK_BANK) {
         int id=selected_patch(),engine=song.patch[id].type;
         label_raw(28,155,2,TEXT,engines[engine]);
@@ -631,7 +672,7 @@ static void instrument_console(const AttackScope *scope) {
     Knob knobs[64]; int n=studio_knobs(knobs);
     if(!n) return;
     const char *param_label=knobs[ui.panel?bound(ui.param,0,n-1):0].label;
-    int lower_env=companion_active() && (surface_page()==SURFACE_ENVELOPE || surface_page()==SURFACE_DX_ENV);
+    int lower_env=companion_active() && (surface_page()==SURFACE_ENVELOPE || surface_page()==SURFACE_DX_ENV || surface_page()==SURFACE_GRAIN);
     if(!lower_env) {
         if(!strcmp(section,"Envelope") && engine==DX && strncmp(param_label,"Pitch ",6) &&
            strcmp(param_label,"Attack") && strcmp(param_label,"Decay") && strcmp(param_label,"Sustain") && strcmp(param_label,"Release"))
@@ -650,6 +691,10 @@ static void instrument_console(const AttackScope *scope) {
                 int y=262-(int)(20*u);
                 rect(420+j*2,y<prev?y:prev,2,abs(y-prev)+2,LIME);prev=y;
             }
+        } else if(engine==GRANULAR && (instrument_section()==6 || instrument_section()==2)) {
+            label_fit(413,196,0,TEXT,sample_title(song.patch[id].sample),410);
+            txt(843,196,0,LIME,"%s  %d%%",song.articulation[id].grain_freeze?"HOLD":"SCAN",song.articulation[id].grain_position);
+            grain_waveform(meter,id,(SDL_Rect){407,225,583,78});
         } else if(engine==SAMPLE && !strcmp(section,"Source")) {
             const Patch *p=&song.patch[id];const SampleEdit *e=&song.sample_edit[id];
             const Sample *sample=NULL;
@@ -698,11 +743,11 @@ static void instrument_console(const AttackScope *scope) {
         rect(407,y,583,69,sel?CELL:PANEL);
         if(sel) rect(407,y,4,69,CORAL);
         Knob k=knobs[i];char val[160];knob_text(k,val,sizeof val);
-        label(423,y+12,1,sel?TEXT:MUTED,k.label);
-        txt(730,y+11,2,TEXT,"%.18s",val);
+        label_fit(423,y+12,1,sel?TEXT:MUTED,tr(k.label),298);
+        label_fit(730,y+11,strlen(val)>12?1:2,TEXT,val,248);
         if(k.value && k.max>0) bar(730,y+49,235,*k.value/(float)k.max,sel?CORAL:FAINT);
     }
-    if(n>4) txt(411,642,0,MUTED,"%d-%d / %d",first+1,first+4,n);
+    if(n>shown) txt(411,659,0,MUTED,"%d-%d / %d",first+1,first+shown,n);
 }
 static void curve_thumbnail(const CurvePreset *preset,int x,int y,Color color) {
     for(int segment=0;segment<8;segment++) {

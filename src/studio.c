@@ -50,7 +50,8 @@ static int group_for(Field f) {
 static int instrument_groups(int *list) {
     Field f[FIELD_CAPACITY]; int n=fields(f), present[7]={1}, count=0;
     for(int i=0;i<n;i++) present[group_for(f[i])]=1;
-    const int order[]={0,2,3,4,5,6,1};
+    static const int normal[]={0,2,3,4,5,6,1},grain[]={0,6,2,3,4,5,1};
+    const int *order=song.patch[selected_patch()].type==GRANULAR?grain:normal;
     for(int j=0;j<7;j++) if(present[order[j]]) list[count++]=order[j];
     return count;
 }
@@ -804,9 +805,9 @@ void studio_input(int k) {
         int id=selected_patch();
         ui.pad_flash_until=SDL_GetTicks()+150;
         int note=song.patch[id].type==KIT?drumnotes[ui.drum]:instrument_key(song.patch[id].type);
-        if(song.patch[id].type==SAMPLE) {
+        if(song.patch[id].type==SAMPLE || song.patch[id].type==GRANULAR) {
             const SampleEdit *e=&song.sample_edit[id];note=song.sample_opts[id].root;
-            if(e->mode==SAMPLE_SLICES && ui.panel) {
+            if(song.patch[id].type==SAMPLE && e->mode==SAMPLE_SLICES && ui.panel) {
                 Knob params[64];int count=studio_knobs(params);
                 if(count && (!strcmp(params[bound(ui.param,0,count-1)].label,"Slice marker") ||
                              !strcmp(params[bound(ui.param,0,count-1)].label,"Marker offset")))

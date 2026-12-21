@@ -247,7 +247,12 @@ int fields(Field *fs) {
                 static const char *const names[]={"DCO LFO rate","DCO LFO delay","DCO vibrato","DCO pulse width","Noise level","VCF frequency","VCF resonance","VCF envelope","VCF LFO","VCF key tracking","VCA level","Envelope attack","Envelope decay","Envelope sustain","Envelope release","Sub level"};
                 for(int i=0;i<16;i++) F(names[i],raw+i,0,127,NUM);
             } else if(p->type==JP8000) {
-                F("Osc 1 wave",raw+30,0,6,NUM);F("Osc 1 control 1",raw+31,0,127,NUM);F("Osc 1 control 2",raw+32,0,127,NUM);
+                static const char *const c1[]={"Saw detune","Triangle offset","Noise cutoff","Harmonics","Pulse width","Osc 1 control 1","Osc 1 control 1"};
+                static const char *const c2[]={"Saw mix","Triangle depth","Noise resonance","Feedback mix","PWM depth","Osc 1 control 2","Osc 1 control 2"};
+                int kind=bound(raw[30],0,6);
+                F("Osc 1 wave",raw+30,0,6,NUM);
+                if(kind<5) {F(c1[kind],raw+31,0,127,NUM);F(c2[kind],raw+32,0,127,NUM);}
+                F("Osc LFO rate",raw+17,0,127,NUM);F("Osc LFO delay",raw+18,0,127,NUM);
                 F("Osc 2 wave",raw+33,0,2,NUM);F("Osc 2 tune",raw+35,1,49,NUM);F("Osc 2 fine",raw+36,0,100,NUM);
                 F("Osc balance",raw+23,0,127,NUM);F("Ring modulation",raw+21,0,1,BOOL);F("Cross modulation",raw+22,0,127,NUM);
                 F("VCF type",raw+39,0,2,NUM);F("VCF slope",raw+40,0,1,NUM);F("VCF frequency",raw+41,0,127,NUM);F("VCF resonance",raw+42,0,127,NUM);
@@ -411,6 +416,9 @@ int fields(Field *fs) {
             F("Impact",&art->impact,0,100,PERCENT);
         }
         if(p->type==GRANULAR) {
+            F("Grain position",&art->grain_position,0,100,PERCENT);
+            F("Freeze scan",&art->grain_freeze,0,1,BOOL);
+            F("Grain drift",&art->grain_drift,0,100,NUM);
             F("Grain overlap",&art->grain_pairs,1,3,NUM);
             F("Grain width",&art->grain_width,0,100,PERCENT);
         }
@@ -449,11 +457,9 @@ int fields(Field *fs) {
             if (p->type == GRANULAR) F("Scan speed", &s->lfo_rate, 0, 100, PERCENT);
             F("WAV source", NULL, -1, nsamples - 1, FILESEL);
             F("Browse WAV", NULL, 0, 0, ACT);
-            if(p->type==SAMPLE) {
-                F("Sample microphone",NULL,0,0,ACT);
-                F("Record from",&ui.capture_source,0,TRACKS+SEND_COUNT,NUM);
-                F("Resample audio",NULL,0,0,ACT);
-            }
+            F("Sample microphone",NULL,0,0,ACT);
+            F("Record from",&ui.capture_source,0,TRACKS+SEND_COUNT,NUM);
+            F("Resample audio",NULL,0,0,ACT);
             F("Sample start", &p->sample_start, 0, song.sample_opts[selected_patch()].end-1, PERCENT);
             int patch_id = selected_patch();
             F("Sample end", &song.sample_opts[patch_id].end, p->sample_start+1, 100, PERCENT);
@@ -588,7 +594,7 @@ void value_text(char *buf, int cap, Field f) {
     if(!strcmp(f.label,"Sample zone")) {snprintf(buf,cap,"%d / %d",ui.zone+1,SAMPLE_ZONES);return;}
     if(!strcmp(f.label,"Zone root")) {note_name(v,buf);return;}
     if(!strcmp(f.label,"Record from")) {
-        char name[64];snprintf(buf,cap,"%s",resample_label(name,sizeof name,v));return;
+        char name[64];snprintf(buf,cap,"%s",tr(resample_label(name,sizeof name,v)));return;
     }
     if(!strcmp(f.label,"Assign WAV")) {
         int patch=selected_patch(),z=song.patch[patch].type==KIT?ui.drum:ui.zone;
@@ -615,6 +621,11 @@ void value_text(char *buf, int cap, Field f) {
     if(!strcmp(f.label,"Chip arp rate")) {if(v) snprintf(buf,cap,"%d Hz",v);else snprintf(buf,cap,"Off");return;}
     if(!strncmp(f.label,"Arp interval ",13)) {snprintf(buf,cap,"+%d st",v);return;}
     if(!strcmp(f.label,"Osc pulse width")) {if(v) snprintf(buf,cap,"%.1f%%",100*trio_pulse_width(v));else snprintf(buf,cap,"%s",tr("Shared"));return;}
+    if (!strcmp(f.label,"Grain drift")) {snprintf(buf,cap,"+/- %d ct",v);return;}
+    if(!strcmp(f.label,"Osc 1 wave")) {
+        const char *names[]={"Super Saw","Triangle Mod","Noise","Feedback","Pulse","Saw","Triangle"};
+        snprintf(buf,cap,"%s",names[bound(v,0,6)]);return;
+    }
     if (!strcmp(f.label,"Grain overlap")) {snprintf(buf,cap,"%d",2*v);return;}
     if (!strcmp(f.label,"Grain size")) { snprintf(buf,cap,"%.1f ms",2*(240+(int)(v*.01f*3900))*1000./SR); return; }
     if (!strcmp(f.label,"Ratio fine")) {snprintf(buf,cap,"+%.2f",v*.01f);return;}
@@ -678,7 +689,7 @@ void value_text(char *buf, int cap, Field f) {
             s = "Choose WAV";
         break;
     case ACT:
-        s = "Open";
+        s = tr("Open");
         break;
     case BANKNO:
         snprintf(buf, cap, "%02d  %s", v + 1, song.patch[v].type == KIT ? kit_names[song.kit[v]] : engines[song.patch[v].type]);

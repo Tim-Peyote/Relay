@@ -293,10 +293,20 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
     v->lfo=tick(v->lfo,v->delta);
     float lfo=1-4*fabsf(v->lfo-.5f);
     v->age=fminf(1,v->age+v->fade);
+    /* Free-running VCO pairs wander slightly relative to one another.
+       DCO, digital and sampled voices keep their programmed tuning. */
+    if(v->type==OB_SIX || v->type==PROPHET || v->type==JUPITER) {
+        if(!v->ring_pos) v->drift_target=((int)(v->noise_state>>16)-32768)*(0.0015f/32768.f);
+        v->drift+=.00036f*(v->drift_target-v->drift);
+        bend*=1+v->drift;
+    }
     float d=clip(v->pitch[0]*bend*(1+v->vibrato*lfo*((v->type==JUNO || v->type==JUNO60)?v->age:1)),.00001f,.45f);
     float x,p=v->phase[0],pole_mod=0,synced_phase=-1;
     if(v->type==JUNO || v->type==JUNO60) {
-        x=v->mix[0]*osc(p,d,clip(v->width[0]+v->pwm*((v->flags&64)?-fe:lfo),.025f,.975f),v->mask[0]);
+        float width=clip(v->width[0]+v->pwm*((v->flags&64)?-fe:lfo),.025f,.975f);
+        /* The two DCO outputs share a reset. Opposite reset polarity used
+           to cancel much of the fundamental with both switches enabled. */
+        x=v->mix[0]*(osc(p,d,width,v->mask[0]&1)-osc(p,d,width,v->mask[0]&2));
         x+=v->sub*osc(v->phase[1],d*.5f,.5f,2);
         v->phase[1]=tick(v->phase[1],d*.5f);
     } else if(v->type==JUPITER) {
@@ -327,7 +337,7 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         int jp=v->type==JP8000,bmask=jp?(v->osc_kind[1]==0?2:v->osc_kind[1]==1?4:1):v->mask[1];
         float b=bmask?osc(v->phase[1],bstep,v->width[1],bmask):noise;
         if(jp) d=clip(d*(1+v->poly_b*b),.00001f,.45f);
-        float a=jp?jp_source(v,p,d,b,noise):v->mask[0]?osc(p,d,v->width[0],v->mask[0]):noise;
+        float a=jp?jp_source(v,p,d,b,noise,mod):v->mask[0]?osc(p,d,v->width[0],v->mask[0]):noise;
         if(!jp && v->mod_mode>=2) b*=a;
         if(jp && v->ring) b*=a;
         v->phase[1]=tick(v->phase[1],bstep);
@@ -340,7 +350,7 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         x=v->mix[0]*a+gain_b*b;
         env*=1+.5f*v->amp_lfo*mod;
     } else {
-        float bstep=clip(v->pitch[1]*bend,.00001f,.45f);
+        float bstep=clip(v->pitch[1]*bend*(1-1.6f*v->drift),.00001f,.45f);
         float b=v->type==OB_SIX?ob_wave(v->phase[1],bstep,v->width[1],v->blend[1],1):osc(v->phase[1],bstep,v->width[1],v->mask[1]);
         float mod=v->poly*fe+v->poly_b*b;
         if(v->flags&2) d=clip(d*(1+3.0f*mod),.00001f,.45f);
@@ -365,12 +375,20 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
     /* Smooth control changes. Recompute the exponential only at control rate. */
     if((v->ring_pos&15)==0) {
         v->filter_increment=32*exp2f(dial*8.9f)/SR;
-        if(v->type==JUNO || v->type==JX8P) v->smooth_pole=1-expf(-6.2831853f*v->filter_increment);
+        if(v->type==JUNO || v->type==JX8P) {
+            float t=tanf(3.14159265f*v->filter_increment);
+            v->filter_target=t/(1+t);
+            if(!v->smooth_pole) v->smooth_pole=v->filter_target;
+            v->filter_step=(v->filter_target-v->smooth_pole)/16;
+        }
     }
     if(v->type==OB_SIX) {
-        if((v->ring_pos&15)==0) {v->filter_g=tanf(3.14159265f*(32*exp2f(dial*8.9f))/SR);v->filter_q=1.5f-1.42f*v->res;}
+        if(!(v->ring_pos&15)) {
+            v->filter_g=tanf(3.14159265f*v->filter_increment);v->filter_q=1.5f-1.42f*v->res;
+            v->jp_norm[0]=1/(1+v->filter_g*(v->filter_g+v->filter_q));
+        }
         float g=v->filter_g,k=v->filter_q;
-        float bp=(v->state[0]+g*(x-v->state[1]))/(1+g*(g+k));
+        float bp=(v->state[0]+g*(x-v->state[1]))*v->jp_norm[0];
         float lp=v->state[1]+g*bp,hp=x-k*bp-lp;
         v->state[0]=2*bp-v->state[0];v->state[1]=2*lp-v->state[1];
         float f=v->filter_mode,output=f<0?bp:f<.5f?lp+2*f*hp:hp+2*(1-f)*lp;
@@ -418,10 +436,17 @@ float native_sample(NativeVoice *v,float bend,int gate,float *side,float *line) 
         }
         input=v->type==JUPITER && !v->slope?low2:z;
     } else {
-        float g=v->smooth_pole;
-        input=x-(3.4f*v->res)*v->state[3];
-        input/=1+.18f*fabsf(input)*(v->type==JUNO?1:v->drive);
-        for(int j=0;j<4;j++) {v->state[j]+=g*(input-v->state[j]);input=v->state[j];}
+        /* Account for feedback within the current sample. The previous
+           one-sample delay could ring at Nyquist with open DCO filters. */
+        float g=(v->smooth_pole+=v->filter_step),g2=g*g;
+        float k=(v->type==JUNO?3.78f:3.58f)*v->res;
+        float mem=(1-g)*(v->state[3]+g*v->state[2]+g2*v->state[1]+g2*g*v->state[0]);
+        float drive=v->type==JUNO?.17f:.24f;
+        input=(x-k*mem)/(1+k*g2*g2);
+        input/=1+drive*fabsf(input);
+        for(int j=0;j<4;j++) {
+            float dv=g*(input-v->state[j]);input=v->state[j]+dv;v->state[j]=input+dv;
+        }
     }
     if((v->type==PROPHET || v->type==JUNO || v->type==JUNO60) && v->res>.90f) {
         /* Self-oscillation is playable even with the oscillator mixer closed. */
