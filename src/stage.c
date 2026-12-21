@@ -838,13 +838,24 @@ void stage_input(int k) {
                 if(song.patch[capture_patch].type==GRANULAR) {
                     song.sample_edit[capture_patch].stereo=samples[asset].side!=NULL;
                     song.articulation[capture_patch].grain_position=0;
-                } else if(resampling) {
-                    song.sample_edit[capture_patch]=SAMPLE_EDIT_DEFAULT;
-                    song.play[capture_patch].keymap=0;song.sample_opts[capture_patch].root=60;
-                    song.sample_opts[capture_patch].reverse=song.sample_opts[capture_patch].loop=0;
+                } else {
+                    /* Zones take precedence over the main WAV. Bypass them for
+                       a new take, keeping both layers and their roots intact. */
+                    song.play[capture_patch].keymap=0;
+                    if(resampling) {
+                        song.sample_edit[capture_patch]=SAMPLE_EDIT_DEFAULT;
+                        song.sample_opts[capture_patch].root=60;
+                        song.sample_opts[capture_patch].reverse=song.sample_opts[capture_patch].loop=0;
+                    }
                 }
                 song.patch[capture_patch].sample_start=0;song.sample_opts[capture_patch].end=100;
                 patch_samples();mark_preset_edit(&song,capture_patch);ui.dirty=1;
+                /* Turning off zones removes rows above the recorder. */
+                if(ui.page==INSTRUMENT && ui.panel && selected_patch()==capture_patch) {
+                    Knob rows[64];int n=studio_knobs(rows);
+                    for(int i=0;i<n;i++)
+                        if(!strcmp(rows[i].label,resampling?"Resample audio":"Sample microphone")) {ui.param=i;break;}
+                }
             }
             notice(samples[asset].name);
         } else if(k==A) notice("Empty take");

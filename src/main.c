@@ -422,6 +422,51 @@ static int load_library(void *unused,SDL_atomic_t *phase) {
     library_refresh();
     return 1;
 }
+/* Run only from --mic-check inside its temporary working directory.
+   Use the Source menu and the same accept/discard actions as a musician. */
+static int check_mic_instrument(int type) {
+    blank(&song);reset_transport();memset(&ui,0,sizeof ui);
+    studio_shortcut(INSTRUMENT);ui.instrument_open=EDIT_ENGINE;ui.panel=1;
+    int id=selected_patch();
+    load_preset(&song,id,preset_by_name(type==SAMPLE?"Tape keys":"Cloud string"));
+    REQUIRE(song.patch[id].type==type);
+    PlaySettings *play=&song.play[id];
+    if(type==SAMPLE) {
+        play->keymap=1;
+        strcpy(play->zone[0].wav[0],"old-zone.wav");
+        strcpy(play->zone[0].wav[1],"old-accent.wav");
+    }
+    SampleZone old=play->zone[0];
+    for(ui.rack=1;ui.rack<studio_rows();ui.rack++) if(instrument_section()==6) break;
+    Knob knobs[64];int count=studio_knobs(knobs);
+    for(ui.param=0;ui.param<count;ui.param++) if(!strcmp(knobs[ui.param].label,"Sample microphone")) break;
+    REQUIRE(ui.param<count);
+    Patch before=song.patch[id];
+    input(A);REQUIRE(ui.modal==SAMPLE_TAKE && !mic_on());
+    SDL_Delay(100);input(B);
+    REQUIRE(ui.modal==NONE && !memcmp(&before,&song.patch[id],sizeof before));
+    REQUIRE(type!=SAMPLE || play->keymap);
+    input(A);REQUIRE(ui.modal==SAMPLE_TAKE && !mic_on());
+    SDL_Delay(850);input(A);
+    REQUIRE(ui.modal==NONE && !mic_on() && song.patch[id].type==type);
+    REQUIRE(!play->keymap && !memcmp(&old,&play->zone[0],sizeof old));
+    int sample=sample_by_name(song.patch[id].sample);
+    REQUIRE(sample>=0 && !strncmp(song.patch[id].sample,"Mic-",4));
+    const Sample *take=&samples[sample];
+    REQUIRE(take->pcm && !take->side && take->count>SR/4);
+    float peak=0,mix=0,buf[1024];
+    for(int i=0;i<take->count;i++) peak=fmaxf(peak,fabsf(take->pcm[i]));
+    reset_transport();midi_note(0,song.sample_opts[id].root,110);
+    for(int b=0;b<80;b++) {
+        render(buf,512);
+        for(int i=0;i<1024;i++) {REQUIRE(isfinite(buf[i]));mix=fmaxf(mix,fabsf(buf[i]));}
+    }
+    reset_transport();
+    printf("%s mic: %d mono frames, input %.6f, rendered %.6f, discard and assignment OK.\n",
+           type==SAMPLE?"Sampler":"Granular",take->count,peak,mix);
+    REQUIRE(peak>0 && mix>0);
+    return 0;
+}
 int main(int argc, char **argv) {
     native_pcm_load();
     if(argc>=3 && argc<=5 && !strcmp(argv[1],"--check-bank")) {
@@ -515,17 +560,12 @@ int main(int argc, char **argv) {
         if(take) fclose(take);
         if(!record_failed()) unlink(name);
         rmdir("recordings");
-        if(code) {
-            code=mic_take_begin() && !mic_on();
-            SDL_Delay(600);
-            int sample=mic_take_finish(1);
-            code=code && sample>=0 && samples[sample].count>SR/4 && !samples[sample].side && !mic_on();
-            if(sample>=0) {
-                printf("Sampler direct mic take %d mono frames, normal WAV library loader.\n",samples[sample].count);
-                unlink(samples[sample].path);drop_samples_after(sample);
-            }
-            rmdir("samples");
-        }
+        int sampler=check_mic_instrument(SAMPLE);
+        int granular=check_mic_instrument(GRANULAR);
+        code=code && !sampler && !granular;
+        mic_close();
+        unlink("samples/Mic-0001.wav");unlink("samples/Mic-0002.wav");
+        rmdir("samples");
         chdir("/");rmdir(dir);decks_close();
         printf("Mic through track 04 and de-esser: %.6f left, %.6f right; %d WAV frames, peak %d/32768.\n",peak,right,frames,integer_peak);
         return code?0:2;
